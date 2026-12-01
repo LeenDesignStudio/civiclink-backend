@@ -18,6 +18,8 @@ export interface Candidate {
   zip?: string;
   city?: string;
   state?: string;
+  /** Set when the resident picked one municipality that shares a name in that state. */
+  placeId?: string;
 }
 
 export interface Geocoder {

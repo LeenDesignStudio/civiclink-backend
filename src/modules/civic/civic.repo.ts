@@ -683,7 +683,7 @@ export class CivicRepo implements CivicStore {
     return this.run(async () =>
       this.db.jurisdiction.findMany({
         where: { id: { in: ids } },
-        select: { id: true, name: true, level: true, type: true },
+        select: { id: true, name: true, level: true, type: true, state: true },
       }),
     );
   }

@@ -159,6 +159,7 @@ export interface JurisdictionBrief {
   name: string;
   level: GovLevel;
   type: JurisdictionType;
+  state: string | null;
 }
 
 export interface OfficeRecord {

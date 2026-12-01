@@ -55,6 +55,7 @@ const CivicCardLevelRef = builder.objectRef<CivicCardLevel>('CivicCardLevel').im
     confidence: t.field({ type: ConfidenceEnum, resolve: (level) => level.confidence }),
     coverage: t.field({ type: CoverageEnum, resolve: (level) => level.coverage }),
     notice: t.exposeString('notice', { nullable: true }),
+    placeLabel: t.exposeString('placeLabel', { nullable: true }),
     offices: t.field({ type: [OfficeRef], resolve: (level) => level.offices }),
   }),
 });

@@ -751,6 +751,7 @@ type CivicCardLevel {
   level: GovLevel
   notice: String
   offices: [Office!]
+  placeLabel: String
 }
 
 enum CivicEntityType {

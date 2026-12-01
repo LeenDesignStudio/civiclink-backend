@@ -10,7 +10,7 @@ import {
   ValidationError,
 } from '../../lib/errors.js';
 import type { RandomSource } from '../../lib/random.js';
-import { GOV_LEVELS, type GovLevel, type JurisdictionType } from '../civic/civic.dto.js';
+import { GOV_LEVELS, type GovLevel, type JurisdictionBrief, type JurisdictionType } from '../civic/civic.dto.js';
 import { toPublicOffice, toServicePreview, type CivicReadPort } from '../civic/civic.service.js';
 import type { CardOffice, Coverage } from '../civic/civic.dto.js';
 import { classifyLocation } from './classify.js';
@@ -65,7 +65,15 @@ export interface IntersectingJurisdiction {
   id: string;
   level: GovLevel;
   type: JurisdictionType;
+  state: string | null;
   share: number;
+}
+
+export interface PlaceMatch {
+  id: string;
+  name: string;
+  state: string;
+  subtype: string | null;
 }
 
 /** Structural match for SpatialRepo in src/db/spatial.repo.ts. */
@@ -77,7 +85,7 @@ export interface SpatialPort {
   ): Promise<IntersectingJurisdiction[]>;
   nearBoundary(jurisdictionId: string, lng: number, lat: number, meters?: number): Promise<boolean>;
   zctaByZip(zip: string): Promise<string | undefined>;
-  placeByNameState(name: string, state: string): Promise<string | undefined>;
+  placesByNameState(name: string, state: string): Promise<PlaceMatch[]>;
   setLookupGeom(id: string, geojson: string): Promise<number>;
 }
 
@@ -129,6 +137,14 @@ export class LookupService {
     this.track('lookup_started', { method });
     try {
       const usable = this.usable(await this.geocodeCandidates(method, parsed));
+      if (method === 'CITY_STATE' && usable.length === 1) {
+        const choice = await this.cityChoice(usable[0]);
+        if (choice.kind === 'confirm') {
+          this.track('lookup_completed', { method, latencyMs: this.latency(started) });
+          return { status: 'NEEDS_CONFIRMATION', token: null, confidence: null, candidates: choice.candidates };
+        }
+        if (choice.kind === 'one') usable[0] = choice.candidate;
+      }
       if (usable.length > 1) {
         this.track('lookup_completed', { method, latencyMs: this.latency(started) });
         return {
@@ -206,6 +222,10 @@ export class LookupService {
       levels: detail.levels,
       expiresAt: row.expiresAt,
     };
+    const memberIds = [...new Set(detail.levels.flatMap((level) => level.members.map((member) => member.id)))];
+    const briefs = new Map(
+      (await this.deps.civic.jurisdictionBriefs(memberIds)).map((brief) => [brief.id, brief]),
+    );
     const offices = (await this.deps.civic.officesForJurisdictions(row.jurisdictionIds)).slice().sort(compareOffices);
     const officeIds = offices.map((office) => office.id);
     const preview = (
@@ -215,7 +235,7 @@ export class LookupService {
       .map(toServicePreview);
     const levels: CivicCardLevel[] = [];
     for (const level of GOV_LEVELS) {
-      levels.push(await this.cardLevel(level, context, offices, ctx, now));
+      levels.push(await this.cardLevel(level, context, offices, briefs, ctx, now));
     }
     return {
       token: row.token,
@@ -277,12 +297,39 @@ export class LookupService {
       if (!zip) throw new LocationNotFoundError();
       const areaId = await this.deps.spatial.zctaByZip(zip);
       if (!areaId) throw new LocationNotFoundError();
-      return this.matchArea(areaId, zip);
+      return this.matchArea(areaId, zip, postalCode(candidate.state));
     }
     if (!candidate.city || !candidate.state) throw new LocationNotFoundError();
-    const areaId = await this.deps.spatial.placeByNameState(candidate.city, candidate.state);
-    if (!areaId) throw new LocationNotFoundError();
-    return this.matchArea(areaId, fiveDigitZip(candidate.zip));
+    const areaId = candidate.placeId ?? (await this.onlyPlace(candidate.city, candidate.state));
+    return this.matchArea(areaId, fiveDigitZip(candidate.zip), postalCode(candidate.state));
+  }
+
+  private async cityChoice(
+    candidate: Candidate | undefined,
+  ): Promise<
+    | { kind: 'confirm'; candidates: ResolveLocationResult['candidates'] }
+    | { kind: 'one'; candidate: Candidate }
+    | { kind: 'skip' }
+  > {
+    if (!candidate?.city || !candidate.state) return { kind: 'skip' };
+    const places = await this.deps.spatial.placesByNameState(candidate.city, candidate.state);
+    const place = places[0];
+    if (!place) return { kind: 'skip' };
+    if (places.length === 1) return { kind: 'one', candidate: candidateForPlace(candidate, place, places) };
+    return {
+      kind: 'confirm',
+      candidates: places.map((item) => ({
+        displayLabel: cityChoiceLabel(item, places),
+        candidateToken: this.signCandidate(candidateForPlace(candidate, item, places), 'CITY_STATE'),
+      })),
+    };
+  }
+
+  private async onlyPlace(city: string, state: string): Promise<string> {
+    const places = await this.deps.spatial.placesByNameState(city, state);
+    const place = places.length === 1 ? places[0] : undefined;
+    if (!place) throw new LocationNotFoundError();
+    return place.id;
   }
 
   private async matchPoint(candidate: Candidate): Promise<ResolvedMatch> {
@@ -299,8 +346,14 @@ export class LookupService {
     return this.summarize(located, (members) => pointConfidence(members, precise), fiveDigitZip(candidate.zip));
   }
 
-  private async matchArea(areaId: string, zip: string | null): Promise<ResolvedMatch> {
-    const hits = await this.deps.spatial.jurisdictionsIntersectingArea(areaId);
+  private async matchArea(areaId: string, zip: string | null, homeState: string | null): Promise<ResolvedMatch> {
+    const hits = (await this.deps.spatial.jurisdictionsIntersectingArea(areaId)).filter((hit) =>
+      inHomeState(hit.state, homeState),
+    );
+    const [area] = await this.deps.civic.jurisdictionBriefs([areaId]);
+    if (area && !hits.some((hit) => hit.id === area.id)) {
+      hits.push({ id: area.id, level: area.level, type: area.type, state: area.state, share: 1 });
+    }
     if (hits.length === 0) throw new LocationNotFoundError();
     const located: Located[] = hits.map((hit) => ({
       id: hit.id,
@@ -339,7 +392,7 @@ export class LookupService {
     });
     const jurisdictionIds = located.map((item) => item.id);
     const offices = await this.deps.civic.officesForJurisdictions(jurisdictionIds);
-    const levelsWithOffice = new Set(offices.map((office) => office.jurisdiction.level));
+    const levelsWithOffice = new Set(offices.map((office) => officeGovLevel(office)));
     const partialLevels = GOV_LEVELS.filter((level) => {
       const members = grouped.get(level) ?? [];
       if (members.length === 0) return true;
@@ -365,14 +418,16 @@ export class LookupService {
     level: GovLevel,
     context: LookupContext,
     offices: Awaited<ReturnType<CivicReadPort['officesForJurisdictions']>>,
+    briefs: Map<string, JurisdictionBrief>,
     ctx: ServiceContext,
     now: Date,
   ): Promise<CivicCardLevel> {
     const snapshot = context.levels.find((entry) => entry.level === level);
     const members = snapshot?.members ?? [];
     const confidence = snapshot?.confidence ?? 'UNRESOLVED';
-    const levelOffices = offices.filter((office) => office.jurisdiction.level === level);
-    const coverage: Coverage = members.length === 0 ? 'NONE' : levelOffices.length === 0 ? 'PARTIAL' : 'COVERED';
+    const levelOffices = offices.filter((office) => officeGovLevel(office) === level);
+    const coverage: Coverage =
+      levelOffices.length > 0 ? 'COVERED' : members.length === 0 ? 'NONE' : 'PARTIAL';
     const cards: CardOffice[] = [];
     for (const office of levelOffices) {
       const profile = toPublicOffice(office, now, context);
@@ -387,6 +442,7 @@ export class LookupService {
       confidence,
       coverage,
       notice: levelNotice(coverage, confidence, members),
+      placeLabel: levelPlaceLabel(level, members, briefs),
       offices: cards,
     };
   }
@@ -447,6 +503,7 @@ export class LookupService {
     if (candidate.zip) payload.zip = candidate.zip;
     if (candidate.city) payload.city = candidate.city;
     if (candidate.state) payload.state = candidate.state;
+    if (candidate.placeId) payload.placeId = candidate.placeId;
     return signLink(
       this.deps.signingSecret,
       payload,
@@ -469,6 +526,7 @@ export class LookupService {
     if (typeof payload.zip === 'string' && payload.zip.length > 0) candidate.zip = payload.zip;
     if (typeof payload.city === 'string' && payload.city.length > 0) candidate.city = payload.city;
     if (typeof payload.state === 'string' && payload.state.length > 0) candidate.state = payload.state;
+    if (typeof payload.placeId === 'string' && payload.placeId.length > 0) candidate.placeId = payload.placeId;
     return { method: payload.method, candidate };
   }
 
@@ -492,6 +550,121 @@ function isLookupMethod(value: unknown): value is LookupMethod {
 function isPrecision(value: unknown): value is Precision {
   return typeof value === 'string' && (PRECISIONS as readonly string[]).includes(value);
 }
+
+function postalCode(state: string | null | undefined): string | null {
+  if (!state) return null;
+  const code = state.trim().toUpperCase();
+  return /^[A-Z]{2}$/.test(code) ? code : null;
+}
+
+function inHomeState(state: string | null, homeState: string | null): boolean {
+  if (!homeState || !state) return true;
+  return state.toUpperCase() === homeState;
+}
+
+function candidateForPlace(base: Candidate, place: PlaceMatch, places: PlaceMatch[]): Candidate {
+  return {
+    ...base,
+    displayLabel: cityChoiceLabel(place, places),
+    city: place.name,
+    state: place.state,
+    placeId: place.id,
+  };
+}
+
+function cityChoiceLabel(place: PlaceMatch, places: PlaceMatch[]): string {
+  const sameName = places.filter((item) => item.name.toLowerCase() === place.name.toLowerCase()).length > 1;
+  const title = sameName && place.subtype ? `${place.name} (${place.subtype})` : place.name;
+  return `${title}, ${place.state}`.slice(0, 200);
+}
+
+function officeGovLevel(office: { name: string; jurisdiction: { level: GovLevel } }): GovLevel {
+  if (/^United States Senator\b/i.test(office.name)) return 'FEDERAL';
+  return office.jurisdiction.level;
+}
+
+function levelPlaceLabel(
+  level: GovLevel,
+  members: LevelMember[],
+  briefs: Map<string, JurisdictionBrief>,
+): string | null {
+  if (level === 'FEDERAL' || members.length === 0) return null;
+  const member = pickMember(level, members);
+  if (!member) return null;
+  if (level === 'STATE') return member.name;
+  const postal = postalCode(briefs.get(member.id)?.state);
+  const stateName = postal ? (POSTAL_NAMES[postal] ?? postal) : null;
+  const titled = level === 'COUNTY' && !/county/i.test(member.name) ? `${member.name} County` : member.name;
+  if (!stateName || titled.toLowerCase().includes(stateName.toLowerCase())) return titled;
+  return `${titled}, ${stateName}`;
+}
+
+function pickMember(level: GovLevel, members: LevelMember[]): LevelMember | undefined {
+  const preferred: Partial<Record<GovLevel, JurisdictionType>> = {
+    STATE: 'STATE',
+    COUNTY: 'COUNTY',
+    MUNICIPAL: 'MUNICIPALITY',
+  };
+  const type = preferred[level];
+  if (type) return members.find((member) => member.type === type) ?? members[0];
+  if (level === 'SPECIAL') return members.find((member) => member.type !== 'ZCTA');
+  return members[0];
+}
+
+const POSTAL_NAMES: Record<string, string> = {
+  AL: 'Alabama',
+  AK: 'Alaska',
+  AZ: 'Arizona',
+  AR: 'Arkansas',
+  CA: 'California',
+  CO: 'Colorado',
+  CT: 'Connecticut',
+  DE: 'Delaware',
+  DC: 'District of Columbia',
+  FL: 'Florida',
+  GA: 'Georgia',
+  HI: 'Hawaii',
+  ID: 'Idaho',
+  IL: 'Illinois',
+  IN: 'Indiana',
+  IA: 'Iowa',
+  KS: 'Kansas',
+  KY: 'Kentucky',
+  LA: 'Louisiana',
+  ME: 'Maine',
+  MD: 'Maryland',
+  MA: 'Massachusetts',
+  MI: 'Michigan',
+  MN: 'Minnesota',
+  MS: 'Mississippi',
+  MO: 'Missouri',
+  MT: 'Montana',
+  NE: 'Nebraska',
+  NV: 'Nevada',
+  NH: 'New Hampshire',
+  NJ: 'New Jersey',
+  NM: 'New Mexico',
+  NY: 'New York',
+  NC: 'North Carolina',
+  ND: 'North Dakota',
+  OH: 'Ohio',
+  OK: 'Oklahoma',
+  OR: 'Oregon',
+  PA: 'Pennsylvania',
+  RI: 'Rhode Island',
+  SC: 'South Carolina',
+  SD: 'South Dakota',
+  TN: 'Tennessee',
+  TX: 'Texas',
+  UT: 'Utah',
+  VT: 'Vermont',
+  VA: 'Virginia',
+  WA: 'Washington',
+  WV: 'West Virginia',
+  WI: 'Wisconsin',
+  WY: 'Wyoming',
+  PR: 'Puerto Rico',
+};
 
 function fiveDigitZip(zip: string | null | undefined): string | null {
   if (!zip) return null;

@@ -44,6 +44,23 @@ const IDS = {
   zcta: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
   officeEarly: '11111111-1111-4111-8111-111111111111',
   officeLate: '22222222-2222-4222-8222-222222222222',
+  senator: '33333333-3333-4333-8333-333333333333',
+  stateSenator: '44444444-4444-4444-8444-444444444444',
+  otherCounty: '55555555-5555-4555-8555-555555555555',
+};
+
+/** Overlaps the eastern half of the ZCTA and does not contain pointInsideA. */
+const nextStateCounty: GeoJsonPolygon = {
+  type: 'Polygon',
+  coordinates: [
+    [
+      [-77.03, 38.885],
+      [-77.015, 38.885],
+      [-77.015, 38.905],
+      [-77.03, 38.905],
+      [-77.03, 38.885],
+    ],
+  ],
 };
 
 interface Feature {
@@ -53,12 +70,21 @@ interface Feature {
   name: string;
   polygon: GeoJsonPolygon;
   zip?: string;
+  state?: string;
 }
 
 const FEATURES: Feature[] = [
   { id: IDS.a, level: 'FEDERAL', type: 'CONGRESSIONAL_DISTRICT', name: 'District A', polygon: districtA },
   { id: IDS.b, level: 'FEDERAL', type: 'CONGRESSIONAL_DISTRICT', name: 'District B', polygon: districtB },
-  { id: IDS.county, level: 'COUNTY', type: 'COUNTY', name: 'Sample County', polygon: county },
+  { id: IDS.county, level: 'COUNTY', type: 'COUNTY', name: 'Sample County', polygon: county, state: 'DC' },
+  {
+    id: IDS.otherCounty,
+    level: 'COUNTY',
+    type: 'COUNTY',
+    name: 'Next County',
+    polygon: nextStateCounty,
+    state: 'VA',
+  },
   { id: IDS.city, level: 'MUNICIPAL', type: 'MUNICIPALITY', name: 'Sample City', polygon: municipality },
   { id: IDS.zcta, level: 'SPECIAL', type: 'ZCTA', name: 'ZCTA 20001', polygon: zcta, zip: '20001' },
 ];
@@ -115,6 +141,7 @@ class MemorySpatial implements SpatialPort {
         id: feature.id,
         level: feature.level,
         type: feature.type,
+        state: feature.state ?? null,
         share: intersectionArea(areaFeature.polygon, feature.polygon) / area(areaFeature.polygon),
       }))
       .filter((hit) => hit.share >= minShare);
@@ -141,8 +168,17 @@ class MemorySpatial implements SpatialPort {
     return Promise.resolve(FEATURES.find((feature) => feature.zip === zip)?.id);
   }
 
-  placeByNameState() {
-    return Promise.resolve(undefined);
+  readonly places: Array<{ id: string; name: string; state: string; subtype: string | null }> = [];
+
+  placesByNameState(name: string, state: string) {
+    return Promise.resolve(
+      this.places
+        .filter(
+          (place) =>
+            place.state.toUpperCase() === state.toUpperCase() && place.name.toLowerCase() === name.toLowerCase(),
+        )
+        .slice(0, 5),
+    );
   }
 
   setLookupGeom(_id: string, geojson: string) {
@@ -259,6 +295,16 @@ function resident(): ServiceContext {
   return { requestId: 'req-2', principal, authz: new Authz(principal), ipHash: 'hash' };
 }
 
+function briefsFor(ids: string[]) {
+  return FEATURES.filter((feature) => ids.includes(feature.id)).map((feature) => ({
+    id: feature.id,
+    name: feature.name,
+    level: feature.level,
+    type: feature.type,
+    state: feature.state ?? null,
+  }));
+}
+
 function world() {
   const repo = new MemoryLookups();
   const spatial = new MemorySpatial();
@@ -266,15 +312,7 @@ function world() {
   const events: Array<{ name: string; props: AnalyticsEventProps }> = [];
   const offices = [office(IDS.officeLate, 'Later Office', 2), office(IDS.officeEarly, 'Earlier Office', 1)];
   const civic: CivicReadPort = {
-    jurisdictionBriefs: (ids) =>
-      Promise.resolve(
-        FEATURES.filter((feature) => ids.includes(feature.id)).map((feature) => ({
-          id: feature.id,
-          name: feature.name,
-          level: feature.level,
-          type: feature.type,
-        })),
-      ),
+    jurisdictionBriefs: (ids) => Promise.resolve(briefsFor(ids)),
     officesForJurisdictions: (ids) =>
       Promise.resolve(offices.filter((row) => ids.includes(row.jurisdiction.id))),
     servicesForLinks: () => Promise.resolve([1, 2, 3, 4, 5, 6].map(serviceRow)),
@@ -291,7 +329,7 @@ function world() {
     signingSecret: SECRET,
     anonTtlDays: 30,
   });
-  return { service, repo, spatial, geocoder, events, clock: new FakeClock(NOW) };
+  return { service, repo, spatial, geocoder, events, offices, clock: new FakeClock(NOW) };
 }
 
 describe('LookupService', () => {
@@ -324,13 +362,15 @@ describe('LookupService', () => {
   it('marks a ZIP that overlaps two districts of the same type as MULTIPLE and leaves an empty level partial', async () => {
     const scene = world();
     const geocoder = new FakeGeocoder([
-      [candidate(pointInsideA, { displayLabel: 'Washington, DC 20001', zip: '20001' })],
+      [candidate(pointInsideA, { displayLabel: 'Washington, DC 20001', zip: '20001', state: 'DC' })],
     ]);
     const rebuilt = rebuild(scene, geocoder);
     const result = await rebuilt.service.resolveLocation(anonymous(), { query: '20001' });
     expect(result.confidence).toBe('MULTIPLE');
     expect(rebuilt.repo.created[0]?.partialLevels).toContain('EDUCATION');
     expect(rebuilt.repo.created[0]?.displayLabel).toBe('Washington, DC 20001');
+    expect(rebuilt.repo.created[0]?.jurisdictionIds).toContain(IDS.county);
+    expect(rebuilt.repo.created[0]?.jurisdictionIds).not.toContain(IDS.otherCounty);
     expect(rebuilt.spatial.geoms).toHaveLength(0);
     const card = await rebuilt.service.civicCard(anonymous(), { token: result.token });
     const federal = card.levels.find((level) => level.level === 'FEDERAL');
@@ -356,7 +396,11 @@ describe('LookupService', () => {
     ]);
     expect(card.levels.find((level) => level.level === 'FEDERAL')).toMatchObject({ coverage: 'COVERED' });
     expect(card.levels.find((level) => level.level === 'EDUCATION')).toMatchObject({ coverage: 'NONE' });
-    expect(card.levels.find((level) => level.level === 'COUNTY')).toMatchObject({ coverage: 'PARTIAL' });
+    expect(card.levels.find((level) => level.level === 'COUNTY')).toMatchObject({
+      coverage: 'PARTIAL',
+      placeLabel: 'Sample County, District of Columbia',
+    });
+    expect(card.levels.find((level) => level.level === 'FEDERAL')?.placeLabel).toBeNull();
     expect(card.levels.find((level) => level.level === 'FEDERAL')?.offices.map((row) => row.name)).toEqual([
       'Earlier Office',
       'Later Office',
@@ -370,6 +414,67 @@ describe('LookupService', () => {
 
     const anon = await rebuilt.service.civicCard(anonymous(), { token: resolved.token });
     expect(anon.levels.find((level) => level.level === 'FEDERAL')?.offices[0]?.isFollowed).toBeNull();
+  });
+
+  it('lists a United States Senator under Federal and leaves a state senator under State', async () => {
+    const scene = world();
+    scene.offices.push({
+      ...office(IDS.senator, 'United States Senator, Class 1', 0),
+      jurisdiction: {
+        id: IDS.a,
+        name: 'Maryland',
+        level: 'STATE',
+        type: 'STATE',
+        districtCode: null,
+        state: 'MD',
+      },
+    });
+    scene.offices.push({
+      ...office(IDS.stateSenator, 'State Senator, District 18', 3),
+      jurisdiction: {
+        id: IDS.a,
+        name: 'Maryland',
+        level: 'STATE',
+        type: 'STATE_SENATE_DISTRICT',
+        districtCode: '18',
+        state: 'MD',
+      },
+    });
+    const geocoder = new FakeGeocoder([[candidate(pointInsideA, { displayLabel: 'Inside A', zip: '20001' })]]);
+    const rebuilt = rebuild(scene, geocoder);
+    const resolved = await rebuilt.service.resolveLocation(anonymous(), { query: '1600 Pennsylvania Avenue NW' });
+    const card = await rebuilt.service.civicCard(anonymous(), { token: resolved.token });
+    const federal = card.levels.find((level) => level.level === 'FEDERAL')?.offices.map((row) => row.name) ?? [];
+    const state = card.levels.find((level) => level.level === 'STATE')?.offices.map((row) => row.name) ?? [];
+    expect(federal).toContain('United States Senator, Class 1');
+    expect(federal).not.toContain('State Senator, District 18');
+    expect(state).toEqual(['State Senator, District 18']);
+  });
+
+  it('asks the resident to choose when one state has two places with the same name', async () => {
+    const scene = world();
+    scene.spatial.places.push(
+      { id: IDS.city, name: 'Rockville', state: 'MD', subtype: null },
+      { id: IDS.a, name: 'Rockville', state: 'MD', subtype: 'CDP' },
+    );
+    const geocoder = new FakeGeocoder([
+      [candidate(pointInsideA, { displayLabel: 'Rockville', city: 'Rockville', state: 'MD' })],
+    ]);
+    const rebuilt = rebuild(scene, geocoder);
+    const pending = await rebuilt.service.resolveLocation(anonymous(), { query: 'Rockville, MD' });
+    expect(pending.status).toBe('NEEDS_CONFIRMATION');
+    expect(pending.candidates.map((item) => item.displayLabel).sort()).toEqual([
+      'Rockville (CDP), MD',
+      'Rockville, MD',
+    ]);
+    expect(rebuilt.repo.created).toHaveLength(0);
+    const chosen = pending.candidates.find((item) => item.displayLabel.includes('CDP'));
+    const confirmed = await rebuilt.service.confirmLocationCandidate(anonymous(), {
+      candidateToken: chosen?.candidateToken ?? '',
+    });
+    expect(confirmed.status).toBe('RESOLVED');
+    expect(rebuilt.repo.created[0]?.displayLabel).toBe('Rockville (CDP), MD');
+    expect(rebuilt.repo.created[0]?.jurisdictionIds).toContain(IDS.a);
   });
 
   it('rejects missing places, places outside the US, timeouts, and unknown or expired cards', async () => {
@@ -468,21 +573,9 @@ function rebuild(
     spatial: scene.spatial,
     geocoder,
     civic: {
-      jurisdictionBriefs: (ids) =>
-        Promise.resolve(
-          FEATURES.filter((feature) => ids.includes(feature.id)).map((feature) => ({
-            id: feature.id,
-            name: feature.name,
-            level: feature.level,
-            type: feature.type,
-          })),
-        ),
+      jurisdictionBriefs: (ids) => Promise.resolve(briefsFor(ids)),
       officesForJurisdictions: (ids) =>
-        Promise.resolve(
-          [office(IDS.officeLate, 'Later Office', 2), office(IDS.officeEarly, 'Earlier Office', 1)].filter((row) =>
-            ids.includes(row.jurisdiction.id),
-          ),
-        ),
+        Promise.resolve(scene.offices.filter((row) => ids.includes(row.jurisdiction.id))),
       servicesForLinks: () => Promise.resolve([1, 2, 3, 4, 5, 6].map(serviceRow)),
     },
     follows: (_userId, officeId) => officeId === IDS.officeEarly,

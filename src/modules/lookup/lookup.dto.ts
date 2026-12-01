@@ -107,6 +107,8 @@ export interface CivicCardLevel {
   confidence: Confidence;
   coverage: Coverage;
   notice: string | null;
+  /** Matched place at this level, such as "Montgomery County, Maryland". Null for Federal. */
+  placeLabel: string | null;
   offices: CardOffice[];
 }
 

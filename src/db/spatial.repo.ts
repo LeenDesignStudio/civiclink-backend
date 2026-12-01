@@ -12,7 +12,15 @@ export interface IntersectingJurisdiction {
   id: string;
   level: GovLevel;
   type: JurisdictionType;
+  state: string | null;
   share: number;
+}
+
+export interface PlaceMatch {
+  id: string;
+  name: string;
+  state: string;
+  subtype: string | null;
 }
 
 export class SpatialRepo {
@@ -42,6 +50,7 @@ export class SpatialRepo {
         SELECT j.id,
                j.level::text AS level,
                j.type::text AS type,
+               j.state,
                (ST_Area(ST_Intersection(j.boundary, area.boundary)::geography)
                  / NULLIF(ST_Area(area.boundary::geography), 0))::float8 AS share
         FROM jurisdictions j
@@ -124,17 +133,21 @@ export class SpatialRepo {
     return rows[0]?.id;
   }
 
-  async placeByNameState(name: string, state: string): Promise<string | undefined> {
+  async placesByNameState(name: string, state: string): Promise<PlaceMatch[]> {
     const rows = await dbCall(() =>
-      this.db.$queryRaw<{ id: string }[]>`
-        SELECT id FROM jurisdictions
+      this.db.$queryRaw<Array<{ id: string; name: string; state: string | null; subtype: string | null }>>`
+        SELECT id, name, state, subtype
+        FROM jurisdictions
         WHERE type = 'MUNICIPALITY'
           AND status = 'ACTIVE'
           AND state = ${state}
           AND lower(name) = lower(${name})
-        LIMIT 1
+        ORDER BY name ASC, id ASC
+        LIMIT 5
       `,
     );
-    return rows[0]?.id;
+    return rows.flatMap((row) =>
+      row.state ? [{ id: row.id, name: row.name, state: row.state, subtype: row.subtype }] : [],
+    );
   }
 }
