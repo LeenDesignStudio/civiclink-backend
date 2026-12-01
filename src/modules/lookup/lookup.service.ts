@@ -443,6 +443,12 @@ export class LookupService {
       coverage,
       notice: levelNotice(coverage, confidence, members),
       placeLabel: levelPlaceLabel(level, members, briefs),
+      places: members.map((member) => ({
+        id: member.id,
+        name: memberPlaceName(member),
+        type: member.type,
+        state: briefs.get(member.id)?.state ?? null,
+      })),
       offices: cards,
     };
   }
@@ -581,6 +587,11 @@ function cityChoiceLabel(place: PlaceMatch, places: PlaceMatch[]): string {
 function officeGovLevel(office: { name: string; jurisdiction: { level: GovLevel } }): GovLevel {
   if (/^United States Senator\b/i.test(office.name)) return 'FEDERAL';
   return office.jurisdiction.level;
+}
+
+function memberPlaceName(member: LevelMember): string {
+  if (member.type === 'COUNTY' && !/county/i.test(member.name)) return `${member.name} County`;
+  return member.name;
 }
 
 function levelPlaceLabel(

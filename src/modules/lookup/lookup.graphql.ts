@@ -2,8 +2,14 @@ import { builder, rememberScope } from '../../graphql/builder.js';
 import { withoutNulls } from '../follows/relay.graphql.js';
 import { ConfidenceEnum } from '../locations/locations.graphql.js';
 import type { ServicePreview } from '../civic/civic.dto.js';
-import { CoverageEnum, GovLevelEnum, OfficeRef } from '../civic/civic.graphql.js';
-import { LOOKUP_METHODS, type CivicCard, type CivicCardLevel, type ResolveLocationResult } from './lookup.dto.js';
+import { CoverageEnum, GovLevelEnum, JurisdictionTypeEnum, OfficeRef } from '../civic/civic.graphql.js';
+import {
+  LOOKUP_METHODS,
+  type CivicCard,
+  type CivicCardLevel,
+  type CivicCardPlace,
+  type ResolveLocationResult,
+} from './lookup.dto.js';
 import { LookupService } from './lookup.service.js';
 
 const publicScope = { public: true };
@@ -49,6 +55,15 @@ const ReverseGeocodeRef = builder
     }),
   });
 
+const CivicCardPlaceRef = builder.objectRef<CivicCardPlace>('CivicCardPlace').implement({
+  fields: (t) => ({
+    id: t.exposeID('id'),
+    name: t.exposeString('name'),
+    type: t.field({ type: JurisdictionTypeEnum, resolve: (place) => place.type }),
+    state: t.exposeString('state', { nullable: true }),
+  }),
+});
+
 const CivicCardLevelRef = builder.objectRef<CivicCardLevel>('CivicCardLevel').implement({
   fields: (t) => ({
     level: t.field({ type: GovLevelEnum, resolve: (level) => level.level }),
@@ -56,6 +71,7 @@ const CivicCardLevelRef = builder.objectRef<CivicCardLevel>('CivicCardLevel').im
     coverage: t.field({ type: CoverageEnum, resolve: (level) => level.coverage }),
     notice: t.exposeString('notice', { nullable: true }),
     placeLabel: t.exposeString('placeLabel', { nullable: true }),
+    places: t.field({ type: [CivicCardPlaceRef], resolve: (level) => level.places }),
     offices: t.field({ type: [OfficeRef], resolve: (level) => level.offices }),
   }),
 });

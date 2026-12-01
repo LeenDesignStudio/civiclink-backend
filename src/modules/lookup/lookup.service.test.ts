@@ -399,6 +399,7 @@ describe('LookupService', () => {
     expect(card.levels.find((level) => level.level === 'COUNTY')).toMatchObject({
       coverage: 'PARTIAL',
       placeLabel: 'Sample County, District of Columbia',
+      places: [{ id: IDS.county, name: 'Sample County', type: 'COUNTY', state: 'DC' }],
     });
     expect(card.levels.find((level) => level.level === 'FEDERAL')?.placeLabel).toBeNull();
     expect(card.levels.find((level) => level.level === 'FEDERAL')?.offices.map((row) => row.name)).toEqual([

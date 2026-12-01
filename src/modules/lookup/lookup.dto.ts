@@ -102,6 +102,13 @@ export interface ReverseGeocodeResult {
   candidateToken: string;
 }
 
+export interface CivicCardPlace {
+  id: string;
+  name: string;
+  type: JurisdictionType;
+  state: string | null;
+}
+
 export interface CivicCardLevel {
   level: GovLevel;
   confidence: Confidence;
@@ -109,6 +116,7 @@ export interface CivicCardLevel {
   notice: string | null;
   /** Matched place at this level, such as "Montgomery County, Maryland". Null for Federal. */
   placeLabel: string | null;
+  places: CivicCardPlace[];
   offices: CardOffice[];
 }
 
