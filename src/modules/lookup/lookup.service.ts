@@ -33,6 +33,7 @@ import type {
   LookupMethod,
   ResolveLocationResult,
   ReverseGeocodeResult,
+  SavedLookup,
 } from './lookup.dto.js';
 import { parseLevelDetail } from './lookup.dto.js';
 import {
@@ -209,42 +210,19 @@ export class LookupService {
     const row = await this.deps.repo.findByToken(token);
     const now = this.deps.clock.now();
     if (!row || (row.expiresAt && row.expiresAt.getTime() <= now.getTime())) throw new LookupNotFoundError();
-    const detail = parseLevelDetail(row.levelDetail);
-    if (!detail) throw new LookupNotFoundError();
-    const context: LookupContext = {
-      token: row.token,
-      method: row.method,
-      displayLabel: row.displayLabel,
-      zip: row.zip,
-      confidence: row.confidence,
-      jurisdictionIds: row.jurisdictionIds,
-      partialLevels: row.partialLevels,
-      levels: detail.levels,
-      expiresAt: row.expiresAt,
-    };
-    const memberIds = [...new Set(detail.levels.flatMap((level) => level.members.map((member) => member.id)))];
-    const briefs = new Map(
-      (await this.deps.civic.jurisdictionBriefs(memberIds)).map((brief) => [brief.id, brief]),
-    );
-    const offices = (await this.deps.civic.officesForJurisdictions(row.jurisdictionIds)).slice().sort(compareOffices);
-    const officeIds = offices.map((office) => office.id);
-    const preview = (
-      await this.deps.civic.servicesForLinks(row.jurisdictionIds, officeIds, 5)
-    )
-      .slice(0, 5)
-      .map(toServicePreview);
-    const levels: CivicCardLevel[] = [];
-    for (const level of GOV_LEVELS) {
-      levels.push(await this.cardLevel(level, context, offices, briefs, ctx, now));
+    return this.assembleCard(row, ctx, now);
+  }
+
+  /** The same card a resident sees, without the stored place label or the lookup token. */
+  async residentCivicCard(ctx: ServiceContext, lookupId: string): Promise<CivicCard> {
+    ctx.authz.require('admin.resident:read');
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(lookupId)) {
+      throw new LookupNotFoundError();
     }
-    return {
-      token: row.token,
-      displayLabel: row.displayLabel,
-      method: row.method,
-      confidence: row.confidence,
-      levels,
-      servicesPreview: preview,
-    };
+    const row = await this.deps.repo.findById(lookupId);
+    if (!row?.userId) throw new LookupNotFoundError();
+    const card = await this.assembleCard(row, ctx, this.deps.clock.now());
+    return { ...card, token: '', displayLabel: '' };
   }
 
   private async resolveCandidate(
@@ -411,6 +389,43 @@ export class LookupService {
       partialLevels,
       countyId: county?.id ?? null,
       zip,
+    };
+  }
+
+  private async assembleCard(row: SavedLookup, ctx: ServiceContext, now: Date): Promise<CivicCard> {
+    const detail = parseLevelDetail(row.levelDetail);
+    if (!detail) throw new LookupNotFoundError();
+    const context: LookupContext = {
+      token: row.token,
+      method: row.method,
+      displayLabel: row.displayLabel,
+      zip: row.zip,
+      confidence: row.confidence,
+      jurisdictionIds: row.jurisdictionIds,
+      partialLevels: row.partialLevels,
+      levels: detail.levels,
+      expiresAt: row.expiresAt,
+    };
+    const memberIds = [...new Set(detail.levels.flatMap((level) => level.members.map((member) => member.id)))];
+    const briefs = new Map(
+      (await this.deps.civic.jurisdictionBriefs(memberIds)).map((brief) => [brief.id, brief]),
+    );
+    const offices = (await this.deps.civic.officesForJurisdictions(row.jurisdictionIds)).slice().sort(compareOffices);
+    const officeIds = offices.map((office) => office.id);
+    const preview = (await this.deps.civic.servicesForLinks(row.jurisdictionIds, officeIds, 5))
+      .slice(0, 5)
+      .map(toServicePreview);
+    const levels: CivicCardLevel[] = [];
+    for (const level of GOV_LEVELS) {
+      levels.push(await this.cardLevel(level, context, offices, briefs, ctx, now));
+    }
+    return {
+      token: row.token,
+      displayLabel: row.displayLabel,
+      method: row.method,
+      confidence: row.confidence,
+      levels,
+      servicesPreview: preview,
     };
   }
 

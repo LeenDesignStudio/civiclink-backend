@@ -1546,6 +1546,7 @@ type Query {
   adminOfficial(id: ID!): AdminOfficial
   adminOfficialTiles: AdminOfficialTiles
   adminOfficials(after: String, filter: AdminOfficialFilter, first: Int, sort: AdminCivicSort): AdminOfficialConnection
+  adminResidentCivicCard(lookupId: ID!): CivicCard
   adminSearch(q: String!): AdminSearch
   adminService(id: ID!): AdminService
   adminServiceTiles: AdminServiceTiles

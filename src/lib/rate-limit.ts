@@ -90,6 +90,7 @@ export const OPERATION_RATES: Record<string, RateClass> = {
   adminCivicCard: 'admin',
   adminCivicCardTiles: 'admin',
   adminCivicCardResidents: 'admin',
+  adminResidentCivicCard: 'admin',
   adminSearch: 'admin',
   adminActivity: 'admin',
   adminUnreadActivityCount: 'admin',

@@ -258,6 +258,10 @@ class MemoryLookups implements LookupStore {
   findByToken(token: string): Promise<SavedLookup | null> {
     return Promise.resolve(this.rows.find((row) => row.token === token) ?? null);
   }
+
+  findById(id: string): Promise<SavedLookup | null> {
+    return Promise.resolve(this.rows.find((row) => row.id === id) ?? null);
+  }
 }
 
 function candidate(point: { coordinates: [number, number] }, extras: Partial<Candidate> = {}): Candidate {

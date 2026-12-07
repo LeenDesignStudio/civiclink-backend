@@ -23,6 +23,7 @@ export interface CreateLookupInput {
 export interface LookupStore {
   create(input: CreateLookupInput): Promise<SavedLookup>;
   findByToken(token: string): Promise<SavedLookup | null>;
+  findById(id: string): Promise<SavedLookup | null>;
 }
 
 const lookupSelect = {
@@ -82,6 +83,13 @@ export class LookupRepo implements LookupStore {
   findByToken(token: string): Promise<SavedLookup | null> {
     return dbCall(async () => {
       const row = await this.db.lookup.findUnique({ where: { token }, select: lookupSelect });
+      return row ? mapLookup(row) : null;
+    });
+  }
+
+  findById(id: string): Promise<SavedLookup | null> {
+    return dbCall(async () => {
+      const row = await this.db.lookup.findUnique({ where: { id }, select: lookupSelect });
       return row ? mapLookup(row) : null;
     });
   }

@@ -157,3 +157,15 @@ builder.queryField('civicCard', (t) =>
   }),
 );
 rememberScope('Query', 'civicCard', publicScope);
+
+const residentCardScope = { permission: 'admin.resident:read' as const };
+
+builder.queryField('adminResidentCivicCard', (t) =>
+  t.field({
+    type: CivicCardRef,
+    authScopes: residentCardScope,
+    args: { lookupId: t.arg.id({ required: true }) },
+    resolve: (_root, args, ctx) => lookup(ctx).residentCivicCard(ctx, args.lookupId),
+  }),
+);
+rememberScope('Query', 'adminResidentCivicCard', residentCardScope);
