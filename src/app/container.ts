@@ -40,6 +40,8 @@ import { AdminUsersService } from '../modules/admin-users/admin-users.service.js
 import { AdminReadRepo } from '../modules/admin-read/admin-read.repo.js';
 import { AdminReadService } from '../modules/admin-read/admin-read.service.js';
 import { SourcesService } from '../modules/sources/sources.service.js';
+import { CmsRepo } from '../modules/cms/cms.repo.js';
+import { CmsService } from '../modules/cms/cms.service.js';
 import { integrationValues } from '../modules/integrations/integrations.catalog.js';
 import { IntegrationSettingsService } from '../modules/integrations/integrations.service.js';
 import { DashboardRepo } from '../modules/sources/dashboard.repo.js';
@@ -259,6 +261,11 @@ export function buildContainer(): AppContainer {
     },
   });
   const envFile = join(process.cwd(), '.env');
+  const cms = new CmsService({
+    store: new CmsRepo(prisma),
+    audit,
+    runTx,
+  });
   const integrations = new IntegrationSettingsService({
     readSource: () => process.env,
     currentValues: () => integrationValues(env),
@@ -361,6 +368,7 @@ export function buildContainer(): AppContainer {
       sources,
       adminRead,
       integrations,
+      cms,
     },
     stopJobs: () => jobs.stop(),
   };

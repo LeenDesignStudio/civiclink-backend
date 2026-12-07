@@ -38,6 +38,7 @@ export const builder = new SchemaBuilder<{
     DateTime: { Input: Date; Output: Date };
     URL: { Input: string; Output: string };
     UUID: { Input: string; Output: string };
+    Json: { Input: unknown; Output: unknown };
   };
 }>({
   plugins: [ScopeAuthPlugin],

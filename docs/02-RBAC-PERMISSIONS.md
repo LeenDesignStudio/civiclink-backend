@@ -78,6 +78,7 @@ QubaLink staff who want resident features use a normal resident account.
 | `admin.users:manage` | Invite admin, change role, deactivate/reactivate admin |
 | `admin.resident:read` | On a civic card, list registered residents whose lookup overlaps that place: display name, email, registration time, and account status. The lookup label and street stay hidden |
 | `admin.resident:impersonate` | Open a resident session for an active resident on that civic card, and end it to return to the Super Admin session |
+| `admin.cms:write` | Edit the public landing page: headings, feature copy, FAQs, and the event cards shown on the home page |
 
 ### System (worker / webhook only)
 | Permission | Allows |
@@ -123,6 +124,7 @@ QubaLink staff who want resident features use a normal resident account.
 | `admin.users:manage` | | | ● | |
 | `admin.resident:read` | | | ● | |
 | `admin.resident:impersonate` | | | ● | |
+| `admin.cms:write` | | | ● | |
 | `system.pipeline:run` | | | | ● |
 | `system.notifications:deliver` | | | | ● |
 | `system.billing:sync` | | | | ● |
@@ -166,10 +168,10 @@ QubaLink staff who want resident features use a normal resident account.
 
 ### Admin — Admin / Staff
 **Can**: open admin home, including search and the activity bell; read every civic record (incl. retired) and sources; create and edit jurisdictions, offices, officials, and services; retire and reactivate offices, officials, and services; review corrections; create and send alerts; read change history; open My Profile and change their own password.
-**Cannot**: retire or restore a jurisdiction (`FORBIDDEN`); add, edit, pause, or retire sources; accept or reject pending source changes (`admin.source:decide`, pending QubaLink confirmation — docs/08 section 28 item 7); open Admin Users; export CSV; change their own role or status; hard-delete anything; draw or upload boundary geometry.
+**Cannot**: retire or restore a jurisdiction (`FORBIDDEN`); add, edit, pause, or retire sources; accept or reject pending source changes (`admin.source:decide`, pending QubaLink confirmation — docs/08 section 28 item 7); open Admin Users; edit the public landing page; export CSV; change their own role or status; hard-delete anything; draw or upload boundary geometry.
 
 ### Admin — Super Admin
-**Can**: everything Admin / Staff can, plus retire and restore jurisdictions; add, edit, pause, and retire sources; accept or reject pending source changes (pending QubaLink confirmation — docs/08 section 28 item 7); export CSV; invite admins (any unique email, name, and role) and resend the invite; change another admin's name or role; send a password reset; deactivate and reactivate admins. Deactivation revokes that admin's sessions. Admin users are never deleted. On a civic card, list the registered residents whose lookup overlaps that place (display name, email, registration time, account status) and open a resident session for an active one, then end that session to return here.
+**Can**: everything Admin / Staff can, plus retire and restore jurisdictions; add, edit, pause, and retire sources; accept or reject pending source changes (pending QubaLink confirmation — docs/08 section 28 item 7); export CSV; invite admins (any unique email, name, and role) and resend the invite; change another admin's name or role; send a password reset; deactivate and reactivate admins. Deactivation revokes that admin's sessions. Admin users are never deleted. On a civic card, list the registered residents whose lookup overlaps that place (display name, email, registration time, account status) and open a resident session for an active one, then end that session to return here. Edit the public landing page copy, including headings, FAQs, and the event cards shown on the home page.
 **Cannot**: demote or deactivate the last active Super Admin (`LAST_SUPER_ADMIN`); change their own role or deactivate themselves (`SELF_ROLE_CHANGE`); read resident PII outside that civic-card list (see section 5); impersonate a resident who is not an active match on that civic card; edit or delete the change log; hard-delete civic records or admin users.
 
 ### System

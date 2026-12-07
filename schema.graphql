@@ -1177,6 +1177,8 @@ enum InvoiceStatus {
   VOID
 }
 
+scalar Json
+
 type JurisdictionRef {
   districtCode: String
   id: ID
@@ -1307,6 +1309,7 @@ type Mutation {
   retireOfficial(id: ID!, retireActiveOffices: Boolean): RecordStatusPayload
   retireService(id: ID!, retireActiveOffices: Boolean): RecordStatusPayload
   saveAlertDraft(input: SaveAlertDraftInput!): AlertPayload
+  saveLandingPage(document: Json!): Json
   saveLocation(input: SaveLocationInput!): SaveLocationPayload
   sendAlert(input: SendAlertInput!): AlertPayload
   sendPasswordReset(input: AdminUserIdInput!): AdminPasswordResetPayload
@@ -1576,6 +1579,7 @@ type Query {
   health: String
   integrationSettings: [IntegrationSetting!]
   invoices(after: String, first: Int): InvoiceConnection
+  landingPage: Json
   legalVersions: [LegalVersion!]
   me: Me
   myAdminProfile: AdminMe

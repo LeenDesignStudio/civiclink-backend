@@ -1180,6 +1180,18 @@ model RateLimit {
   @@map("rate_limits")
 }
 
+/// Public site copy edited by a Super Admin. `key` is `landing`.
+model CmsPage {
+  id        String   @id @db.Uuid
+  key       String   @unique @db.VarChar(40)
+  document  Json
+  updatedBy String?  @map("updated_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("cms_pages")
+}
+
 /// Versioned legal documents so consent records which version was accepted.
 model LegalDocument {
   id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid

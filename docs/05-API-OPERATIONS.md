@@ -124,6 +124,8 @@ REST: `GET /u/unsub?t=<signed>` (turn off one category's email), `GET /u/o?t=` (
 | `integrationSettings` | Query | `admin.users:manage` | admin | — | Current provider keys for the Integrations settings tab. Database, JWT, and cookie keys are not included | `FORBIDDEN` |
 | `updateIntegrationSettings` | Mutation | `admin.users:manage` | admin | `{ settings: [{ key, value }] }` | Validates with the same rules as boot, writes `.env`, updates the running API, and rebinds Stripe when that secret changes. Audit `integration.keys_updated` lists key names only | `VALIDATION`, `FORBIDDEN` |
 | `siteConfig` | Query | public | public | — | `{ turnstileSiteKey, vapidPublicKey }` for the contact form and browser push. No secrets | — |
+| `landingPage` | Query | public | — | — | Published landing page copy. When nothing is saved, the built-in copy. A document that fails validation is ignored and the built-in copy is returned | — |
+| `saveLandingPage` | Mutation | `admin.cms:write` | admin | `{ document }` | Super Admin only. Text limits, site paths or https links. Audit `cms.landing_saved` | `VALIDATION`, `FORBIDDEN` |
 
 ## H. Admin — dashboard, civic data, sources, services
 

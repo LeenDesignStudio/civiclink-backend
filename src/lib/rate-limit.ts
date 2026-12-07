@@ -135,6 +135,7 @@ export const OPERATION_RATES: Record<string, RateClass> = {
   adminSourceTiles: 'admin',
   integrationSettings: 'admin',
   updateIntegrationSettings: 'admin',
+  saveLandingPage: 'admin',
   markServiceValidated: 'admin',
   adminCorrections: 'admin',
   adminCorrection: 'admin',

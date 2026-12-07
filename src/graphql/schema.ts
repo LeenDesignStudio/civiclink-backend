@@ -17,6 +17,7 @@ import '../modules/notifications/notifications.graphql.js';
 import '../modules/alerts/alerts.graphql.js';
 import '../modules/sources/sources.graphql.js';
 import '../modules/integrations/integrations.graphql.js';
+import '../modules/cms/cms.graphql.js';
 
 const publicScope = { public: true };
 

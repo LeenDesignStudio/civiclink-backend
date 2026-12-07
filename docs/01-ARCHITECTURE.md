@@ -73,6 +73,7 @@ Repositories hold all SQL. External providers are behind interfaces with fakes f
 | `sources` + `pipeline` | sources, runs, collectors, pending changes, link checks | sources, source_runs, pending_source_changes |
 | `audit` | change log writer/reader, CSV export | change_log |
 | `contact` | contact form | contact_messages |
+| `cms` | public landing page copy. Super Admin edits one JSON document; the page layout stays in the web app | cms_pages |
 | `analytics` | server-side domain events to PostHog (no PII) | — |
 
 ## 5. Entitlements (plan limits)
