@@ -168,11 +168,25 @@ export function renderWhyItApplies(input: {
     return `Your ZIP code overlaps ${formatList(names)}.`;
   }
   const template = input.whyTemplate ?? DEFAULT_WHY[input.jurisdictionType];
-  return template.replace(/\{(jurisdiction|office|district)\}/g, (_match, key: string) => {
+  const district = publicDistrictLabel(input.jurisdictionName, input.districtCode);
+  let text = template.replace(/\{(jurisdiction|office|district)\}/g, (_match, key: string) => {
     if (key === 'jurisdiction') return input.jurisdictionName;
     if (key === 'office') return input.officeName;
-    return input.districtCode ?? '';
+    return district;
   });
+  if (!district) {
+    text = text.replace(/\s*\(\s*\)/g, '').replace(/,\s*(?:district|ward)\s*(?=[.]|$)/gi, '');
+  }
+  return text.replace(/\s{2,}/g, ' ').replace(/\s+([,.])/g, '$1').trim();
+}
+
+/** A census GEOID is not a district number. Prefer the number already in the place name. */
+export function publicDistrictLabel(name: string, districtCode: string | null): string {
+  const code = districtCode?.trim() ?? '';
+  const named = name.match(/\b(?:district|ward)\s+([A-Za-z0-9-]+)\b/i)?.[1] ?? '';
+  if (code && !/^\d{4,}$/.test(code)) return code;
+  if (named && !/^\d{4,}$/.test(named)) return named;
+  return '';
 }
 
 export function toPublicOffice(record: OfficeRecord, now: Date, lookup: LookupContext | null): OfficeProfile {

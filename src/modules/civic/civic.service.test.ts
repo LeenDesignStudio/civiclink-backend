@@ -7,7 +7,7 @@ import type { AdminJurisdictionNode, AdminOfficeRecord, AdminOfficialRecord, Adm
 import type { LookupContext } from '../lookup/lookup.dto.js';
 import type { OfficeRecord, OfficialRecord, OfficialTermLink } from './civic.dto.js';
 import type { AdminCursor, CivicStore, OfficeAdminQuery, OfficialAdminQuery, ServiceAdminQuery } from './civic.repo.js';
-import { CivicService, type LookupReader } from './civic.service.js';
+import { CivicService, renderWhyItApplies, type LookupReader } from './civic.service.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = new Date('2026-06-01T00:00:00.000Z');
@@ -278,6 +278,20 @@ describe('CivicService public reads', () => {
 
     const missing = await service.getOffice(ctx, { slug: 'elsewhere', lookupToken: saved.token });
     expect(missing.whyItApplies).toBeNull();
+  });
+
+  it('explains a congressional seat with the district number, not the census geoid', () => {
+    const text = renderWhyItApplies({
+      officeName: 'United States Representative',
+      whyTemplate: null,
+      jurisdictionId: JURISDICTION_ID,
+      jurisdictionName: 'Congressional District 4',
+      jurisdictionType: 'CONGRESSIONAL_DISTRICT',
+      jurisdictionLevel: 'FEDERAL',
+      districtCode: '3404',
+      lookup: lookup(),
+    });
+    expect(text).toBe('United States Representative represents Congressional District 4, district 4.');
   });
 
   it('lists admin jurisdictions for a viewer and rejects an anonymous caller', async () => {
