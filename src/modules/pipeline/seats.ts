@@ -110,6 +110,14 @@ function senateSeat(senateClass: string | null, stateRank: string | null, person
   return { label: personKey, key: personKey };
 }
 
+/** Names a Census district may use for a seat label such as "10th Bristol". */
+export function districtNameCandidates(label: string): string[] {
+  const text = label.trim();
+  if (!text) return [];
+  const base = text.replace(/\s+district$/i, '').trim();
+  return [...new Set([text, `${base} District`, `State House District ${base}`, `State Senate District ${base}`])];
+}
+
 function normalizeDistrict(value: string | null): string | null {
   const text = value?.trim() ?? '';
   if (!text) return null;

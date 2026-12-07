@@ -1612,14 +1612,16 @@ export class CivicRepo implements CivicStore {
       }),
       this.db.office.groupBy({
         by: ['jurisdictionId'],
-        where: { jurisdictionId: { in: ids } },
+        where: { jurisdictionId: { in: ids }, status: 'ACTIVE' },
         _count: { _all: true },
       }),
       this.db.$queryRaw<Array<{ jurisdiction_id: string; n: number }>>`
         SELECT o.jurisdiction_id::text AS jurisdiction_id, COUNT(DISTINCT t.official_id)::int AS n
         FROM office_terms t
         JOIN offices o ON o.id = t.office_id
-        WHERE o.jurisdiction_id::text IN (${Prisma.join(ids)})
+        WHERE t.is_current
+          AND o.status = 'ACTIVE'
+          AND o.jurisdiction_id IN (${Prisma.join(ids.map((id) => Prisma.sql`${id}::uuid`))})
         GROUP BY o.jurisdiction_id
       `,
     ]);

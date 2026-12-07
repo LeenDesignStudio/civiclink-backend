@@ -9,6 +9,7 @@ import type { PendingQuery, PipelineStore, SourceListQuery, SourceWrite } from '
 import type { CivicRow, PendingRow, RunRow, SourceRow } from './records.js';
 import { sourceConfigFromJson } from './source-config.js';
 import { refreshWrite } from '../civic/record-rules.js';
+import { districtNameCandidates } from './seats.js';
 import { electedYearByTerm, firstElectedYear, parseTermHistory } from './term-years.js';
 import { sameAttributes, type NormalisedRecord } from './types.js';
 
@@ -866,18 +867,39 @@ export class PipelineRepo implements PipelineStore {
     return outcome;
   }
 
+  /** Numeric seats match the Census GEOID. Named seats such as "10th Bristol" match the district name. */
+  private async seatJurisdiction(record: NormalisedRecord, type: string, geoid: string): Promise<{ id: string } | null> {
+    const byGeoid = await dbCall(() =>
+      this.db.jurisdiction.findFirst({
+        where: { type: type as JurisdictionType, geoid, status: 'ACTIVE' },
+        select: { id: true },
+      }),
+    );
+    if (byGeoid) return byGeoid;
+    const state = record.fields.state?.trim().toUpperCase();
+    const label = record.fields.seatLabel?.trim();
+    if (!state || !label || /^\d+[A-Z]*$/.test(label)) return null;
+    const names = districtNameCandidates(label);
+    return dbCall(() =>
+      this.db.jurisdiction.findFirst({
+        where: {
+          type: type as JurisdictionType,
+          state,
+          status: 'ACTIVE',
+          OR: names.map((name) => ({ name: { equals: name, mode: 'insensitive' as const } })),
+        },
+        select: { id: true },
+      }),
+    );
+  }
+
   private async linkSeat(sourceId: string, officialId: string, record: NormalisedRecord, now: Date): Promise<boolean> {
     const officeKey = record.fields.officeKey;
     const officeName = record.fields.officeName;
     const jurisdictionType = record.fields.jurisdictionType;
     const jurisdictionGeoid = record.fields.jurisdictionGeoid;
     if (!officeKey || !officeName || !jurisdictionType || !jurisdictionGeoid || !TYPES.has(jurisdictionType)) return false;
-    const jurisdiction = await dbCall(() =>
-      this.db.jurisdiction.findFirst({
-        where: { type: jurisdictionType as JurisdictionType, geoid: jurisdictionGeoid, status: 'ACTIVE' },
-        select: { id: true },
-      }),
-    );
+    const jurisdiction = await this.seatJurisdiction(record, jurisdictionType, jurisdictionGeoid);
     if (!jurisdiction) return false;
     const email = record.fields.contactEmail ? record.fields.contactEmail.slice(0, 254) : null;
     const website = record.fields.website ? httpsField(record.fields.website) : null;

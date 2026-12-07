@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { congressCollector, openStatesCollector, openStatesUrl, parseSimpleYaml } from './collectors.js';
+import { districtNameCandidates } from './seats.js';
 import type { SourceRow } from './records.js';
 
 const yaml = readFileSync(new URL('./fixtures/legislators.yaml', import.meta.url), 'utf8');
@@ -260,5 +261,11 @@ roles:
     const blank = records.find((row) => row.fields.fullName === 'No Dates');
     expect(blank?.fields.termStart).toBeUndefined();
     expect(blank?.fields.termsJson).toBeUndefined();
+  });
+});
+
+describe('named legislative districts', () => {
+  it('matches a Census name such as 10th Bristol District', () => {
+    expect(districtNameCandidates('10th Bristol')).toContain('10th Bristol District');
   });
 });
