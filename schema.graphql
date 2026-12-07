@@ -102,6 +102,7 @@ type AdminCivicCard {
   openedAt: DateTime
   place: String
   services: Int
+  state: String
   status: AdminCivicCardStatus
   vacantOffices: Int
 }
@@ -140,10 +141,18 @@ input AdminCivicCardFilter {
 }
 
 type AdminCivicCardOffice {
+  address: String
+  email: String
   holder: String
   id: ID
+  jurisdiction: String
   level: GovLevel
   name: String
+  officialId: ID
+  party: String
+  phone: String
+  photoUrl: String
+  website: String
 }
 
 enum AdminCivicCardStatus {

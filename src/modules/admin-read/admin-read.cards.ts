@@ -10,12 +10,21 @@ export interface CivicCardOffice {
   name: string;
   holder: string | null;
   level: CardLevel;
+  jurisdiction: string | null;
+  officialId: string | null;
+  party: string | null;
+  photoUrl: string | null;
+  website: string | null;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
 }
 
 export interface CivicCardRow {
   id: string;
   createdAt: Date;
   place: string;
+  state: string | null;
   level: CardLevel | null;
   officeCount: number;
   vacantOffices: number;
@@ -26,7 +35,6 @@ export interface CivicCardRow {
 }
 
 export interface CivicCardDetail extends CivicCardRow {
-  state: string | null;
   offices: CivicCardOffice[];
 }
 
@@ -78,32 +86,40 @@ function count(value: number | bigint | null | undefined): number {
 function projection(now: Date, where: Prisma.Sql, withOffices: boolean): Prisma.Sql {
   const extra = withOffices
     ? Prisma.sql`,
-      (
-        SELECT j.state
-        FROM jurisdictions j
-        WHERE j.id = ANY(l.jurisdiction_ids)
-        ORDER BY ${LEVEL_RANK}, j.name
-        LIMIT 1
-      ) AS state,
       COALESCE((
         SELECT json_agg(json_build_object(
           'id', o.id,
           'name', o.name,
           'level', j.level,
-          'holder', CASE
-            WHEN o.holder_unknown THEN NULL
-            ELSE (
-              SELECT p.full_name
-              FROM office_terms t
-              JOIN officials p ON p.id = t.official_id
-              WHERE t.office_id = o.id AND t.is_current
-              ORDER BY t.created_at DESC
-              LIMIT 1
-            )
-          END
+          'jurisdiction', j.name,
+          'holder', person.full_name,
+          'officialId', person.id,
+          'party', person.party,
+          'photoUrl', person.photo_url,
+          'website', COALESCE(person.website, o.website),
+          'phone', COALESCE(o.phone, addr.phone),
+          'email', o.email::text,
+          'address', addr.line
         ) ORDER BY o.name, o.id)
         FROM offices o
         JOIN jurisdictions j ON j.id = o.jurisdiction_id
+        LEFT JOIN LATERAL (
+          SELECT p.id::text AS id, p.full_name, p.party, p.photo_url, p.website
+          FROM office_terms t
+          JOIN officials p ON p.id = t.official_id
+          WHERE t.office_id = o.id AND t.is_current AND o.holder_unknown = false
+          ORDER BY t.created_at DESC
+          LIMIT 1
+        ) person ON true
+        LEFT JOIN LATERAL (
+          SELECT
+            concat_ws(', ', NULLIF(a.street, ''), NULLIF(a.city, ''), NULLIF(btrim(a.state || ' ' || a.zip), '')) AS line,
+            a.phone
+          FROM office_addresses a
+          WHERE a.office_id = o.id
+          ORDER BY a.sort_order ASC, a.created_at ASC
+          LIMIT 1
+        ) addr ON true
         WHERE o.status::text = 'ACTIVE' AND o.jurisdiction_id = ANY(l.jurisdiction_ids)
       ), '[]'::json) AS office_rows`
     : Prisma.sql``;
@@ -112,6 +128,13 @@ function projection(now: Date, where: Prisma.Sql, withOffices: boolean): Prisma.
       l.id AS id,
       l.created_at AS opened_at,
       COALESCE(place.names, 'Matched place') AS place,
+      (
+        SELECT j.state
+        FROM jurisdictions j
+        WHERE j.id = ANY(l.jurisdiction_ids)
+        ORDER BY ${LEVEL_RANK}, j.name
+        LIMIT 1
+      ) AS state,
       place.level,
       COALESCE(stats.offices, 0) AS offices,
       COALESCE(stats.vacant, 0) AS vacant,
@@ -188,6 +211,7 @@ function toRow(row: CardSqlRow): CivicCardRow {
     id: row.id,
     createdAt: row.opened_at,
     place: row.place,
+    state: row.state ?? null,
     level: row.level,
     officeCount: count(row.offices),
     vacantOffices: count(row.vacant),
@@ -203,14 +227,23 @@ function toOffices(value: unknown): CivicCardOffice[] {
   if (!Array.isArray(parsed)) return [];
   return parsed.flatMap((item) => {
     if (!item || typeof item !== 'object') return [];
-    const office = item as { id?: unknown; name?: unknown; holder?: unknown; level?: unknown };
+    const office = item as Record<string, unknown>;
     if (typeof office.id !== 'string' || typeof office.name !== 'string' || typeof office.level !== 'string') return [];
+    const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value : null);
     return [
       {
         id: office.id,
         name: office.name,
-        holder: typeof office.holder === 'string' ? office.holder : null,
+        holder: text(office.holder),
         level: office.level as CardLevel,
+        jurisdiction: text(office.jurisdiction),
+        officialId: text(office.officialId),
+        party: text(office.party),
+        photoUrl: text(office.photoUrl),
+        website: text(office.website),
+        phone: text(office.phone),
+        email: text(office.email),
+        address: text(office.address),
       },
     ];
   });
@@ -244,7 +277,7 @@ export async function readCivicCard(db: Db, id: string, now: Date): Promise<Civi
   );
   const row = rows[0];
   if (!row) return null;
-  return { ...toRow(row), state: row.state ?? null, offices: toOffices(row.office_rows) };
+  return { ...toRow(row), offices: toOffices(row.office_rows) };
 }
 
 export async function countCivicCardTiles(db: Db, now: Date): Promise<CivicCardTiles> {

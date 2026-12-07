@@ -157,6 +157,14 @@ const CardOfficeRef = builder.objectRef<CivicCardOffice>('AdminCivicCardOffice')
     name: t.exposeString('name'),
     holder: t.exposeString('holder', { nullable: true }),
     level: t.field({ type: GovLevelEnum, resolve: (row) => row.level }),
+    jurisdiction: t.exposeString('jurisdiction', { nullable: true }),
+    officialId: t.exposeID('officialId', { nullable: true }),
+    party: t.exposeString('party', { nullable: true }),
+    photoUrl: t.exposeString('photoUrl', { nullable: true }),
+    website: t.exposeString('website', { nullable: true }),
+    phone: t.exposeString('phone', { nullable: true }),
+    email: t.exposeString('email', { nullable: true }),
+    address: t.exposeString('address', { nullable: true }),
   }),
 });
 
@@ -164,6 +172,7 @@ const CardRef = builder.objectRef<CivicCardRow>('AdminCivicCard').implement({
   fields: (t) => ({
     id: t.exposeID('id'),
     place: t.exposeString('place'),
+    state: t.exposeString('state', { nullable: true }),
     level: t.field({ type: GovLevelEnum, nullable: true, resolve: (row) => row.level }),
     officeCount: t.exposeInt('officeCount'),
     vacantOffices: t.exposeInt('vacantOffices'),
