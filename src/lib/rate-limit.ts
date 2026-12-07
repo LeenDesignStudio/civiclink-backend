@@ -157,6 +157,8 @@ export const OPERATION_RATES: Record<string, RateClass> = {
   'GET /auth/google/callback': 'auth',
   'POST /auth/apple/callback': 'auth',
   'POST /auth/refresh': 'auth',
+  'POST /auth/signup': 'auth',
+  'POST /auth/login': 'auth',
   'POST /admin-auth/login': 'auth',
   'POST /admin-auth/forgot-password': 'auth',
   'POST /admin-auth/reset-password': 'auth',

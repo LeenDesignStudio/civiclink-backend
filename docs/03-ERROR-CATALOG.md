@@ -47,6 +47,7 @@ REST routes return `{ "error": { "code", "message", "requestId" } }` with the HT
 | `ADMIN_NOT_ALLOWED` | ForbiddenError | 403 | "This account doesn't have admin access." | Not in allowlist / wrong domain / deactivated |
 | `ADMIN_LOCKED` | ForbiddenError | 423 | "Too many attempts. Try again in 15 minutes." | Admin lockout. `retryAfterSeconds` is the time left on the lock |
 | `ADMIN_INVALID_CREDENTIALS` | UnauthenticatedError | 401 | "Email or password is incorrect." | Unknown email, wrong password, deactivated admin, or no password. Same code for each |
+| `INVALID_CREDENTIALS` | UnauthenticatedError | 401 | "Email or password is incorrect." | Resident email login: unknown email, wrong password, or an account with no password. Same code for each. The password is not logged |
 | `ADMIN_TOKEN_EXPIRED` | AppError | 400 | "This link has expired." | Invite or reset token unknown, used, or expired |
 | `SELF_ROLE_CHANGE` | ConflictError | 409 | "You can't change your own role or status." | Own role change or self-deactivate |
 | `LAST_SUPER_ADMIN` | ConflictError | 409 | "At least one Super Admin must remain active." | Last active Super Admin cannot be demoted or deactivated |

@@ -4,7 +4,7 @@ import { dbCall, type Db } from '../../db/prisma.js';
 import type { Tx } from '../../auth/tx.js';
 import { defaultNotificationPreferences } from './residents.prefs.js';
 import type { DeletionDraft, LegalVersions, ResidentRecord, SubscriptionSummary } from './residents.dto.js';
-import type { NewIdentity, NewResident, ResidentsStore } from './residents.store.js';
+import type { EmailAccount, NewIdentity, NewResident, ResidentsStore } from './residents.store.js';
 
 const userSelect = {
   id: true,
@@ -72,6 +72,19 @@ export class ResidentsRepo implements ResidentsStore {
     return row ? mapUser(row.user) : null;
   }
 
+  async findByEmail(email: string): Promise<EmailAccount | null> {
+    const rows = await dbCall(() =>
+      this.db.user.findMany({
+        where: { email },
+        take: 5,
+        select: { ...userSelect, passwordHash: true },
+      }),
+    );
+    const row = rows.find((candidate) => candidate.passwordHash) ?? rows[0];
+    if (!row) return null;
+    return { user: mapUser(row), passwordHash: row.passwordHash };
+  }
+
   async createUser(tx: Tx, input: NewResident): Promise<ResidentRecord> {
     const row = await dbCall(() =>
       this.use(tx).user.create({
@@ -80,6 +93,7 @@ export class ResidentsRepo implements ResidentsStore {
           email: input.email,
           displayName: input.displayName,
           createdAt: input.createdAt,
+          ...(input.passwordHash ? { passwordHash: input.passwordHash } : {}),
         },
         select: userSelect,
       }),

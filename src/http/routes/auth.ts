@@ -29,6 +29,7 @@ import { assertReturnTo, parseIntent, residentReturnUrl } from '../../auth/retur
 import { loopbackWebOrigin } from '../../auth/web-origin.js';
 import type { SessionService } from '../../auth/sessions.js';
 import { ACCESS_TOKEN_VERSION, signAccessToken } from '../../auth/tokens.js';
+import type { ResidentRecord } from '../../modules/residents/residents.dto.js';
 import type { ResidentsService } from '../../modules/residents/residents.service.js';
 
 const callbackQuery = z.object({
@@ -114,6 +115,30 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
       clearOAuthCookie(reply, 'none');
       logResidentCallback(siteUrl, 'apple', request, err);
       return redirectAuthError(reply, siteUrl, '/signin', authFailureCode(err));
+    }
+  });
+
+  app.post('/auth/signup', async (request, reply) => {
+    reply.header('cache-control', 'no-store');
+    if (!requireResidentCsrf(request, reply)) return;
+    try {
+      const user = await deps.residents.registerWithPassword(request.body ?? {});
+      await issueResidentSession(deps, clock, user, request, reply);
+      return await reply.send({ ok: true });
+    } catch (err) {
+      return sendAuthError(reply, err, request.id);
+    }
+  });
+
+  app.post('/auth/login', async (request, reply) => {
+    reply.header('cache-control', 'no-store');
+    if (!requireResidentCsrf(request, reply)) return;
+    try {
+      const user = await deps.residents.authenticatePassword(request.body ?? {});
+      await issueResidentSession(deps, clock, user, request, reply);
+      return await reply.send({ ok: true });
+    } catch (err) {
+      return sendAuthError(reply, err, request.id);
     }
   });
 
@@ -238,6 +263,36 @@ async function finishResident(
     termsAccepted ? undefined : { intent: payload.intent },
   );
   reply.redirect(destination, 302);
+}
+
+function requireResidentCsrf(request: FastifyRequest, reply: FastifyReply): boolean {
+  if (request.headers['x-civiclink-csrf'] === '1') return true;
+  void reply.status(403).send({
+    error: { code: 'FORBIDDEN', message: 'Missing CSRF header.', requestId: request.id },
+  });
+  return false;
+}
+
+async function issueResidentSession(
+  deps: AuthRouteDeps,
+  clock: Clock,
+  user: ResidentRecord,
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<void> {
+  const ua = request.headers['user-agent'];
+  const session = await deps.sessions.create({
+    userId: user.id,
+    userStatus: user.status,
+    ...(typeof ua === 'string' ? { userAgent: ua.slice(0, 400) } : {}),
+    ipHash: hashIp(request.ip || 'unknown'),
+  });
+  const access = await signAccessToken(
+    { sub: user.id, typ: 'resident', sid: session.sessionId, ver: ACCESS_TOKEN_VERSION },
+    { now: clock.now() },
+  );
+  setAccessCookie(reply, access);
+  setRefreshCookie(reply, session.refreshToken);
 }
 
 function headerText(value: string | string[] | undefined): string | undefined {

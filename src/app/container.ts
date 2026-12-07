@@ -165,6 +165,7 @@ export function buildContainer(): AppContainer {
   const residents = new ResidentsService({
     store: new ResidentsRepo(prisma),
     sessions,
+    passwords: new Argon2Hasher(),
     clock: systemClock,
     random: systemRandom,
     prefs: {

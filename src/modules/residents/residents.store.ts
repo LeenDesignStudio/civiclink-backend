@@ -13,6 +13,12 @@ export interface NewResident {
   displayName: string;
   provider: AuthProvider;
   createdAt: Date;
+  passwordHash?: string;
+}
+
+export interface EmailAccount {
+  user: ResidentRecord;
+  passwordHash: string | null;
 }
 
 export interface NewIdentity {
@@ -30,6 +36,7 @@ export interface ResidentsStore {
     providerSubject: string,
   ): Promise<{ user: ResidentRecord } | null>;
   findVerifiedEmailOwner(email: string): Promise<ResidentRecord | null>;
+  findByEmail(email: string): Promise<EmailAccount | null>;
   createUser(tx: Tx, input: NewResident): Promise<ResidentRecord>;
   insertIdentity(tx: Tx, input: NewIdentity): Promise<void>;
   touchIdentity(

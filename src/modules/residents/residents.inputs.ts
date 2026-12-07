@@ -10,6 +10,23 @@ export const displayNameSchema = z
   .max(60)
   .refine(noControls, 'Remove unsupported characters.');
 
+const emailSchema = z.string().trim().toLowerCase().max(254).pipe(z.email());
+
+export const passwordSignupSchema = z
+  .object({
+    displayName: displayNameSchema,
+    email: emailSchema,
+    password: z.string().min(1).max(10_000),
+  })
+  .strict();
+
+export const passwordLoginSchema = z
+  .object({
+    email: emailSchema,
+    password: z.string().min(1).max(10_000),
+  })
+  .strict();
+
 export const acceptTermsSchema = z
   .object({
     termsVersion: z.string().trim().min(1).max(20),

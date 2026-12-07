@@ -6,18 +6,21 @@ import type { NewSession, SessionStore, StoredSession } from '../../auth/session
 import { Authz } from '../../authz/authz.js';
 import type { ServiceContext } from '../../graphql/context.js';
 import { FakeClock } from '../../lib/clock.js';
+import { FakePasswordHasher } from '../../auth/passwords.js';
 import {
   AccountDeletedError,
+  InvalidCredentialsError,
   NotPendingDeletionError,
   TermsVersionMismatchError,
   UpstreamError,
+  ValidationError,
 } from '../../lib/errors.js';
 import { FakeRandom } from '../../lib/random.js';
 import type { AuthProvider, UserStatus } from '../../generated/prisma/enums.js';
 import type { DeletionDraft, LegalVersions, ProviderAssertion, ResidentRecord } from './residents.dto.js';
 import { defaultNotificationPreferences } from './residents.prefs.js';
 import { ResidentsService, type AccountBilling, type DeletionNotifier } from './residents.service.js';
-import type { NewIdentity, NewResident, ResidentsStore } from './residents.store.js';
+import type { EmailAccount, NewIdentity, NewResident, ResidentsStore } from './residents.store.js';
 
 class MemorySessions implements SessionStore {
   revokedUsers: string[] = [];
@@ -53,6 +56,7 @@ class MemorySessions implements SessionStore {
 
 class MemoryResidents implements ResidentsStore {
   users = new Map<string, ResidentRecord>();
+  passwordHashes = new Map<string, string>();
   identities: NewIdentity[] = [];
   deletions: DeletionDraft[] = [];
   restoredAt: Date | null = null;
@@ -73,6 +77,12 @@ class MemoryResidents implements ResidentsStore {
     return Promise.resolve(user ?? null);
   }
 
+  findByEmail(email: string): Promise<EmailAccount | null> {
+    const user = [...this.users.values()].find((row) => row.email === email);
+    if (!user) return Promise.resolve(null);
+    return Promise.resolve({ user, passwordHash: this.passwordHashes.get(user.id) ?? null });
+  }
+
   createUser(_tx: Tx, input: NewResident) {
     const user: ResidentRecord = {
       id: input.id,
@@ -88,6 +98,7 @@ class MemoryResidents implements ResidentsStore {
       createdAt: input.createdAt,
     };
     this.users.set(user.id, user);
+    if (input.passwordHash) this.passwordHashes.set(user.id, input.passwordHash);
     return Promise.resolve(user);
   }
 
@@ -211,6 +222,7 @@ describe('ResidentsService', () => {
     const service = new ResidentsService({
       store,
       sessions: new SessionService({ store: sessions, clock: new FakeClock(now), random: new FakeRandom() }),
+      passwords: new FakePasswordHasher(),
       clock: new FakeClock(now),
       random: new FakeRandom(),
       prefs: {
@@ -368,6 +380,7 @@ describe('ResidentsService', () => {
     const service = new ResidentsService({
       store,
       sessions: new SessionService({ store: sessions, clock: new FakeClock(now), random: new FakeRandom() }),
+      passwords: new FakePasswordHasher(),
       clock: new FakeClock(now),
       random: new FakeRandom(),
       prefs: { ensureDefaults: () => Promise.resolve() },
@@ -416,5 +429,76 @@ describe('ResidentsService', () => {
     expect(sessions.revokedUsers).toEqual(['user-1']);
     await service.signOut(ctx('user-1'), {});
     expect(sessions.revokedSessions).toEqual(['sess-1']);
+  });
+
+  it('creates an email account and signs that account in', async () => {
+    const { store, service } = setup();
+    const created = await service.registerWithPassword({
+      displayName: 'Ada Lovelace',
+      email: 'Ada@Example.com',
+      password: 'correct-horse-battery',
+    });
+    expect(created.email).toBe('ada@example.com');
+    expect(created.provider).toBe('PASSWORD');
+    expect(created.displayName).toBe('Ada Lovelace');
+    expect(store.passwordHashes.get(created.id)).toBe('fake:correct-horse-battery');
+    expect(store.identities[0]).toMatchObject({
+      provider: 'PASSWORD',
+      emailVerified: false,
+      email: 'ada@example.com',
+    });
+
+    const signedIn = await service.authenticatePassword({
+      email: 'ada@example.com',
+      password: 'correct-horse-battery',
+    });
+    expect(signedIn.id).toBe(created.id);
+    expect(signedIn.lastLoginAt).toEqual(now);
+
+    await expect(
+      service.registerWithPassword({
+        displayName: 'Someone Else',
+        email: 'ada@example.com',
+        password: 'another-long-secret',
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+    await expect(
+      service.authenticatePassword({ email: 'ada@example.com', password: 'wrong-password-value' }),
+    ).rejects.toBeInstanceOf(InvalidCredentialsError);
+    await expect(
+      service.registerWithPassword({ displayName: 'Ada', email: 'ada@example.com', password: 'short' }),
+    ).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it('uses one error for an unknown email and for an account with no password', async () => {
+    const { store, service } = setup();
+    await seed(store, { providerSubject: 'google-1', emailVerified: true });
+    await expect(
+      service.authenticatePassword({ email: 'ada@example.com', password: 'correct-horse-battery' }),
+    ).rejects.toBeInstanceOf(InvalidCredentialsError);
+    await expect(
+      service.authenticatePassword({ email: 'missing@example.com', password: 'correct-horse-battery' }),
+    ).rejects.toBeInstanceOf(InvalidCredentialsError);
+  });
+
+  it('refuses a deleted email account after the password matches', async () => {
+    const { store, service } = setup();
+    const created = await service.registerWithPassword({
+      displayName: 'Ada',
+      email: 'ada@example.com',
+      password: 'correct-horse-battery',
+    });
+    const user = store.users.get(created.id);
+    if (user) user.status = 'DELETED';
+    await expect(
+      service.authenticatePassword({ email: 'ada@example.com', password: 'correct-horse-battery' }),
+    ).rejects.toBeInstanceOf(AccountDeletedError);
+    await expect(
+      service.registerWithPassword({
+        displayName: 'Ada',
+        email: 'ada@example.com',
+        password: 'another-long-secret',
+      }),
+    ).rejects.toBeInstanceOf(AccountDeletedError);
   });
 });

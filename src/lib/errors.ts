@@ -26,6 +26,7 @@ export const ERROR_CODES = [
   'ADMIN_NOT_ALLOWED',
   'ADMIN_LOCKED',
   'ADMIN_INVALID_CREDENTIALS',
+  'INVALID_CREDENTIALS',
   'ADMIN_TOKEN_EXPIRED',
   'SELF_ROLE_CHANGE',
   'LAST_SUPER_ADMIN',
@@ -242,6 +243,13 @@ export const CODE_META: Record<ErrorCode, CodeMeta> = {
     logLevel: 'warn',
   },
   ADMIN_INVALID_CREDENTIALS: {
+    httpStatus: 401,
+    defaultMessage: 'Email or password is incorrect.',
+    expose: true,
+    retryable: false,
+    logLevel: 'warn',
+  },
+  INVALID_CREDENTIALS: {
     httpStatus: 401,
     defaultMessage: 'Email or password is incorrect.',
     expose: true,
@@ -589,6 +597,13 @@ export class AdminInvalidCredentialsError extends UnauthenticatedError {
   override readonly code = 'ADMIN_INVALID_CREDENTIALS' as const;
   constructor() {
     super(CODE_META.ADMIN_INVALID_CREDENTIALS.defaultMessage);
+  }
+}
+
+export class InvalidCredentialsError extends UnauthenticatedError {
+  override readonly code = 'INVALID_CREDENTIALS' as const;
+  constructor() {
+    super(CODE_META.INVALID_CREDENTIALS.defaultMessage);
   }
 }
 

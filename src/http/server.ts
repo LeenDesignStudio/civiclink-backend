@@ -78,6 +78,8 @@ function isAuthAttempt(path: string): boolean {
   if (path === '/admin-auth/login') return true;
   if (path === '/admin-auth/forgot-password') return true;
   if (path === '/admin-auth/reset-password') return true;
+  if (path === '/auth/signup') return true;
+  if (path === '/auth/login') return true;
   return path === '/auth/google/start' || path === '/auth/apple/start';
 }
 

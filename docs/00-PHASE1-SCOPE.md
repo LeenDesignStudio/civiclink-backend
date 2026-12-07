@@ -12,7 +12,7 @@ separate deliverable and are not built here.
 | Location resolution | Address / ZIP / city+state / device coordinates → geocode → PostGIS match across federal, state, county, municipal, education, selected special districts → confidence + coverage → lookup token | A5, A8, UC-01 |
 | Civic Card & profiles | Offices grouped by level with holder, contact, source, last updated, freshness, why-it-applies; office/official profiles; vacant/holder-unknown states | A7, UC-03, UC-04 |
 | Services & resources | Read-only links per jurisdiction/office with category, description, URL/contact, last validated | A7 |
-| Resident accounts | Google + Apple sign-in only, consent, profile, sessions, account deletion request + 30-day purge | A3, UC-02 |
+| Resident accounts | Google, Apple, or email and password; consent, profile, sessions, account deletion request + 30-day purge | A3, UC-02 |
 | Saved locations, follows | CRUD with limits; persistence across devices | A5, UC-05 |
 | Notifications | In-app centre, preferences (in-app/email/push), push subscriptions, alert + record-update fan-out, delivery with duplicate protection and graceful push fallback | A10, UC-06, UC-07 |
 | Corrections | Resident submission + status; admin queue, apply/dismiss with reason | UC-08, UC-10 |

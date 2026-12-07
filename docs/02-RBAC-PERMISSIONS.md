@@ -14,7 +14,7 @@ Default rule: **everything is denied unless this document allows it.**
 | Principal | How they authenticate | Notes |
 |---|---|---|
 | **Anonymous** | none | Any visitor. Can use every public feature; discovery never requires sign-in (SOW A3). |
-| **Resident** | Google or Apple OIDC → access JWT + rotating refresh token | One per person. Sub-states below change what they may do. |
+| **Resident** | Google, Apple, or email and password → access JWT + rotating refresh token | One per person. Sub-states below change what they may do. |
 | **Admin — Admin / Staff** | Email + password → admin session cookie | Maintains civic data, reviews corrections, and sends alerts. Sources are view only. |
 | **Admin — Super Admin** | same | Everything Admin / Staff can do, plus sources, jurisdiction retire, and Admin Users. |
 | **System** | internal only (worker process, verified Stripe webhook) | Never reachable from GraphQL. |
@@ -160,7 +160,7 @@ QubaLink staff who want resident features use a normal resident account.
 - Read or change any other resident's data — any attempt with another resident's id returns `NOT_FOUND`.
 - See who else follows an office, other residents' corrections, or any admin-only field (internal notes, assignee, change log).
 - Call any `admin*` operation (→ `FORBIDDEN`).
-- Change their email or sign-in provider (comes from Google/Apple).
+- Change their email or sign-in provider (it comes from Google, Apple, or the address used at signup).
 - Bypass plan limits, the correction daily limit, or the duplicate-open-correction rule.
 - Do anything other than `me`, `restoreAccount`, `signOut` while `PENDING_DELETION`; anything other than `me`, `acceptTerms`, `signOut` until Terms are accepted.
 

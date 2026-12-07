@@ -1,15 +1,19 @@
 import type { Clock } from '../../lib/clock.js';
 import type { RandomSource } from '../../lib/random.js';
 import type { ServiceContext } from '../../graphql/context.js';
+import type { PasswordHasher } from '../../auth/passwords.js';
+import { passwordRejection } from '../../auth/passwords.js';
 import {
   AccountDeletedError,
   AccountPendingDeletionError,
   InternalError,
+  InvalidCredentialsError,
   isAppError,
   UpstreamError,
   NotPendingDeletionError,
   TermsVersionMismatchError,
   UnauthenticatedError,
+  ValidationError,
   fromZod,
 } from '../../lib/errors.js';
 import { SessionService } from '../../auth/sessions.js';
@@ -18,6 +22,8 @@ import type { RunTx, Tx } from '../../auth/tx.js';
 import type { DeletionResult, MeDto, ProviderAssertion, ResidentRecord } from './residents.dto.js';
 import {
   acceptTermsSchema,
+  passwordLoginSchema,
+  passwordSignupSchema,
   requestDeletionSchema,
   signOutSchema,
   updateProfileSchema,
@@ -36,6 +42,7 @@ export interface DeletionNotifier {
 export interface ResidentsServiceDeps {
   store: ResidentsStore;
   sessions: SessionService;
+  passwords: PasswordHasher;
   clock: Clock;
   random: RandomSource;
   prefs: NotificationPrefsHook;
@@ -125,6 +132,69 @@ export class ResidentsService {
       });
       await this.deps.store.touchLogin(tx, created.id, now);
       return this.requireUser(tx, created.id);
+    });
+  }
+
+  async registerWithPassword(input: unknown): Promise<ResidentRecord> {
+    const parsed = passwordSignupSchema.safeParse(input);
+    if (!parsed.success) throw fromZod(parsed.error);
+    const email = normalizeEmail(parsed.data.email);
+    const problem = passwordRejection(parsed.data.password, email);
+    if (problem) {
+      throw new ValidationError(problem, [{ path: 'password', code: 'invalid_password', message: problem }]);
+    }
+    const existing = await this.deps.store.findByEmail(email);
+    if (existing?.user.status === 'DELETED') throw new AccountDeletedError();
+    if (existing) {
+      throw new ValidationError('An account already uses this email.', [
+        {
+          path: 'email',
+          code: 'email_taken',
+          message: 'An account already uses this email. Log in, or continue with Google or Apple.',
+        },
+      ]);
+    }
+    const passwordHash = await this.deps.passwords.hash(parsed.data.password);
+    const now = this.deps.clock.now();
+    const id = this.deps.random.uuid();
+    return this.deps.runTx(async (tx) => {
+      const created = await this.deps.store.createUser(tx, {
+        id,
+        email,
+        displayName: parsed.data.displayName,
+        provider: 'PASSWORD',
+        createdAt: now,
+        passwordHash,
+      });
+      await this.deps.store.insertIdentity(tx, {
+        id: this.deps.random.uuid(),
+        userId: created.id,
+        provider: 'PASSWORD',
+        providerSubject: created.id,
+        email,
+        emailVerified: false,
+      });
+      await this.deps.store.touchLogin(tx, created.id, now);
+      return this.requireUser(tx, created.id);
+    });
+  }
+
+  async authenticatePassword(input: unknown): Promise<ResidentRecord> {
+    const parsed = passwordLoginSchema.safeParse(input);
+    if (!parsed.success) throw fromZod(parsed.error);
+    const email = normalizeEmail(parsed.data.email);
+    const account = await this.deps.store.findByEmail(email);
+    if (!account?.passwordHash) {
+      await this.deps.passwords.dummyVerify(parsed.data.password);
+      throw new InvalidCredentialsError();
+    }
+    const matches = await this.deps.passwords.verify(account.passwordHash, parsed.data.password);
+    if (!matches) throw new InvalidCredentialsError();
+    if (account.user.status === 'DELETED') throw new AccountDeletedError();
+    const now = this.deps.clock.now();
+    return this.deps.runTx(async (tx) => {
+      await this.deps.store.touchLogin(tx, account.user.id, now);
+      return this.requireUser(tx, account.user.id);
     });
   }
 
