@@ -2,9 +2,11 @@ import { z } from 'zod';
 import type { Tx } from '../../auth/tx.js';
 import type { ServiceContext } from '../../graphql/context.js';
 import { systemClock, type Clock } from '../../lib/clock.js';
-import { fromZod, ValidationError } from '../../lib/errors.js';
+import { fromZod, NotFoundError, ValidationError } from '../../lib/errors.js';
 import { buildConnection, clampFirst, decodeCursor, type Connection } from '../../lib/pagination.js';
 import type { ChangeLogEntry } from '../audit/audit.dto.js';
+import type { AnalyticsView } from './admin-read.analytics.js';
+import type { CivicCardDetail, CivicCardQuery, CivicCardRow, CivicCardTiles } from './admin-read.cards.js';
 import type { ActivityEvent } from './activity.js';
 import {
   ageDays,
@@ -27,6 +29,29 @@ const listSchema = z
   .object({
     first: z.number().int().min(1).max(100).nullish(),
     after: z.string().min(1).max(500).nullish(),
+  })
+  .strict();
+
+const analyticsSchema = z
+  .object({
+    days: z.union([z.literal(7), z.literal(30), z.literal(90)]).optional(),
+  })
+  .strict();
+
+const cardFilterSchema = z
+  .object({
+    q: z.string().trim().max(100).optional(),
+    level: z.enum(['FEDERAL', 'STATE', 'COUNTY', 'MUNICIPAL', 'EDUCATION', 'SPECIAL']).optional(),
+    status: z.enum(['OPEN', 'EXPIRED']).optional(),
+    coverage: z.enum(['COVERED', 'PARTIAL', 'NONE']).optional(),
+  })
+  .strict();
+
+const cardListSchema = z
+  .object({
+    first: z.number().int().min(1).max(100).nullish(),
+    after: z.string().min(1).max(500).nullish(),
+    filter: cardFilterSchema.nullish(),
   })
   .strict();
 
@@ -117,6 +142,53 @@ export class AdminReadService {
     const now = this.clock.now();
     const raw = await this.deps.store.dashboard(now);
     return shapeDashboard(raw, now);
+  }
+
+  async analytics(ctx: ServiceContext, input: unknown): Promise<AnalyticsView> {
+    ctx.authz.require('admin.dashboard:read');
+    const parsed = analyticsSchema.safeParse(input ?? {});
+    if (!parsed.success) throw fromZod(parsed.error);
+    return this.deps.store.analytics(this.clock.now(), parsed.data.days ?? 30);
+  }
+
+  async civicCardTiles(ctx: ServiceContext): Promise<CivicCardTiles> {
+    ctx.authz.require('admin.civic:read');
+    return this.deps.store.civicCardTiles(this.clock.now());
+  }
+
+  async civicCards(ctx: ServiceContext, input: unknown): Promise<Connection<CivicCardRow> & { totalCount: number }> {
+    ctx.authz.require('admin.civic:read');
+    const parsed = cardListSchema.safeParse(input ?? {});
+    if (!parsed.success) throw fromZod(parsed.error);
+    const first = clampFirst(parsed.data.first);
+    let cursor: { createdAt: Date; id: string } | undefined;
+    if (parsed.data.after) {
+      const decoded = decodeCursor(parsed.data.after);
+      if (!decoded) throw new ValidationError('That page cursor is not valid.');
+      cursor = decoded;
+    }
+    const filter = parsed.data.filter;
+    const query: CivicCardQuery = {
+      limit: first + 1,
+      now: this.clock.now(),
+      ...(cursor ? { cursor } : {}),
+      ...(filter?.q ? { q: searchPattern(filter.q) } : {}),
+      ...(filter?.level ? { level: filter.level } : {}),
+      ...(filter?.status ? { status: filter.status } : {}),
+      ...(filter?.coverage ? { coverage: filter.coverage } : {}),
+    };
+    const page = await this.deps.store.civicCards(query);
+    const connection = buildConnection(page.rows, first, page.total);
+    return { ...connection, totalCount: page.total };
+  }
+
+  async civicCard(ctx: ServiceContext, id: string): Promise<CivicCardDetail> {
+    ctx.authz.require('admin.civic:read');
+    const parsed = z.uuid().safeParse(id);
+    if (!parsed.success) throw new ValidationError('That civic card could not be found.');
+    const card = await this.deps.store.civicCard(parsed.data, this.clock.now());
+    if (!card) throw new NotFoundError('That civic card could not be found.');
+    return card;
   }
 
   async search(ctx: ServiceContext, input: unknown): Promise<SearchView> {

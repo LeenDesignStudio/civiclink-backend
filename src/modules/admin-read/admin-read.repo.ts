@@ -1,6 +1,8 @@
 import { Prisma } from '../../generated/prisma/client.js';
 import { dbCall, type Db } from '../../db/prisma.js';
 import type { ActivityEvent } from './activity.js';
+import { countCivicCardTiles, listCivicCards, readCivicCard } from './admin-read.cards.js';
+import { loadAnalytics } from './admin-read.metrics.js';
 import type {
   ActivityRow,
   AdminReadStore,
@@ -429,6 +431,22 @@ export class AdminReadRepo implements AdminReadStore {
       outdatedAfterDays: row.freshness_days,
       override: row.freshness_override,
     }));
+  }
+
+  civicCards(input: Parameters<AdminReadStore['civicCards']>[0]) {
+    return listCivicCards(this.db, input);
+  }
+
+  civicCard(id: string, now: Date) {
+    return readCivicCard(this.db, id, now);
+  }
+
+  civicCardTiles(now: Date) {
+    return countCivicCardTiles(this.db, now);
+  }
+
+  analytics(now: Date, days: number) {
+    return loadAnalytics(this.db, now, days);
   }
 }
 

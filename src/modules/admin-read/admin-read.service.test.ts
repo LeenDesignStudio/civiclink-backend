@@ -3,6 +3,7 @@ import { Authz } from '../../authz/authz.js';
 import type { ServiceContext } from '../../graphql/context.js';
 import { ForbiddenError, ValidationError } from '../../lib/errors.js';
 import type { ChangeLogEntry } from '../audit/audit.dto.js';
+import { emptyAnalytics } from './admin-read.analytics.js';
 import type { ActivityEvent } from './activity.js';
 import { AdminReadService, shapeDashboard } from './admin-read.service.js';
 import type { ActivityRow, AdminReadStore, DashboardRaw } from './admin-read.store.js';
@@ -148,6 +149,22 @@ class Store implements AdminReadStore {
     this.purgedAt = cutoff;
     return Promise.resolve(2);
   }
+
+  civicCards(): Promise<{ rows: []; total: number }> {
+    return Promise.resolve({ rows: [], total: 0 });
+  }
+
+  civicCard(): Promise<null> {
+    return Promise.resolve(null);
+  }
+
+  civicCardTiles() {
+    return Promise.resolve({ total: 0, covered: 0, partial: 0, outdated: 0 });
+  }
+
+  analytics(now: Date, _days: number) {
+    return Promise.resolve(emptyAnalytics(now));
+  }
 }
 
 function service(store: Store) {
@@ -197,6 +214,12 @@ describe('admin read service', () => {
     await read.activity(ctx('SUPER_ADMIN'), {});
     expect(store.includeSuper).toEqual([false, true]);
     await expect(read.dashboard(ctx('resident'))).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(read.analytics(ctx('resident'), {})).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(read.civicCards(ctx('resident'), {})).rejects.toBeInstanceOf(ForbiddenError);
+    const analytics = await read.analytics(ctx('ADMIN_STAFF'), { days: 30 });
+    await expect(read.analytics(ctx('ADMIN_STAFF'), { days: 14 })).rejects.toBeInstanceOf(ValidationError);
+    expect(analytics.growth).toHaveLength(8);
+    expect(analytics.activity.changePercent).toBeNull();
     const marked = await read.markRead(ctx('SUPER_ADMIN'), { all: true });
     expect(marked.updated).toBe(3);
     expect(entries[0]?.action).toBe('admin.activity_read');

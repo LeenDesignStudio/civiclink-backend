@@ -39,6 +39,20 @@ enum AdminActivityKind {
   SOURCE_REFRESH_FAILED
 }
 
+type AdminActivitySnapshot {
+  actions: Int
+  activeUsers: Int
+  cardViews: Int
+  changePercent: Float
+  sessions: Int
+}
+
+type AdminAdoptionPoint {
+  activated: Int
+  created: Int
+  label: String
+}
+
 type AdminAlert {
   alert: Alert
   delivery: [AlertChannelDelivery!]
@@ -77,6 +91,71 @@ enum AdminAttentionKind {
 enum AdminBoundaryStatus {
   MISSING
   OK
+}
+
+type AdminCivicCard {
+  coverage: Coverage
+  freshness: Freshness
+  id: ID
+  level: GovLevel
+  officeCount: Int
+  openedAt: DateTime
+  place: String
+  services: Int
+  status: AdminCivicCardStatus
+  vacantOffices: Int
+}
+
+type AdminCivicCardConnection {
+  edges: [AdminCivicCardEdge!]
+  pageInfo: PageInfo
+  totalCount: Int
+}
+
+type AdminCivicCardDetail {
+  coverage: Coverage
+  freshness: Freshness
+  id: ID
+  level: GovLevel
+  officeCount: Int
+  offices: [AdminCivicCardOffice!]
+  openedAt: DateTime
+  place: String
+  services: Int
+  state: String
+  status: AdminCivicCardStatus
+  vacantOffices: Int
+}
+
+type AdminCivicCardEdge {
+  cursor: String
+  node: AdminCivicCard
+}
+
+input AdminCivicCardFilter {
+  coverage: Coverage
+  level: GovLevel
+  q: String
+  status: AdminCivicCardStatus
+}
+
+type AdminCivicCardOffice {
+  holder: String
+  id: ID
+  level: GovLevel
+  name: String
+}
+
+enum AdminCivicCardStatus {
+  EXPIRED
+  OPEN
+}
+
+type AdminCivicCardTiles {
+  covered: Int
+  outdated: Int
+  partial: Int
+  total: Int
 }
 
 enum AdminCivicSort {
@@ -142,6 +221,15 @@ type AdminCorrectionPayload {
   correction: AdminCorrection
 }
 
+type AdminCorrectionPipeline {
+  avgDays: Float
+  deltaDays: Float
+  open: Int
+  over: Int
+  progress: Int
+  risk: Int
+}
+
 type AdminCurrentOfficial {
   fullName: String
   id: ID
@@ -162,6 +250,14 @@ type AdminDashboard {
   sourceIssues: Int
 }
 
+type AdminDashboardAnalytics {
+  activity: AdminActivitySnapshot
+  adoption: [AdminAdoptionPoint!]
+  corrections: AdminCorrectionPipeline
+  growth: [AdminGrowthPoint!]
+  map: AdminMapMetrics
+}
+
 type AdminDashboardCounts {
   alertFailures: Int
   alertsLast7d: Int
@@ -170,6 +266,16 @@ type AdminDashboardCounts {
   failedSourceRuns: Int
   pendingSourceChanges: Int
   staleRecordsByLevel: [LevelCount!]
+}
+
+type AdminGrowthPoint {
+  engagement: Int
+  label: String
+  returningEngagement: Int
+  returningSessions: Int
+  returningUsers: Int
+  sessions: Int
+  users: Int
 }
 
 type AdminJurisdiction {
@@ -228,6 +334,14 @@ type AdminJurisdictionTiles {
   missingBoundary: Int
   noOffices: Int
   outdated: Int
+}
+
+type AdminMapMetrics {
+  adoption: Int
+  coverage: Int
+  health: Int
+  scale: Int
+  usage: Int
 }
 
 type AdminMe {
@@ -1393,10 +1507,14 @@ type Query {
   adminAlert(id: UUID!): AdminAlert
   adminAlertTiles: AlertTiles
   adminAlerts(after: String, filter: AdminAlertFilter, first: Int): AlertConnection
+  adminCivicCard(id: ID!): AdminCivicCardDetail
+  adminCivicCardTiles: AdminCivicCardTiles
+  adminCivicCards(after: String, filter: AdminCivicCardFilter, first: Int): AdminCivicCardConnection
   adminCorrection(id: UUID!): AdminCorrection
   adminCorrectionTiles: CorrectionTiles
   adminCorrections(after: String, filter: AdminCorrectionFilter, first: Int): AdminCorrectionConnection
   adminDashboard: AdminDashboard
+  adminDashboardAnalytics(days: Int): AdminDashboardAnalytics
   adminDashboardCounts: AdminDashboardCounts
   adminJurisdiction(id: ID!): AdminJurisdiction
   adminJurisdictionTiles: AdminJurisdictionTiles

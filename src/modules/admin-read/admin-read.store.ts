@@ -1,3 +1,5 @@
+import type { AnalyticsView } from './admin-read.analytics.js';
+import type { CivicCardDetail, CivicCardQuery, CivicCardRow, CivicCardTiles } from './admin-read.cards.js';
 import type { FreshnessForce } from '../civic/record-rules.js';
 import type { ActivityAudience, ActivityEvent, ActivityKind } from './activity.js';
 
@@ -86,4 +88,8 @@ export interface AdminReadStore {
   unreadCount(adminId: string, includeSuperAdmin: boolean, now: Date): Promise<number>;
   markRead(adminId: string, includeSuperAdmin: boolean, ids: string[] | 'all', now: Date): Promise<number>;
   deleteOlderThan(cutoff: Date): Promise<number>;
+  civicCards(input: CivicCardQuery): Promise<{ rows: CivicCardRow[]; total: number }>;
+  civicCard(id: string, now: Date): Promise<CivicCardDetail | null>;
+  civicCardTiles(now: Date): Promise<CivicCardTiles>;
+  analytics(now: Date, days: number): Promise<AnalyticsView>;
 }

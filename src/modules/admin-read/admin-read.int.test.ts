@@ -150,6 +150,73 @@ describe('admin read', () => {
     expect(unread.body.data?.adminUnreadActivityCount).toBe(0);
   });
 
+  it('lists resident civic cards without the stored label and returns live analytics', async () => {
+    const jurisdiction = await owner.jurisdiction.findFirstOrThrow({ where: { name: 'Pilot County' } });
+    const lookup = await owner.lookup.create({
+      data: {
+        token: 'cccccccccccccccccccccccccccccccc',
+        method: 'ADDRESS',
+        displayLabel: '123 Secret Street',
+        jurisdictionIds: [jurisdiction.id],
+        confidence: 'EXACT',
+        partialLevels: [],
+        levelDetail: { levels: [] },
+        latencyMs: 12,
+      },
+    });
+
+    const cards = await execute(
+      'ADMIN_STAFF',
+      `query { adminCivicCards { totalCount edges { node { id place level officeCount vacantOffices services coverage status freshness } } } adminCivicCardTiles { total covered partial outdated } }`,
+    );
+    expect(cards.body.errors, JSON.stringify(cards.body.errors)).toBeUndefined();
+    expect(JSON.stringify(cards.body)).not.toContain('Secret');
+    const page = cards.body.data?.adminCivicCards as {
+      totalCount: number;
+      edges: { node: { id: string; place: string; level: string; officeCount: number; vacantOffices: number; services: number; coverage: string; status: string } }[];
+    };
+    expect(page.totalCount).toBe(1);
+    expect(page.edges[0]?.node).toMatchObject({
+      id: lookup.id,
+      place: 'Pilot County',
+      level: 'COUNTY',
+      officeCount: 1,
+      vacantOffices: 1,
+      services: 0,
+      coverage: 'PARTIAL',
+      status: 'OPEN',
+    });
+    const tiles = cards.body.data?.adminCivicCardTiles as { total: number; covered: number; partial: number };
+    expect(tiles).toMatchObject({ total: 1, covered: 0, partial: 1 });
+
+    const detail = await execute(
+      'ADMIN_STAFF',
+      `query($id: ID!) { adminCivicCard(id: $id) { place offices { name holder } } }`,
+      { id: lookup.id },
+    );
+    expect(detail.body.errors, JSON.stringify(detail.body.errors)).toBeUndefined();
+    expect(JSON.stringify(detail.body)).not.toContain('Secret');
+    const card = detail.body.data?.adminCivicCard as { offices: { name: string; holder: string | null }[] };
+    expect(card.offices[0]).toEqual({ name: 'Test office', holder: null });
+
+    const analytics = await execute(
+      'ADMIN_STAFF',
+      `query { adminDashboardAnalytics { growth { label } activity { sessions changePercent } adoption { label created } corrections { open } map { scale } } }`,
+    );
+    expect(analytics.body.errors, JSON.stringify(analytics.body.errors)).toBeUndefined();
+    const view = analytics.body.data?.adminDashboardAnalytics as {
+      growth: unknown[];
+      adoption: unknown[];
+      map: { scale: number };
+    };
+    expect(view.growth).toHaveLength(8);
+    expect(view.adoption).toHaveLength(6);
+    expect(view.map.scale).toBeGreaterThan(0);
+
+    const denied = await execute('Resident', `query { adminCivicCards { totalCount } adminDashboardAnalytics { map { scale } } }`);
+    expectCode(denied, 'FORBIDDEN');
+  });
+
   it('refuses a resident', async () => {
     const denied = await execute('Resident', `query { adminDashboard { offices } }`);
     expectCode(denied, 'FORBIDDEN');

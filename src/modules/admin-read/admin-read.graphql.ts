@@ -1,11 +1,19 @@
 import { builder, rememberScope } from '../../graphql/builder.js';
 import { PageInfoRef } from '../audit/audit.graphql.js';
-import { FreshnessEnum } from '../civic/civic.graphql.js';
+import { CoverageEnum, FreshnessEnum } from '../civic/civic.graphql.js';
+import { GovLevelEnum } from '../follows/relay.graphql.js';
 import { ACTIVITY_KINDS } from './activity.js';
+import type { AnalyticsView } from './admin-read.analytics.js';
+import type { CivicCardDetail, CivicCardOffice, CivicCardRow, CivicCardTiles } from './admin-read.cards.js';
 import type { AdminReadService, AttentionItem, DashboardView, PilotCoverageRow, RecentEdit, SearchView } from './admin-read.service.js';
 import type { ActivityRow, SearchGroup } from './admin-read.store.js';
 
 const readScope = { permission: 'admin.dashboard:read' as const };
+const civicScope = { permission: 'admin.civic:read' as const };
+
+const CardStatus = builder.enumType('AdminCivicCardStatus', {
+  values: ['OPEN', 'EXPIRED'] as const,
+});
 
 const AttentionKind = builder.enumType('AdminAttentionKind', {
   values: ['CORRECTION', 'RECORD', 'SOURCE', 'ALERT'] as const,
@@ -79,6 +87,143 @@ const DashboardRef = builder.objectRef<DashboardView>('AdminDashboard').implemen
     needsAttention: t.field({ type: [AttentionRef], resolve: (row) => row.needsAttention }),
     recentlyEdited: t.field({ type: [RecentRef], resolve: (row) => row.recentlyEdited }),
     pilotCoverage: t.field({ type: PilotRef, resolve: (row) => row.pilotCoverage }),
+  }),
+});
+
+const GrowthRef = builder.objectRef<AnalyticsView['growth'][number]>('AdminGrowthPoint').implement({
+  fields: (t) => ({
+    label: t.exposeString('label'),
+    users: t.exposeInt('users'),
+    returningUsers: t.exposeInt('returningUsers'),
+    sessions: t.exposeInt('sessions'),
+    returningSessions: t.exposeInt('returningSessions'),
+    engagement: t.exposeInt('engagement'),
+    returningEngagement: t.exposeInt('returningEngagement'),
+  }),
+});
+
+const ActivitySnapshotRef = builder.objectRef<AnalyticsView['activity']>('AdminActivitySnapshot').implement({
+  fields: (t) => ({
+    sessions: t.exposeInt('sessions'),
+    activeUsers: t.exposeInt('activeUsers'),
+    cardViews: t.exposeInt('cardViews'),
+    actions: t.exposeInt('actions'),
+    changePercent: t.float({ nullable: true, resolve: (row) => row.changePercent }),
+  }),
+});
+
+const AdoptionRef = builder.objectRef<AnalyticsView['adoption'][number]>('AdminAdoptionPoint').implement({
+  fields: (t) => ({
+    label: t.exposeString('label'),
+    created: t.exposeInt('created'),
+    activated: t.exposeInt('activated'),
+  }),
+});
+
+const PipelineRef = builder.objectRef<AnalyticsView['corrections']>('AdminCorrectionPipeline').implement({
+  fields: (t) => ({
+    open: t.exposeInt('open'),
+    progress: t.exposeInt('progress'),
+    risk: t.exposeInt('risk'),
+    over: t.exposeInt('over'),
+    avgDays: t.float({ nullable: true, resolve: (row) => row.avgDays }),
+    deltaDays: t.float({ nullable: true, resolve: (row) => row.deltaDays }),
+  }),
+});
+
+const MapMetricsRef = builder.objectRef<AnalyticsView['map']>('AdminMapMetrics').implement({
+  fields: (t) => ({
+    coverage: t.exposeInt('coverage'),
+    health: t.exposeInt('health'),
+    usage: t.exposeInt('usage'),
+    scale: t.exposeInt('scale'),
+    adoption: t.exposeInt('adoption'),
+  }),
+});
+
+const AnalyticsRef = builder.objectRef<AnalyticsView>('AdminDashboardAnalytics').implement({
+  fields: (t) => ({
+    growth: t.field({ type: [GrowthRef], resolve: (row) => row.growth }),
+    activity: t.field({ type: ActivitySnapshotRef, resolve: (row) => row.activity }),
+    adoption: t.field({ type: [AdoptionRef], resolve: (row) => row.adoption }),
+    corrections: t.field({ type: PipelineRef, resolve: (row) => row.corrections }),
+    map: t.field({ type: MapMetricsRef, resolve: (row) => row.map }),
+  }),
+});
+
+const CardOfficeRef = builder.objectRef<CivicCardOffice>('AdminCivicCardOffice').implement({
+  fields: (t) => ({
+    id: t.exposeID('id'),
+    name: t.exposeString('name'),
+    holder: t.exposeString('holder', { nullable: true }),
+    level: t.field({ type: GovLevelEnum, resolve: (row) => row.level }),
+  }),
+});
+
+const CardRef = builder.objectRef<CivicCardRow>('AdminCivicCard').implement({
+  fields: (t) => ({
+    id: t.exposeID('id'),
+    place: t.exposeString('place'),
+    level: t.field({ type: GovLevelEnum, nullable: true, resolve: (row) => row.level }),
+    officeCount: t.exposeInt('officeCount'),
+    vacantOffices: t.exposeInt('vacantOffices'),
+    services: t.exposeInt('services'),
+    openedAt: t.field({ type: 'DateTime', resolve: (row) => row.createdAt }),
+    freshness: t.field({ type: FreshnessEnum, resolve: (row) => row.freshness }),
+    coverage: t.field({ type: CoverageEnum, resolve: (row) => row.coverage }),
+    status: t.field({ type: CardStatus, resolve: (row) => row.status }),
+  }),
+});
+
+const CardDetailRef = builder.objectRef<CivicCardDetail>('AdminCivicCardDetail').implement({
+  fields: (t) => ({
+    id: t.exposeID('id'),
+    place: t.exposeString('place'),
+    state: t.exposeString('state', { nullable: true }),
+    level: t.field({ type: GovLevelEnum, nullable: true, resolve: (row) => row.level }),
+    officeCount: t.exposeInt('officeCount'),
+    vacantOffices: t.exposeInt('vacantOffices'),
+    services: t.exposeInt('services'),
+    openedAt: t.field({ type: 'DateTime', resolve: (row) => row.createdAt }),
+    freshness: t.field({ type: FreshnessEnum, resolve: (row) => row.freshness }),
+    coverage: t.field({ type: CoverageEnum, resolve: (row) => row.coverage }),
+    status: t.field({ type: CardStatus, resolve: (row) => row.status }),
+    offices: t.field({ type: [CardOfficeRef], resolve: (row) => row.offices }),
+  }),
+});
+
+const CardEdgeRef = builder.objectRef<{ cursor: string; node: CivicCardRow }>('AdminCivicCardEdge').implement({
+  fields: (t) => ({
+    cursor: t.exposeString('cursor'),
+    node: t.field({ type: CardRef, resolve: (edge) => edge.node }),
+  }),
+});
+
+const CardConnectionRef = builder
+  .objectRef<{ edges: { cursor: string; node: CivicCardRow }[]; pageInfo: { hasNextPage: boolean; endCursor: string | null }; totalCount: number }>('AdminCivicCardConnection')
+  .implement({
+    fields: (t) => ({
+      edges: t.field({ type: [CardEdgeRef], resolve: (page) => page.edges }),
+      pageInfo: t.field({ type: PageInfoRef, resolve: (page) => page.pageInfo }),
+      totalCount: t.exposeInt('totalCount'),
+    }),
+  });
+
+const CardTilesRef = builder.objectRef<CivicCardTiles>('AdminCivicCardTiles').implement({
+  fields: (t) => ({
+    total: t.exposeInt('total'),
+    covered: t.exposeInt('covered'),
+    partial: t.exposeInt('partial'),
+    outdated: t.exposeInt('outdated'),
+  }),
+});
+
+const CardFilter = builder.inputType('AdminCivicCardFilter', {
+  fields: (t) => ({
+    q: t.string({ required: false }),
+    level: t.field({ type: GovLevelEnum, required: false }),
+    status: t.field({ type: CardStatus, required: false }),
+    coverage: t.field({ type: CoverageEnum, required: false }),
   }),
 });
 
@@ -159,6 +304,64 @@ builder.queryField('adminDashboard', (t) =>
   }),
 );
 rememberScope('Query', 'adminDashboard', readScope);
+
+builder.queryField('adminDashboardAnalytics', (t) =>
+  t.field({
+    type: AnalyticsRef,
+    authScopes: readScope,
+    args: { days: t.arg.int({ required: false }) },
+    resolve: (_root, args, ctx) =>
+      readService(ctx).analytics(ctx, args.days != null ? { days: args.days } : {}),
+  }),
+);
+rememberScope('Query', 'adminDashboardAnalytics', readScope);
+
+builder.queryField('adminCivicCards', (t) =>
+  t.field({
+    type: CardConnectionRef,
+    authScopes: civicScope,
+    args: {
+      first: t.arg.int({ required: false }),
+      after: t.arg.string({ required: false }),
+      filter: t.arg({ type: CardFilter, required: false }),
+    },
+    resolve: (_root, args, ctx) =>
+      readService(ctx).civicCards(ctx, {
+        first: args.first,
+        after: args.after,
+        ...(args.filter
+          ? {
+              filter: {
+                ...(args.filter.q != null ? { q: args.filter.q } : {}),
+                ...(args.filter.level != null ? { level: args.filter.level } : {}),
+                ...(args.filter.status != null ? { status: args.filter.status } : {}),
+                ...(args.filter.coverage != null ? { coverage: args.filter.coverage } : {}),
+              },
+            }
+          : {}),
+      }),
+  }),
+);
+rememberScope('Query', 'adminCivicCards', civicScope);
+
+builder.queryField('adminCivicCard', (t) =>
+  t.field({
+    type: CardDetailRef,
+    authScopes: civicScope,
+    args: { id: t.arg.id({ required: true }) },
+    resolve: (_root, args, ctx) => readService(ctx).civicCard(ctx, args.id),
+  }),
+);
+rememberScope('Query', 'adminCivicCard', civicScope);
+
+builder.queryField('adminCivicCardTiles', (t) =>
+  t.field({
+    type: CardTilesRef,
+    authScopes: civicScope,
+    resolve: (_root, _args, ctx) => readService(ctx).civicCardTiles(ctx),
+  }),
+);
+rememberScope('Query', 'adminCivicCardTiles', civicScope);
 
 builder.queryField('adminSearch', (t) =>
   t.field({
