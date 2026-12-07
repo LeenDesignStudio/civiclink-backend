@@ -114,6 +114,10 @@ class Store implements AdminReadStore {
     return Promise.resolve(this.dashboardRaw);
   }
 
+  levelCounts() {
+    return Promise.resolve({ jurisdictions: [], offices: [], officials: [] });
+  }
+
   search(pattern: string) {
     this.searches.push(pattern);
     return Promise.resolve({
@@ -218,6 +222,12 @@ describe('admin read service', () => {
     await read.activity(ctx('SUPER_ADMIN'), {});
     expect(store.includeSuper).toEqual([false, true]);
     await expect(read.dashboard(ctx('resident'))).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(read.levelCounts(ctx('resident'))).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(read.levelCounts(ctx('SUPER_ADMIN'))).resolves.toEqual({
+      jurisdictions: [],
+      offices: [],
+      officials: [],
+    });
     await expect(read.analytics(ctx('resident'), {})).rejects.toBeInstanceOf(ForbiddenError);
     await expect(read.civicCards(ctx('resident'), {})).rejects.toBeInstanceOf(ForbiddenError);
     await expect(

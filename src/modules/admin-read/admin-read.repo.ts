@@ -8,6 +8,8 @@ import type {
   ActivityRow,
   AdminReadStore,
   AttentionCandidate,
+  DashboardLevel,
+  DashboardLevelCounts,
   DashboardRaw,
   PilotRow,
   RecentEditRow,
@@ -434,6 +436,41 @@ export class AdminReadRepo implements AdminReadStore {
     }));
   }
 
+  async levelCounts(): Promise<DashboardLevelCounts> {
+    const [jurisdictions, offices, officials] = await Promise.all([
+      dbCall(() =>
+        this.db.$queryRaw<Array<{ level: string; count: number }>>`
+          SELECT level::text AS level, COUNT(*)::int AS count
+          FROM jurisdictions
+          GROUP BY level
+        `,
+      ),
+      dbCall(() =>
+        this.db.$queryRaw<Array<{ level: string; count: number }>>`
+          SELECT j.level::text AS level, COUNT(*)::int AS count
+          FROM offices o
+          JOIN jurisdictions j ON j.id = o.jurisdiction_id
+          GROUP BY j.level
+        `,
+      ),
+      dbCall(() =>
+        this.db.$queryRaw<Array<{ level: string; count: number }>>`
+          SELECT j.level::text AS level, COUNT(DISTINCT t.official_id)::int AS count
+          FROM office_terms t
+          JOIN offices o ON o.id = t.office_id
+          JOIN jurisdictions j ON j.id = o.jurisdiction_id
+          WHERE t.is_current
+          GROUP BY j.level
+        `,
+      ),
+    ]);
+    return {
+      jurisdictions: asLevelCounts(jurisdictions),
+      offices: asLevelCounts(offices),
+      officials: asLevelCounts(officials),
+    };
+  }
+
   civicCards(input: Parameters<AdminReadStore['civicCards']>[0]) {
     return listCivicCards(this.db, input);
   }
@@ -470,4 +507,11 @@ const QUOTED: Record<SearchKey | LabelColumn, Prisma.Sql> = {
 
 function quoted(name: SearchKey | LabelColumn): Prisma.Sql {
   return QUOTED[name];
+}
+
+const DASHBOARD_LEVELS: DashboardLevel[] = ['FEDERAL', 'STATE', 'COUNTY', 'MUNICIPAL', 'EDUCATION', 'SPECIAL'];
+
+function asLevelCounts(rows: Array<{ level: string; count: number }>): DashboardLevelCounts['jurisdictions'] {
+  const counts = new Map(rows.map((row) => [row.level, Number(row.count)]));
+  return DASHBOARD_LEVELS.map((level) => ({ level, count: counts.get(level) ?? 0 }));
 }

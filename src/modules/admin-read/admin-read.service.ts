@@ -20,7 +20,7 @@ import {
   recentTypeLabel,
   searchPattern,
 } from './admin-read.rules.js';
-import type { ActivityRow, AdminReadStore, AttentionCandidate, DashboardRaw, SearchGroup } from './admin-read.store.js';
+import type { ActivityRow, AdminReadStore, AttentionCandidate, DashboardLevelCounts, DashboardRaw, SearchGroup } from './admin-read.store.js';
 
 const RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -150,6 +150,11 @@ export class AdminReadService {
     const parsed = analyticsSchema.safeParse(input ?? {});
     if (!parsed.success) throw fromZod(parsed.error);
     return this.deps.store.analytics(this.clock.now(), parsed.data.days ?? 30);
+  }
+
+  async levelCounts(ctx: ServiceContext): Promise<DashboardLevelCounts> {
+    ctx.authz.require('admin.dashboard:read');
+    return this.deps.store.levelCounts();
   }
 
   async civicCardTiles(ctx: ServiceContext): Promise<CivicCardTiles> {

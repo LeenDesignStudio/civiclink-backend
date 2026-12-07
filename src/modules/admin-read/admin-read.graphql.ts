@@ -7,7 +7,7 @@ import type { AnalyticsView } from './admin-read.analytics.js';
 import type { CivicCardDetail, CivicCardOffice, CivicCardRow, CivicCardTiles } from './admin-read.cards.js';
 import type { CivicCardResident } from './admin-read.residents.js';
 import type { AdminReadService, AttentionItem, DashboardView, PilotCoverageRow, RecentEdit, SearchView } from './admin-read.service.js';
-import type { ActivityRow, SearchGroup } from './admin-read.store.js';
+import type { ActivityRow, DashboardLevelCounts, SearchGroup } from './admin-read.store.js';
 
 const readScope = { permission: 'admin.dashboard:read' as const };
 const civicScope = { permission: 'admin.civic:read' as const };
@@ -342,6 +342,30 @@ builder.queryField('adminDashboardAnalytics', (t) =>
   }),
 );
 rememberScope('Query', 'adminDashboardAnalytics', readScope);
+
+const LevelCountRef = builder.objectRef<DashboardLevelCounts['jurisdictions'][number]>('AdminLevelCount').implement({
+  fields: (t) => ({
+    level: t.field({ type: GovLevelEnum, resolve: (row) => row.level }),
+    count: t.exposeInt('count'),
+  }),
+});
+
+const LevelCountsRef = builder.objectRef<DashboardLevelCounts>('AdminDashboardLevelCounts').implement({
+  fields: (t) => ({
+    jurisdictions: t.field({ type: [LevelCountRef], resolve: (row) => row.jurisdictions }),
+    offices: t.field({ type: [LevelCountRef], resolve: (row) => row.offices }),
+    officials: t.field({ type: [LevelCountRef], resolve: (row) => row.officials }),
+  }),
+});
+
+builder.queryField('adminDashboardLevelCounts', (t) =>
+  t.field({
+    type: LevelCountsRef,
+    authScopes: readScope,
+    resolve: (_root, _args, ctx) => readService(ctx).levelCounts(ctx),
+  }),
+);
+rememberScope('Query', 'adminDashboardLevelCounts', readScope);
 
 builder.queryField('adminCivicCards', (t) =>
   t.field({

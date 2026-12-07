@@ -48,6 +48,19 @@ export interface PilotRow {
   override: FreshnessForce;
 }
 
+export type DashboardLevel = 'FEDERAL' | 'STATE' | 'COUNTY' | 'MUNICIPAL' | 'EDUCATION' | 'SPECIAL';
+
+export interface LevelCount {
+  level: DashboardLevel;
+  count: number;
+}
+
+export interface DashboardLevelCounts {
+  jurisdictions: LevelCount[];
+  offices: LevelCount[];
+  officials: LevelCount[];
+}
+
 export interface DashboardRaw {
   pendingCorrections: number;
   oldestPendingAt: Date | null;
@@ -77,6 +90,7 @@ export interface ActivityRow {
 
 export interface AdminReadStore {
   dashboard(now: Date): Promise<DashboardRaw>;
+  levelCounts(): Promise<DashboardLevelCounts>;
   search(pattern: string): Promise<Record<'offices' | 'officials' | 'jurisdictions' | 'services' | 'sources' | 'corrections', SearchGroup>>;
   record(event: ActivityEvent): Promise<void>;
   listActivity(input: {

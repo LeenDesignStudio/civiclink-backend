@@ -287,6 +287,12 @@ type AdminDashboardCounts {
   staleRecordsByLevel: [LevelCount!]
 }
 
+type AdminDashboardLevelCounts {
+  jurisdictions: [AdminLevelCount!]
+  offices: [AdminLevelCount!]
+  officials: [AdminLevelCount!]
+}
+
 type AdminGrowthPoint {
   engagement: Int
   label: String
@@ -353,6 +359,11 @@ type AdminJurisdictionTiles {
   missingBoundary: Int
   noOffices: Int
   outdated: Int
+}
+
+type AdminLevelCount {
+  count: Int
+  level: GovLevel
 }
 
 type AdminMapMetrics {
@@ -1536,6 +1547,7 @@ type Query {
   adminDashboard: AdminDashboard
   adminDashboardAnalytics(days: Int): AdminDashboardAnalytics
   adminDashboardCounts: AdminDashboardCounts
+  adminDashboardLevelCounts: AdminDashboardLevelCounts
   adminJurisdiction(id: ID!): AdminJurisdiction
   adminJurisdictionTiles: AdminJurisdictionTiles
   adminJurisdictions(after: String, filter: AdminJurisdictionFilter, first: Int, sort: AdminCivicSort): AdminJurisdictionConnection
