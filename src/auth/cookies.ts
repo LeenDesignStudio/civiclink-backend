@@ -9,6 +9,8 @@ export const COOKIE_OAUTH = '__Host-cl_oauth';
 export const COOKIE_ACCESS = '__Host-cl_at';
 export const COOKIE_REFRESH = '__Host-cl_rt';
 export const COOKIE_ADMIN = '__Host-cl_admin';
+export const COOKIE_RETURN = '__Host-cl_return';
+export const COOKIE_IMPERSONATING = 'cl_as_resident';
 
 const OAUTH_MAX_AGE_SEC = 10 * 60;
 const ACCESS_MAX_AGE_SEC = 15 * 60;
@@ -106,6 +108,28 @@ export function setAdminCookie(reply: FastifyReply, token: string): void {
 
 export function clearAdminCookie(reply: FastifyReply): void {
   reply.clearCookie(COOKIE_ADMIN, cookieOptions('strict'));
+}
+
+export function setReturnCookie(reply: FastifyReply, token: string): void {
+  reply.setCookie(COOKIE_RETURN, token, cookieOptions('strict', ADMIN_MAX_AGE_SEC));
+}
+
+export function clearReturnCookie(reply: FastifyReply): void {
+  reply.clearCookie(COOKIE_RETURN, cookieOptions('strict'));
+}
+
+export function setImpersonatingFlag(reply: FastifyReply): void {
+  reply.setCookie(COOKIE_IMPERSONATING, '1', {
+    path: '/',
+    httpOnly: false,
+    secure: true,
+    sameSite: 'lax',
+    maxAge: ADMIN_MAX_AGE_SEC,
+  });
+}
+
+export function clearImpersonatingFlag(reply: FastifyReply): void {
+  reply.clearCookie(COOKIE_IMPERSONATING, { path: '/', secure: true, sameSite: 'lax' });
 }
 
 export function clearResidentAuthCookies(reply: FastifyReply): void {

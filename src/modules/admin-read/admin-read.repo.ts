@@ -2,6 +2,7 @@ import { Prisma } from '../../generated/prisma/client.js';
 import { dbCall, type Db } from '../../db/prisma.js';
 import type { ActivityEvent } from './activity.js';
 import { countCivicCardTiles, listCivicCards, readCivicCard } from './admin-read.cards.js';
+import { listCivicCardResidents } from './admin-read.residents.js';
 import { loadAnalytics } from './admin-read.metrics.js';
 import type {
   ActivityRow,
@@ -435,6 +436,10 @@ export class AdminReadRepo implements AdminReadStore {
 
   civicCards(input: Parameters<AdminReadStore['civicCards']>[0]) {
     return listCivicCards(this.db, input);
+  }
+
+  civicCardResidents(id: string) {
+    return listCivicCardResidents(this.db, id);
   }
 
   civicCard(id: string, now: Date) {

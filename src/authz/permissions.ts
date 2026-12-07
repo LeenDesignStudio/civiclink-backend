@@ -37,6 +37,8 @@ export const ADMIN_PERMISSIONS = [
   'admin.changelog:read',
   'admin.users:read',
   'admin.users:manage',
+  'admin.resident:read',
+  'admin.resident:impersonate',
 ] as const;
 
 export const SYSTEM_PERMISSIONS = [
@@ -79,6 +81,8 @@ const superAdmin: Permission[] = [
   'admin.source:decide',
   'admin.users:read',
   'admin.users:manage',
+  'admin.resident:read',
+  'admin.resident:impersonate',
 ];
 
 export const ROLE_PERMISSIONS: Record<RoleName, readonly Permission[]> = {

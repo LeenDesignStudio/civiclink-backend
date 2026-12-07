@@ -76,6 +76,8 @@ QubaLink staff who want resident features use a normal resident account.
 | `admin.changelog:read` | Read change history of any civic record / correction / alert / admin user |
 | `admin.users:read` | List admin users |
 | `admin.users:manage` | Invite admin, change role, deactivate/reactivate admin |
+| `admin.resident:read` | On a civic card, list registered residents whose lookup overlaps that place: display name, email, registration time, and account status. The lookup label and street stay hidden |
+| `admin.resident:impersonate` | Open a resident session for an active resident on that civic card, and end it to return to the Super Admin session |
 
 ### System (worker / webhook only)
 | Permission | Allows |
@@ -119,6 +121,8 @@ QubaLink staff who want resident features use a normal resident account.
 | `admin.changelog:read` | | ● | ● | |
 | `admin.users:read` | | | ● | |
 | `admin.users:manage` | | | ● | |
+| `admin.resident:read` | | | ● | |
+| `admin.resident:impersonate` | | | ● | |
 | `system.pipeline:run` | | | | ● |
 | `system.notifications:deliver` | | | | ● |
 | `system.billing:sync` | | | | ● |
@@ -165,8 +169,8 @@ QubaLink staff who want resident features use a normal resident account.
 **Cannot**: retire or restore a jurisdiction (`FORBIDDEN`); add, edit, pause, or retire sources; accept or reject pending source changes (`admin.source:decide`, pending QubaLink confirmation — docs/08 section 28 item 7); open Admin Users; export CSV; change their own role or status; hard-delete anything; draw or upload boundary geometry.
 
 ### Admin — Super Admin
-**Can**: everything Admin / Staff can, plus retire and restore jurisdictions; add, edit, pause, and retire sources; accept or reject pending source changes (pending QubaLink confirmation — docs/08 section 28 item 7); export CSV; invite admins (any unique email, name, and role) and resend the invite; change another admin's name or role; send a password reset; deactivate and reactivate admins. Deactivation revokes that admin's sessions. Admin users are never deleted.
-**Cannot**: demote or deactivate the last active Super Admin (`LAST_SUPER_ADMIN`); change their own role or deactivate themselves (`SELF_ROLE_CHANGE`); read resident PII (see section 5); impersonate residents; edit or delete the change log; hard-delete civic records or admin users.
+**Can**: everything Admin / Staff can, plus retire and restore jurisdictions; add, edit, pause, and retire sources; accept or reject pending source changes (pending QubaLink confirmation — docs/08 section 28 item 7); export CSV; invite admins (any unique email, name, and role) and resend the invite; change another admin's name or role; send a password reset; deactivate and reactivate admins. Deactivation revokes that admin's sessions. Admin users are never deleted. On a civic card, list the registered residents whose lookup overlaps that place (display name, email, registration time, account status) and open a resident session for an active one, then end that session to return here.
+**Cannot**: demote or deactivate the last active Super Admin (`LAST_SUPER_ADMIN`); change their own role or deactivate themselves (`SELF_ROLE_CHANGE`); read resident PII outside that civic-card list (see section 5); impersonate a resident who is not an active match on that civic card; edit or delete the change log; hard-delete civic records or admin users.
 
 ### System
 **Can**: run collectors and write civic data/pending changes; deliver notifications; apply verified Stripe events; run retention and purge; re-resolve saved locations; check links.
@@ -180,9 +184,9 @@ QubaLink staff who want resident features use a normal resident account.
 |---|---|---|---|---|---|
 | Civic records (active) | ✓ | ✓ | — | ✓ | ✓ |
 | Retired civic records, `source_record_url`, freshness note | ✗ | ✗ | — | ✓ | ✓ |
-| Resident email | ✗ | ✓ | ✗ | ✗ | ✓ (delivery only) |
-| Resident display name | ✗ | ✓ | ✗ | ✓ only on corrections they submitted | ✓ |
-| Saved locations, lookups with user id | ✗ | ✓ | ✗ | ✗ | ✓ (re-resolve) |
+| Resident email | ✗ | ✓ | ✗ | Super Admin only, on the civic-card resident list | ✓ (delivery only) |
+| Resident display name | ✗ | ✓ | ✗ | ✓ on corrections they submitted, and on the civic-card resident list for Super Admin | ✓ |
+| Saved locations, lookups with user id | ✗ | ✓ | ✗ | Super Admin sees only that a registered account matches the civic card's jurisdictions. The stored label and street stay hidden | ✓ (re-resolve) |
 | Follows | ✗ | ✓ | ✗ | counts only (followers per office) | ✓ (fan-out) |
 | Notifications, preferences, push tokens | ✗ | ✓ | ✗ | ✗ (alert stats are aggregates) | ✓ |
 | Corrections | ✗ | ✓ own (no internal notes/assignee) | ✗ | ✓ incl. notes | ✓ |

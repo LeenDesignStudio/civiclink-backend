@@ -158,6 +158,10 @@ class Store implements AdminReadStore {
     return Promise.resolve(null);
   }
 
+  civicCardResidents(): Promise<[]> {
+    return Promise.resolve([]);
+  }
+
   civicCardTiles() {
     return Promise.resolve({ total: 0, covered: 0, partial: 0, outdated: 0 });
   }
@@ -216,6 +220,12 @@ describe('admin read service', () => {
     await expect(read.dashboard(ctx('resident'))).rejects.toBeInstanceOf(ForbiddenError);
     await expect(read.analytics(ctx('resident'), {})).rejects.toBeInstanceOf(ForbiddenError);
     await expect(read.civicCards(ctx('resident'), {})).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(
+      read.civicCardResidents(ctx('ADMIN_STAFF'), 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(read.civicCardResidents(ctx('SUPER_ADMIN'), 'cccccccc-cccc-4ccc-8ccc-cccccccccccc')).resolves.toEqual(
+      [],
+    );
     const analytics = await read.analytics(ctx('ADMIN_STAFF'), { days: 30 });
     await expect(read.analytics(ctx('ADMIN_STAFF'), { days: 14 })).rejects.toBeInstanceOf(ValidationError);
     expect(analytics.growth).toHaveLength(8);

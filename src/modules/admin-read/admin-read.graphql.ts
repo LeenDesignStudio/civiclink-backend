@@ -5,11 +5,13 @@ import { GovLevelEnum } from '../follows/relay.graphql.js';
 import { ACTIVITY_KINDS } from './activity.js';
 import type { AnalyticsView } from './admin-read.analytics.js';
 import type { CivicCardDetail, CivicCardOffice, CivicCardRow, CivicCardTiles } from './admin-read.cards.js';
+import type { CivicCardResident } from './admin-read.residents.js';
 import type { AdminReadService, AttentionItem, DashboardView, PilotCoverageRow, RecentEdit, SearchView } from './admin-read.service.js';
 import type { ActivityRow, SearchGroup } from './admin-read.store.js';
 
 const readScope = { permission: 'admin.dashboard:read' as const };
 const civicScope = { permission: 'admin.civic:read' as const };
+const residentScope = { permission: 'admin.resident:read' as const };
 
 const CardStatus = builder.enumType('AdminCivicCardStatus', {
   values: ['OPEN', 'EXPIRED'] as const,
@@ -218,6 +220,22 @@ const CardConnectionRef = builder
     }),
   });
 
+const ResidentStatus = builder.enumType('ResidentAccountStatus', {
+  values: ['ACTIVE', 'PENDING_DELETION'] as const,
+});
+
+const CardResidentRef = builder.objectRef<CivicCardResident>('AdminCivicCardResident').implement({
+  fields: (t) => ({
+    id: t.exposeID('id'),
+    lookupId: t.exposeID('lookupId'),
+    displayName: t.exposeString('displayName'),
+    email: t.exposeString('email'),
+    status: t.field({ type: ResidentStatus, resolve: (row) => row.status }),
+    registeredAt: t.field({ type: 'DateTime', resolve: (row) => row.registeredAt }),
+    level: t.field({ type: GovLevelEnum, nullable: true, resolve: (row) => row.level }),
+  }),
+});
+
 const CardTilesRef = builder.objectRef<CivicCardTiles>('AdminCivicCardTiles').implement({
   fields: (t) => ({
     total: t.exposeInt('total'),
@@ -371,6 +389,16 @@ builder.queryField('adminCivicCardTiles', (t) =>
   }),
 );
 rememberScope('Query', 'adminCivicCardTiles', civicScope);
+
+builder.queryField('adminCivicCardResidents', (t) =>
+  t.field({
+    type: [CardResidentRef],
+    authScopes: residentScope,
+    args: { id: t.arg.id({ required: true }) },
+    resolve: (_root, args, ctx) => readService(ctx).civicCardResidents(ctx, args.id),
+  }),
+);
+rememberScope('Query', 'adminCivicCardResidents', residentScope);
 
 builder.queryField('adminSearch', (t) =>
   t.field({

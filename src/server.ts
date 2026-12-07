@@ -57,6 +57,9 @@ export async function start(): Promise<void> {
   registerAdminAuthRoutes(app, {
     adminAuth: container.adminAuth,
     enqueuePasswordMail: (job) => container.sendAdminPasswordMail(job),
+    sessions: container.sessions,
+    audit: container.services.audit,
+    db: prisma,
   });
   registerUnsubscribeRoutes(app, {
     notifications: container.services.notifications,

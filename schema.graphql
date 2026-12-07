@@ -155,6 +155,16 @@ type AdminCivicCardOffice {
   website: String
 }
 
+type AdminCivicCardResident {
+  displayName: String
+  email: String
+  id: ID
+  level: GovLevel
+  lookupId: ID
+  registeredAt: DateTime
+  status: ResidentAccountStatus
+}
+
 enum AdminCivicCardStatus {
   EXPIRED
   OPEN
@@ -1517,6 +1527,7 @@ type Query {
   adminAlertTiles: AlertTiles
   adminAlerts(after: String, filter: AdminAlertFilter, first: Int): AlertConnection
   adminCivicCard(id: ID!): AdminCivicCardDetail
+  adminCivicCardResidents(id: ID!): [AdminCivicCardResident!]
   adminCivicCardTiles: AdminCivicCardTiles
   adminCivicCards(after: String, filter: AdminCivicCardFilter, first: Int): AdminCivicCardConnection
   adminCorrection(id: UUID!): AdminCorrection
@@ -1609,6 +1620,11 @@ input RequestAccountDeletionInput {
 type RequestAccountDeletionPayload {
   purgeAfter: DateTime
   status: String
+}
+
+enum ResidentAccountStatus {
+  ACTIVE
+  PENDING_DELETION
 }
 
 input ResolveLocationInput {

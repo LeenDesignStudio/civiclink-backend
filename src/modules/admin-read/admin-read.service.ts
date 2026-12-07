@@ -7,6 +7,7 @@ import { buildConnection, clampFirst, decodeCursor, type Connection } from '../.
 import type { ChangeLogEntry } from '../audit/audit.dto.js';
 import type { AnalyticsView } from './admin-read.analytics.js';
 import type { CivicCardDetail, CivicCardQuery, CivicCardRow, CivicCardTiles } from './admin-read.cards.js';
+import type { CivicCardResident } from './admin-read.residents.js';
 import type { ActivityEvent } from './activity.js';
 import {
   ageDays,
@@ -180,6 +181,15 @@ export class AdminReadService {
     const page = await this.deps.store.civicCards(query);
     const connection = buildConnection(page.rows, first, page.total);
     return { ...connection, totalCount: page.total };
+  }
+
+  async civicCardResidents(ctx: ServiceContext, id: string): Promise<CivicCardResident[]> {
+    ctx.authz.require('admin.resident:read');
+    const parsed = z.uuid().safeParse(id);
+    if (!parsed.success) throw new ValidationError('That civic card could not be found.');
+    const residents = await this.deps.store.civicCardResidents(parsed.data);
+    if (!residents) throw new NotFoundError('That civic card could not be found.');
+    return residents;
   }
 
   async civicCard(ctx: ServiceContext, id: string): Promise<CivicCardDetail> {
