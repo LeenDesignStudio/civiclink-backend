@@ -72,6 +72,8 @@ const envSchema = z
       .enum(['true', 'false'])
       .default('true')
       .transform((value) => value === 'true'),
+    WEB_APP_DIR: optionalText,
+    WEB_PROCESS_NAME: z.string().trim().min(1).max(41).default('civic'),
   })
   .superRefine((value, ctx) => {
     let cookieOk: boolean;
@@ -129,6 +131,13 @@ const envSchema = z
         code: 'custom',
         path: ['FCM_SERVICE_ACCOUNT_JSON'],
         message: 'Required when PUSH_PROVIDER=fcm',
+      });
+    }
+    if (value.WEB_APP_DIR && !value.WEB_APP_DIR.startsWith('/') && !/^[A-Za-z]:[\\/]/.test(value.WEB_APP_DIR)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['WEB_APP_DIR'],
+        message: 'WEB_APP_DIR must be an absolute path',
       });
     }
     if (value.JWT_PREVIOUS_PUBLIC_KEY && !value.JWT_PREVIOUS_PUBLIC_KEY.includes('-----BEGIN')) {

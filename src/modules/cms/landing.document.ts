@@ -12,6 +12,19 @@ const href = z
     'Use a site path or an https link.',
   );
 
+const picture = z
+  .string()
+  .trim()
+  .max(300)
+  .refine(
+    (value) =>
+      value.length === 0 ||
+      value.startsWith('/cms/') ||
+      value.startsWith('/images/') ||
+      value.startsWith('https://'),
+    'Use an uploaded image or an https link.',
+  );
+
 const eventCategories = ['government', 'community', 'education', 'social', 'religious', 'program'] as const;
 
 export const landingSchema = z
@@ -25,6 +38,19 @@ export const landingSchema = z
         searchPlaceholder: line(160),
         searchHint: line(240),
         searchButton: line(40),
+        slides: z
+          .array(
+            z
+              .object({
+                src: picture.refine((value) => value.length > 0, 'Add an image.'),
+                alt: line(200),
+                objectPosition: z.string().trim().min(1).max(40).optional(),
+              })
+              .strict(),
+          )
+          .max(8)
+          .optional(),
+        image: picture.optional(),
       })
       .strict(),
     tiers: z
@@ -34,12 +60,14 @@ export const landingSchema = z
       .min(1)
       .max(6),
     featuresTitle: line(80),
+    featuresImage: picture.optional(),
     features: z.array(z.object({ title: line(80), description: copy(400) }).strict()).min(1).max(8),
     howItWorks: z
       .object({
         eyebrow: line(80),
         title: line(160),
         steps: z.array(z.object({ title: line(80), description: copy(400) }).strict()).min(1).max(6),
+        image: picture.optional(),
       })
       .strict(),
     startHere: z
@@ -50,6 +78,7 @@ export const landingSchema = z
         placeholder: line(160),
         hint: line(240),
         button: line(40),
+        image: picture.optional(),
       })
       .strict(),
     trust: z
@@ -60,6 +89,7 @@ export const landingSchema = z
         report: line(160),
         reportButton: line(40),
         principles: z.array(z.object({ title: line(80), description: copy(400) }).strict()).min(1).max(8),
+        image: picture.optional(),
       })
       .strict(),
     tools: z
@@ -73,6 +103,7 @@ export const landingSchema = z
           )
           .min(1)
           .max(8),
+        image: picture.optional(),
       })
       .strict(),
     events: z
@@ -97,12 +128,19 @@ export const landingSchema = z
               .strict(),
           )
           .max(40),
+        image: picture.optional(),
       })
       .strict(),
-    pricing: z.object({ eyebrow: line(80), title: line(240), description: copy(400) }).strict(),
-    contact: z.object({ eyebrow: line(80), title: line(160), description: copy(400) }).strict(),
+    pricing: z.object({ eyebrow: line(80), title: line(240), description: copy(400), image: picture.optional() }).strict(),
+    contact: z.object({ eyebrow: line(80), title: line(160), description: copy(400), image: picture.optional() }).strict(),
     mobile: z
-      .object({ eyebrow: line(80), title: line(160), body: copy(500), note: line(240) })
+      .object({
+        eyebrow: line(80),
+        title: line(160),
+        body: copy(500),
+        note: line(240),
+        image: picture.optional(),
+      })
       .strict(),
     install: z
       .object({
@@ -123,6 +161,7 @@ export const landingSchema = z
               .strict(),
           )
           .length(2),
+        image: picture.optional(),
       })
       .strict(),
     faq: z
@@ -131,8 +170,20 @@ export const landingSchema = z
         prompt: line(160),
         link: line(40),
         items: z.array(z.object({ question: line(200), answer: copy(2000) }).strict()).max(30),
+        image: picture.optional(),
       })
       .strict(),
+    about: z
+      .object({
+        eyebrow: line(80),
+        title: line(200),
+        paragraphs: z.array(copy(1000)).min(1).max(8),
+        link: line(80),
+        image: picture.optional(),
+        values: z.array(z.object({ title: line(80), description: copy(500) }).strict()).min(1).max(6),
+      })
+      .strict()
+      .optional(),
     finalCta: z
       .object({
         title: line(200),
@@ -140,6 +191,7 @@ export const landingSchema = z
         body: copy(300),
         button: line(40),
         href: href,
+        image: picture.optional(),
       })
       .strict(),
   })
@@ -156,6 +208,23 @@ export const defaultLanding: LandingDocument = {
     searchPlaceholder: 'Enter address or ZIP code (e.g. 20001)',
     searchHint: 'Your location is used only to identify relevant civic jurisdictions.',
     searchButton: 'Find Civic Card',
+    slides: [
+      {
+        src: '/images/hero-img.png',
+        alt: 'A city sidewalk with an American flag hanging from a stone building.',
+        objectPosition: '62% center',
+      },
+      {
+        src: '/images/hero-sf-chronicle.png',
+        alt: 'The San Francisco Chronicle building on a city corner under an overcast sky.',
+        objectPosition: 'center 35%',
+      },
+      {
+        src: '/images/hero-capitol.png',
+        alt: 'The United States Capitol dome framed at the end of a city street.',
+        objectPosition: 'center 30%',
+      },
+    ],
   },
   tiers: [
     { code: 'US', title: 'Federal Delegation', detail: '2 Senators • 1 Representative' },

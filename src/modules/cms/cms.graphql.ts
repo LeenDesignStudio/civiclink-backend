@@ -28,3 +28,28 @@ builder.mutationField('saveLandingPage', (t) =>
   }),
 );
 rememberScope('Mutation', 'saveLandingPage', cmsScope);
+
+const SiteDeploy = builder.objectRef<{ status: string; message: string | null }>('SiteDeploy').implement({
+  fields: (t) => ({
+    status: t.exposeString('status'),
+    message: t.string({ nullable: true, resolve: (row) => row.message }),
+  }),
+});
+
+builder.queryField('siteDeploy', (t) =>
+  t.field({
+    type: SiteDeploy,
+    authScopes: cmsScope,
+    resolve: (_root, _args, ctx) => ctx.services.cms.deployStatus(ctx),
+  }),
+);
+rememberScope('Query', 'siteDeploy', cmsScope);
+
+builder.mutationField('deploySite', (t) =>
+  t.field({
+    type: SiteDeploy,
+    authScopes: cmsScope,
+    resolve: (_root, _args, ctx) => ctx.services.cms.deploy(ctx),
+  }),
+);
+rememberScope('Mutation', 'deploySite', cmsScope);

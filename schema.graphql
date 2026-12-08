@@ -1284,6 +1284,7 @@ type Mutation {
   deleteAlertDraft(input: AlertIdInput!): DeleteAlertDraftPayload
   deleteNotification(input: DeleteNotificationInput!): DeleteNotificationPayload
   deleteSavedLocation(input: SavedLocationIdInput!): DeleteSavedLocationPayload
+  deploySite: SiteDeploy
   dismissCorrection(input: DismissCorrectionInput!): AdminCorrectionPayload
   duplicateAlertAsDraft(input: AlertIdInput!): AlertPayload
   endOfficeTerm(input: EndOfficeTermInput!): OfficeTermPayload
@@ -1597,6 +1598,7 @@ type Query {
   serviceCategories: [ServiceCategory!]
   services(after: String, categoryId: ID, first: Int, jurisdictionId: ID, lookupToken: String, officeId: ID): ServiceConnection
   siteConfig: SiteConfig
+  siteDeploy: SiteDeploy
   subscription: Subscription
   unreadNotificationCount: Int
 }
@@ -1803,6 +1805,11 @@ type SignOutPayload {
 type SiteConfig {
   turnstileSiteKey: String
   vapidPublicKey: String
+}
+
+type SiteDeploy {
+  message: String
+  status: String
 }
 
 type Source {

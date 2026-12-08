@@ -1,9 +1,10 @@
 import type { Prisma } from '../../generated/prisma/client.js';
 import type { RunTx, Tx } from '../../auth/tx.js';
 import type { ServiceContext } from '../../graphql/context.js';
-import { fromZod } from '../../lib/errors.js';
+import { fromZod, ValidationError } from '../../lib/errors.js';
 import type { AuditJson } from '../audit/audit.dto.js';
 import type { AuditService } from '../audit/audit.service.js';
+import type { CmsPublisher, DeployState } from './cms.publish.js';
 import { defaultLanding, landingSchema, type LandingDocument } from './landing.document.js';
 
 export const LANDING_PAGE_ID = '00000000-0000-4000-8000-0000000000c1';
@@ -18,6 +19,7 @@ export interface CmsServiceDeps {
   store: CmsStore;
   audit: AuditService;
   runTx: RunTx;
+  publisher: CmsPublisher;
 }
 
 function asAudit(value: LandingDocument): AuditJson {
@@ -61,5 +63,24 @@ export class CmsService {
       });
     });
     return next;
+  }
+
+  async saveImage(ctx: ServiceContext, dataUrl: unknown): Promise<string> {
+    ctx.authz.require('admin.cms:write');
+    ctx.authz.requireAdmin();
+    if (typeof dataUrl !== 'string') throw new ValidationError('Upload an image.');
+    return this.deps.publisher.saveImage(dataUrl);
+  }
+
+  deployStatus(ctx: ServiceContext): DeployState {
+    ctx.authz.require('admin.cms:write');
+    ctx.authz.requireAdmin();
+    return this.deps.publisher.deployStatus();
+  }
+
+  deploy(ctx: ServiceContext): DeployState {
+    ctx.authz.require('admin.cms:write');
+    ctx.authz.requireAdmin();
+    return this.deps.publisher.startDeploy();
   }
 }

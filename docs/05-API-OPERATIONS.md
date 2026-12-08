@@ -125,7 +125,9 @@ REST: `GET /u/unsub?t=<signed>` (turn off one category's email), `GET /u/o?t=` (
 | `updateIntegrationSettings` | Mutation | `admin.users:manage` | admin | `{ settings: [{ key, value }] }` | Validates with the same rules as boot, writes `.env`, updates the running API, and rebinds Stripe when that secret changes. Audit `integration.keys_updated` lists key names only | `VALIDATION`, `FORBIDDEN` |
 | `siteConfig` | Query | public | public | — | `{ turnstileSiteKey, vapidPublicKey }` for the contact form and browser push. No secrets | — |
 | `landingPage` | Query | public | — | — | Published landing page copy. When nothing is saved, the built-in copy. A document that fails validation is ignored and the built-in copy is returned | — |
-| `saveLandingPage` | Mutation | `admin.cms:write` | admin | `{ document }` | Super Admin only. Text limits, site paths or https links. Audit `cms.landing_saved` | `VALIDATION`, `FORBIDDEN` |
+| `saveLandingPage` | Mutation | `admin.cms:write` | admin | `{ document }` | Super Admin only. Text limits, site paths or https links. Section images are `/cms/…`, `/images/…`, or https. Audit `cms.landing_saved` | `VALIDATION`, `FORBIDDEN` |
+| `siteDeploy` | Query | `admin.cms:write` | admin | — | Super Admin only. Last Deploy result for this API process: `IDLE`, `RUNNING`, `SUCCEEDED`, or `FAILED` | `FORBIDDEN` |
+| `deploySite` | Mutation | `admin.cms:write` | admin | — | Super Admin only. Builds the web checkout in `WEB_APP_DIR` and restarts `WEB_PROCESS_NAME`. A second click while a build is running returns the same running status | `VALIDATION`, `FORBIDDEN` |
 
 ## H. Admin — dashboard, civic data, sources, services
 

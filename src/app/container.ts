@@ -41,6 +41,7 @@ import { AdminReadRepo } from '../modules/admin-read/admin-read.repo.js';
 import { AdminReadService } from '../modules/admin-read/admin-read.service.js';
 import { SourcesService } from '../modules/sources/sources.service.js';
 import { CmsRepo } from '../modules/cms/cms.repo.js';
+import { CmsPublisher, runProcess } from '../modules/cms/cms.publish.js';
 import { CmsService } from '../modules/cms/cms.service.js';
 import { integrationValues } from '../modules/integrations/integrations.catalog.js';
 import { IntegrationSettingsService } from '../modules/integrations/integrations.service.js';
@@ -265,6 +266,11 @@ export function buildContainer(): AppContainer {
     store: new CmsRepo(prisma),
     audit,
     runTx,
+    publisher: new CmsPublisher({
+      webDir: () => env.WEB_APP_DIR ?? null,
+      processName: () => env.WEB_PROCESS_NAME,
+      run: runProcess,
+    }),
   });
   const integrations = new IntegrationSettingsService({
     readSource: () => process.env,

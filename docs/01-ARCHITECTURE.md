@@ -124,6 +124,8 @@ A Super Admin can replace the provider keys (site URL, Google, Apple, Maps, Stri
 | `ACCOUNT_PURGE_DAYS` / `ANON_LOOKUP_TTL_DAYS` / `FRESHNESS_DEFAULT_DAYS` | | `30` / `30` / `90` |
 | `TIGER_YEAR` | | `2025`. Census TIGER/Line vintage for `pnpm db:seed:sources` and `pnpm pipeline:pilot` |
 | `GRAPHQL_INTROSPECTION` | | `true` in dev only; forced `false` when `APP_ENV=production` |
+| `WEB_APP_DIR` | | Absolute path of the Next.js checkout on this machine. CMS image uploads are written to its `public/cms` folder. Deploy builds this directory. Unset until that checkout is on the same server as the API |
+| `WEB_PROCESS_NAME` | | Process name restarted after Deploy. Defaults to `civic` |
 | `AUTH_RATE_LIMIT_POINTS` / `AUTH_RATE_LIMIT_DURATION` | | Optional. Sign-in attempts per window, and the window in seconds. Unset: `200` / `60` when `APP_ENV=development`, otherwise `20` / `600`. Counted on OAuth start, resident email signup and login, and admin login, forgot-password, and reset-password. The Next app sends `x-civiclink-client-ip` (rightmost public hop). The API trusts that header, `X-Real-IP`, and `X-Forwarded-For` only from the local proxy. A loopback address is not a shared limit for every visitor. |
 
 ## 7. Environments

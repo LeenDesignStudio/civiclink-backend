@@ -8,6 +8,7 @@ import { ForbiddenError, ValidationError } from '../../lib/errors.js';
 import type { AuditJson, ChangeLogEntry } from '../audit/audit.dto.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuditStore } from '../audit/audit.store.js';
+import { CmsPublisher } from './cms.publish.js';
 import { CmsService, LANDING_PAGE_ID, type CmsStore } from './cms.service.js';
 import { defaultLanding } from './landing.document.js';
 
@@ -50,6 +51,11 @@ describe('CmsService', () => {
       store,
       audit: new AuditService(auditStore),
       runTx: directTx,
+      publisher: new CmsPublisher({
+        webDir: () => null,
+        processName: () => 'civic',
+        run: () => Promise.resolve(),
+      }),
     });
     return { store, auditStore, service };
   }

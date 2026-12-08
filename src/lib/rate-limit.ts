@@ -136,6 +136,8 @@ export const OPERATION_RATES: Record<string, RateClass> = {
   integrationSettings: 'admin',
   updateIntegrationSettings: 'admin',
   saveLandingPage: 'admin',
+  siteDeploy: 'admin',
+  deploySite: 'admin',
   markServiceValidated: 'admin',
   adminCorrections: 'admin',
   adminCorrection: 'admin',
