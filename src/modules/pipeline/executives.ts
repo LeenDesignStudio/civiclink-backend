@@ -1,4 +1,6 @@
-import { ValidationError } from '../../lib/errors.js';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { isAppError, UpstreamError, ValidationError } from '../../lib/errors.js';
 import { stateFips } from './tiger.js';
 import {
   snapshotFrom,
@@ -205,21 +207,36 @@ export function executiveRecords(input: {
   return records;
 }
 
+const SAVED_ROSTER = fileURLToPath(new URL('../../../data/executives.json', import.meta.url));
+const SAVED_NOTICE = 'The governors and Cabinet pages could not be read. Used the saved roster.';
+
 export const executivesCollector: Collector = {
   key: 'civic.executives',
   async fetch(ctx) {
     const governorsUrl = ctx.source.config.urls?.[0] ?? ctx.source.url ?? GOVERNOR_URL;
     const cabinetUrl = ctx.source.config.urls?.[1] ?? CABINET_URL;
-    const governors = await readPage(ctx, governorsUrl);
-    const cabinet = await readPage(ctx, cabinetUrl);
-    const body = new TextEncoder().encode(JSON.stringify({ governors, cabinet }));
-    return snapshotFrom(body, 'application/json');
+    try {
+      const governors = parseGovernors(await readPage(ctx, governorsUrl));
+      const cabinet = parseCabinet(await readPage(ctx, cabinetUrl));
+      if (governors.length >= 50 && cabinet.length >= 15) {
+        return snapshotFrom(new TextEncoder().encode(JSON.stringify({ governors, cabinet })), 'application/json');
+      }
+    } catch (err) {
+      if (!isAppError(err) && !(err instanceof UpstreamError)) throw err;
+    }
+    const saved = await readFile(SAVED_ROSTER);
+    const snap = snapshotFrom(saved, 'application/json');
+    snap.notice = SAVED_NOTICE;
+    return snap;
   },
   normalise(raw) {
-    const parsed = JSON.parse(new TextDecoder().decode(raw.body)) as { governors?: string; cabinet?: string };
+    const parsed = JSON.parse(new TextDecoder().decode(raw.body)) as {
+      governors?: unknown;
+      cabinet?: unknown;
+    };
     return executiveRecords({
-      governors: parseGovernors(parsed.governors ?? ''),
-      cabinet: parseCabinet(parsed.cabinet ?? ''),
+      governors: asGovernors(parsed.governors),
+      cabinet: asCabinet(parsed.cabinet),
     });
   },
 };
@@ -289,6 +306,28 @@ function personRecord(input: {
       seatLabel: input.seatLabel ?? null,
     },
   };
+}
+
+function asGovernors(value: unknown): { state: string; name: string }[] {
+  if (typeof value === 'string') return parseGovernors(value);
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((row) => {
+    if (!row || typeof row !== 'object') return [];
+    const record = row as Record<string, unknown>;
+    if (typeof record.state !== 'string' || typeof record.name !== 'string') return [];
+    return [{ state: record.state, name: record.name }];
+  });
+}
+
+function asCabinet(value: unknown): { name: string; office: string }[] {
+  if (typeof value === 'string') return parseCabinet(value);
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((row) => {
+    if (!row || typeof row !== 'object') return [];
+    const record = row as Record<string, unknown>;
+    if (typeof record.name !== 'string' || typeof record.office !== 'string') return [];
+    return [{ name: record.name, office: record.office }];
+  });
 }
 
 function clean(value: string): string {

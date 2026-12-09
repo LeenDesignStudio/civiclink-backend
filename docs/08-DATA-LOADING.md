@@ -141,7 +141,7 @@ pnpm pipeline:run page.directory --state MD --county "Montgomery"
 pnpm pipeline:run civic.executives
 ```
 
-`civic.executives` reads the current governors page and the White House Cabinet page, and adds the President, Vice President, and Supreme Court. Run it once for the country, after the state boundaries exist, then again whenever those pages change. County and city officials are still the `page.directory` sources. No national file lists them.
+`civic.executives` reads the current governors page and the White House Cabinet page, and adds the President, Vice President, and Supreme Court. When those pages cannot be reached, it uses the saved roster in `data/executives.json`. Run it once for the country, after the state boundaries exist. County and city officials are still the `page.directory` sources. No national file lists them.
 
 TIGER downloads the pilot state's layers from `https://www2.census.gov/geo/tiger/TIGER{YEAR}/`
 (state, the state congressional file for the current Congress, state legislative districts,

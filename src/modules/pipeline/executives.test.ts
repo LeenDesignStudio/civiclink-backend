@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { executiveRecords, parseCabinet, parseGovernors } from './executives.js';
+import { UpstreamError } from '../../lib/errors.js';
+import { executivesCollector, executiveRecords, parseCabinet, parseGovernors } from './executives.js';
+import type { SourceRow } from './records.js';
 
 const STATES = [
   'AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'FL', 'GA', 'HI', 'ID', 'IL', 'IN', 'IA', 'KS', 'KY', 'LA', 'ME',
@@ -55,4 +58,45 @@ describe('executive roster', () => {
     expect(governor?.fields).toMatchObject({ fullName: 'Governor NJ', jurisdictionType: 'STATE', jurisdictionGeoid: '34' });
     expect(records.filter((row) => row.fields.officeName === 'Governor')).toHaveLength(50);
   });
+
+  it('uses the saved roster when the governors and Cabinet pages cannot be reached', async () => {
+    const snap = await executivesCollector.fetch({
+      source: source(),
+      maxBytes: 1_000_000,
+      fetch: { get: () => Promise.reject(new UpstreamError()) },
+    });
+    expect(snap.notice).toContain('saved roster');
+    const records = executivesCollector.normalise(snap);
+    expect(records.find((row) => row.fields.officeKey === 'seat:governor:34')?.fields.fullName).toBe('Mikie Sherrill');
+    expect(records.find((row) => row.fields.fullName === 'Marco Rubio')?.fields.officeName).toBe('Secretary of State');
+  });
+
+  it('accepts the saved roster file', () => {
+    const saved = JSON.parse(readFileSync(new URL('../../../data/executives.json', import.meta.url), 'utf8')) as {
+      governors: { state: string; name: string }[];
+      cabinet: { name: string; office: string }[];
+    };
+    const records = executiveRecords(saved);
+    expect(records.filter((row) => row.fields.officeName === 'Governor')).toHaveLength(50);
+    expect(records.some((row) => row.fields.fullName === 'Donald J. Trump')).toBe(true);
+  });
 });
+
+function source(): SourceRow {
+  return {
+    id: '11111111-1111-4111-8111-111111111111',
+    name: 'Executives',
+    publisher: 'Fixture',
+    url: 'https://www.nga.org/governors/',
+    termsUrl: 'https://www.nga.org/governors/',
+    method: 'BULK',
+    schedule: 'WEEKLY',
+    freshnessDays: 14,
+    levels: ['FEDERAL', 'STATE'],
+    collectorKey: 'civic.executives',
+    active: true,
+    lastRunAt: null,
+    config: {},
+    createdAt: new Date('2026-01-01T00:00:00.000Z'),
+  };
+}
