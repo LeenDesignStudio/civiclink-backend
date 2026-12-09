@@ -88,6 +88,21 @@ export class SpatialRepo {
     return rows[0]?.near ?? false;
   }
 
+  /** The United States row, when the executive roster has created it. It has no polygon. */
+  async nation(): Promise<ContainingJurisdiction | null> {
+    const rows = await dbCall(() =>
+      this.db.$queryRaw<ContainingJurisdiction[]>`
+        SELECT j.id, j.level::text AS level, j.type::text AS type, j.name
+        FROM jurisdictions j
+        WHERE j.status = 'ACTIVE'
+          AND j.type = 'NATION'
+        ORDER BY j.name
+        LIMIT 1
+      `,
+    );
+    return rows[0] ?? null;
+  }
+
   setSavedLocationPoint(id: string, lng: number, lat: number): Promise<number> {
     return dbCall(() =>
       this.db.$executeRaw`

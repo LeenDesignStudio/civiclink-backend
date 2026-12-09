@@ -36,6 +36,7 @@ import {
   type PersonFile,
   type PersonRole,
 } from './openstates-yaml.js';
+import { executivesCollector } from './executives.js';
 import { chamberKind, seatFields } from './seats.js';
 import { historyJson, type HistoryTerm } from './term-years.js';
 
@@ -506,7 +507,7 @@ export const pageCollector: Collector = {
 };
 
 export function collectorFor(key: string): Collector | undefined {
-  return [tigerCollector, congressCollector, openStatesCollector, pageCollector].find((item) => item.key === key);
+  return [tigerCollector, congressCollector, openStatesCollector, executivesCollector, pageCollector].find((item) => item.key === key);
 }
 
 export function isKnownCollector(key: string): boolean {

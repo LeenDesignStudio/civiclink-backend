@@ -63,7 +63,8 @@ current term. Reject discards the row.
 pnpm db:seed:sources
 ```
 
-That upserts Census TIGER/Line, unitedstates/congress-legislators, and Open States people,
+That upserts Census TIGER/Line, unitedstates/congress-legislators, Open States people,
+the federal executive and governor roster,
 then every JSON file in `data/page-sources/`.
 
 ## 3. Run the pilot
@@ -96,6 +97,7 @@ pnpm pipeline:pilot --list data/pilot.json
 
 Do not run this until the pilot jurisdictions, sources, and test addresses are confirmed.
 Order, once per listed state: `tiger.boundaries`, `congress.legislators`, `openstates.people`,
+then once for the whole country `civic.executives` (President, Vice President, Cabinet, Supreme Court, and the 50 governors).
 then each `page.directory` source whose config state and county match a listed county.
 Runs use the System principal and store a checksum on `source_runs.snapshot_sha`.
 
@@ -136,7 +138,10 @@ One collector:
 ```bash
 pnpm pipeline:run tiger.boundaries --state MD --dry-run
 pnpm pipeline:run page.directory --state MD --county "Montgomery"
+pnpm pipeline:run civic.executives
 ```
+
+`civic.executives` reads the current governors page and the White House Cabinet page, and adds the President, Vice President, and Supreme Court. Run it once for the country, after the state boundaries exist, then again whenever those pages change. County and city officials are still the `page.directory` sources. No national file lists them.
 
 TIGER downloads the pilot state's layers from `https://www2.census.gov/geo/tiger/TIGER{YEAR}/`
 (state, the state congressional file for the current Congress, state legislative districts,

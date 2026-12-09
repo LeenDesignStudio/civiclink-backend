@@ -907,6 +907,11 @@ export class PipelineRepo implements PipelineStore {
     const contactUrl = record.fields.contactUrl ? httpsField(record.fields.contactUrl) : null;
     const seatLabel = record.fields.seatLabel?.slice(0, 60) ?? null;
     const name = officeName.slice(0, 150);
+    const appointed = record.fields.selectionMethod === 'APPOINTED';
+    const selectionMethod: 'ELECTED' | 'APPOINTED' = appointed ? 'APPOINTED' : 'ELECTED';
+    const termStatus: 'ELECTED' | 'APPOINTED' | 'ACTING' =
+      record.fields.termStatus === 'ACTING' ? 'ACTING' : appointed ? 'APPOINTED' : 'ELECTED';
+    const displayOrder = orderOf(record.fields.displayOrder);
     let office = await dbCall(() => this.db.office.findFirst({ where: { sourceRecordUrl: officeKey } }));
     if (!office) {
       office = await dbCall(() =>
@@ -922,8 +927,9 @@ export class PipelineRepo implements PipelineStore {
             slug: slugFor(officeKey),
             jurisdictionId: jurisdiction.id,
             seatLabel,
-            selectionMethod: 'ELECTED',
-            officeType: 'ELECTED',
+            selectionMethod,
+            officeType: selectionMethod,
+            ...(displayOrder === null ? {} : { displayOrder }),
             email,
             website,
             phone,
@@ -944,6 +950,8 @@ export class PipelineRepo implements PipelineStore {
       const patch = {
         name,
         seatLabel,
+        selectionMethod,
+        officeType: selectionMethod,
         email: nextEmail,
         website: nextWebsite,
         phone: nextPhone,
@@ -952,10 +960,13 @@ export class PipelineRepo implements PipelineStore {
         jurisdictionId: jurisdiction.id,
         sourceRecordUrl: officeKey.slice(0, 2048),
         lastUpdatedAt: now,
+        ...(displayOrder === null ? {} : { displayOrder }),
       };
       const differs =
         office.name !== patch.name ||
         office.seatLabel !== patch.seatLabel ||
+        office.selectionMethod !== patch.selectionMethod ||
+        (displayOrder !== null && office.displayOrder !== displayOrder) ||
         office.email !== patch.email ||
         office.website !== patch.website ||
         office.phone !== patch.phone ||
@@ -997,7 +1008,7 @@ export class PipelineRepo implements PipelineStore {
           if (!sameStart || !sameEnd) {
             await tx.officeTerm.update({
               where: { id: held.id },
-              data: { termStart, termEnd, status: 'ELECTED' },
+              data: { termStart, termEnd, status: termStatus },
             });
             changed = true;
           }
@@ -1007,7 +1018,7 @@ export class PipelineRepo implements PipelineStore {
           data: {
             officeId,
             officialId,
-            status: 'ELECTED',
+            status: termStatus,
             isCurrent: true,
             termStart,
             termEnd,
@@ -1269,6 +1280,12 @@ function httpsField(value: string | null | undefined): string | null {
   const text = value?.trim() ?? '';
   if (!text.startsWith('https://') || text.length > 2048) return null;
   return text;
+}
+
+function orderOf(value: string | null | undefined): number | null {
+  if (!value || !/^\d{1,3}$/.test(value)) return null;
+  const order = Number(value);
+  return order >= 1 && order <= 999 ? order : null;
 }
 
 function dateOrNull(value: string | null): Date | null {

@@ -1,0 +1,300 @@
+import { ValidationError } from '../../lib/errors.js';
+import { stateFips } from './tiger.js';
+import {
+  snapshotFrom,
+  USER_AGENT,
+  type Collector,
+  type CollectorContext,
+  type NormalisedRecord,
+} from './types.js';
+
+const GOVERNOR_URL = 'https://www.nga.org/governors/';
+const CABINET_URL = 'https://www.whitehouse.gov/administration/cabinet/';
+
+/** Fifty states. Territories on the governors page have no Census state row here. */
+const STATE_POSTAL: Record<string, string> = {
+  alabama: 'AL',
+  alaska: 'AK',
+  arizona: 'AZ',
+  arkansas: 'AR',
+  california: 'CA',
+  colorado: 'CO',
+  connecticut: 'CT',
+  delaware: 'DE',
+  florida: 'FL',
+  georgia: 'GA',
+  hawaii: 'HI',
+  idaho: 'ID',
+  illinois: 'IL',
+  indiana: 'IN',
+  iowa: 'IA',
+  kansas: 'KS',
+  kentucky: 'KY',
+  louisiana: 'LA',
+  maine: 'ME',
+  maryland: 'MD',
+  massachusetts: 'MA',
+  michigan: 'MI',
+  minnesota: 'MN',
+  mississippi: 'MS',
+  missouri: 'MO',
+  montana: 'MT',
+  nebraska: 'NE',
+  nevada: 'NV',
+  'new hampshire': 'NH',
+  'new jersey': 'NJ',
+  'new mexico': 'NM',
+  'new york': 'NY',
+  'north carolina': 'NC',
+  'north dakota': 'ND',
+  ohio: 'OH',
+  oklahoma: 'OK',
+  oregon: 'OR',
+  pennsylvania: 'PA',
+  'rhode island': 'RI',
+  'south carolina': 'SC',
+  'south dakota': 'SD',
+  tennessee: 'TN',
+  texas: 'TX',
+  utah: 'UT',
+  vermont: 'VT',
+  virginia: 'VA',
+  washington: 'WA',
+  'west virginia': 'WV',
+  wisconsin: 'WI',
+  wyoming: 'WY',
+};
+
+interface NamedOffice {
+  key: string;
+  officeName: string;
+  fullName: string;
+  party: string | null;
+  appointed: boolean;
+  termStart: string | null;
+  termEnd: string | null;
+  displayOrder: number;
+  seatLabel?: string;
+}
+
+/**
+ * Offices that are not in the Congress or Open States files.
+ * President and Vice President: elected January 20, 2025.
+ * Justices: https://www.supremecourt.gov/about/biographies.aspx — appointed, in seniority order.
+ */
+const NATIONAL: NamedOffice[] = [
+  { key: 'president', officeName: 'President of the United States', fullName: 'Donald J. Trump', party: 'Republican', appointed: false, termStart: '2025-01-20', termEnd: '2029-01-20', displayOrder: 1 },
+  { key: 'vice-president', officeName: 'Vice President of the United States', fullName: 'JD Vance', party: 'Republican', appointed: false, termStart: '2025-01-20', termEnd: '2029-01-20', displayOrder: 2 },
+  { key: 'scotus-chief', officeName: 'Chief Justice of the United States', fullName: 'John G. Roberts, Jr.', party: null, appointed: true, termStart: '2005-09-29', termEnd: null, displayOrder: 40 },
+  { key: 'scotus-2', officeName: 'Associate Justice of the Supreme Court, Seat 2', fullName: 'Clarence Thomas', party: null, appointed: true, termStart: '1991-10-23', termEnd: null, displayOrder: 41, seatLabel: 'Seat 2' },
+  { key: 'scotus-3', officeName: 'Associate Justice of the Supreme Court, Seat 3', fullName: 'Samuel A. Alito, Jr.', party: null, appointed: true, termStart: '2006-01-31', termEnd: null, displayOrder: 42, seatLabel: 'Seat 3' },
+  { key: 'scotus-4', officeName: 'Associate Justice of the Supreme Court, Seat 4', fullName: 'Sonia Sotomayor', party: null, appointed: true, termStart: '2009-08-08', termEnd: null, displayOrder: 43, seatLabel: 'Seat 4' },
+  { key: 'scotus-5', officeName: 'Associate Justice of the Supreme Court, Seat 5', fullName: 'Elena Kagan', party: null, appointed: true, termStart: '2010-08-07', termEnd: null, displayOrder: 44, seatLabel: 'Seat 5' },
+  { key: 'scotus-6', officeName: 'Associate Justice of the Supreme Court, Seat 6', fullName: 'Neil M. Gorsuch', party: null, appointed: true, termStart: '2017-04-10', termEnd: null, displayOrder: 45, seatLabel: 'Seat 6' },
+  { key: 'scotus-7', officeName: 'Associate Justice of the Supreme Court, Seat 7', fullName: 'Brett M. Kavanaugh', party: null, appointed: true, termStart: '2018-10-06', termEnd: null, displayOrder: 46, seatLabel: 'Seat 7' },
+  { key: 'scotus-8', officeName: 'Associate Justice of the Supreme Court, Seat 8', fullName: 'Amy Coney Barrett', party: null, appointed: true, termStart: '2020-10-27', termEnd: null, displayOrder: 47, seatLabel: 'Seat 8' },
+  { key: 'scotus-9', officeName: 'Associate Justice of the Supreme Court, Seat 9', fullName: 'Ketanji Brown Jackson', party: null, appointed: true, termStart: '2022-06-30', termEnd: null, displayOrder: 48, seatLabel: 'Seat 9' },
+];
+
+export function parseGovernors(text: string): { state: string; name: string }[] {
+  const found = new Map<string, string>();
+  const pattern = /([A-Z][A-Za-z]+(?:[ \t]+[A-Z][A-Za-z]+){0,3})[ \t]+Gov\.(?!-elect)[ \t]+([A-Za-z][A-Za-z.'’-]{1,40}(?:[ \t]+[A-Za-z][A-Za-z.'’-]{1,40}){0,4})/g;
+  for (const match of text.matchAll(pattern)) {
+    const stateName = match[1]?.replace(/\s+/g, ' ').trim() ?? '';
+    const postal = STATE_POSTAL[stateName.toLowerCase()];
+    const name = match[2]?.replace(/\s+/g, ' ').trim() ?? '';
+    if (!postal || name.length < 3 || found.has(postal)) continue;
+    found.set(postal, name);
+  }
+  return [...found.entries()].map(([state, name]) => ({ state, name }));
+}
+
+export function parseCabinet(text: string): { name: string; office: string }[] {
+  const rows: { name: string; office: string }[] = [];
+  const seen = new Set<string>();
+  const patterns = [
+    /<h2[^>]*>\s*([^<]+?)\s*<\/h2>\s*<h3[^>]*>\s*([^<]+?)\s*<\/h3>/gi,
+    /^##[ \t]+(.+)[ \t]*\r?\n+[ \t]*###[ \t]+(.+)[ \t]*$/gm,
+  ];
+  for (const pattern of patterns) {
+    for (const match of text.matchAll(pattern)) {
+      const name = clean(match[1] ?? '');
+      const office = clean(match[2] ?? '');
+      const key = office.toLowerCase();
+      if (!name || !office || seen.has(key)) continue;
+      if (/cabinet|administration/i.test(office)) continue;
+      seen.add(key);
+      rows.push({ name, office });
+    }
+    if (rows.length > 0) return rows;
+  }
+  return rows;
+}
+
+export function executiveRecords(input: {
+  governors: { state: string; name: string }[];
+  cabinet: { name: string; office: string }[];
+}): NormalisedRecord[] {
+  if (input.governors.length < 50) {
+    throw new ValidationError('The governors roster did not include all 50 states.');
+  }
+  if (input.cabinet.length < 15) {
+    throw new ValidationError('The Cabinet page did not include the department heads.');
+  }
+  const records: NormalisedRecord[] = [
+    {
+      matchKey: 'US',
+      entityType: 'JURISDICTION',
+      fields: {
+        name: 'United States',
+        geoid: 'US',
+        type: 'NATION',
+        level: 'FEDERAL',
+        state: null,
+        subtype: null,
+        boundaryVintage: null,
+      },
+    },
+  ];
+  for (const office of NATIONAL) records.push(nationalRecord(office));
+  input.cabinet.forEach((member, index) => {
+    const key = officeSlug(member.office);
+    records.push(
+      personRecord({
+        matchKey: `executive:cabinet:${key}`,
+        fullName: member.name,
+        officeName: member.office,
+        officeKey: `seat:cabinet:${key}`,
+        jurisdictionType: 'NATION',
+        jurisdictionGeoid: 'US',
+        appointed: true,
+        displayOrder: 10 + index,
+        party: null,
+        termStart: null,
+        termEnd: null,
+        state: null,
+        website: 'https://www.whitehouse.gov/administration/cabinet/',
+      }),
+    );
+  });
+  for (const governor of input.governors) {
+    let fips: string;
+    try {
+      fips = stateFips(governor.state);
+    } catch {
+      continue;
+    }
+    records.push(
+      personRecord({
+        matchKey: `executive:governor:${governor.state}`,
+        fullName: governor.name,
+        officeName: 'Governor',
+        officeKey: `seat:governor:${fips}`,
+        jurisdictionType: 'STATE',
+        jurisdictionGeoid: fips,
+        appointed: false,
+        displayOrder: 1,
+        party: null,
+        termStart: null,
+        termEnd: null,
+        state: governor.state,
+        website: 'https://www.nga.org/governors/',
+      }),
+    );
+  }
+  return records;
+}
+
+export const executivesCollector: Collector = {
+  key: 'civic.executives',
+  async fetch(ctx) {
+    const governorsUrl = ctx.source.config.urls?.[0] ?? ctx.source.url ?? GOVERNOR_URL;
+    const cabinetUrl = ctx.source.config.urls?.[1] ?? CABINET_URL;
+    const governors = await readPage(ctx, governorsUrl);
+    const cabinet = await readPage(ctx, cabinetUrl);
+    const body = new TextEncoder().encode(JSON.stringify({ governors, cabinet }));
+    return snapshotFrom(body, 'application/json');
+  },
+  normalise(raw) {
+    const parsed = JSON.parse(new TextDecoder().decode(raw.body)) as { governors?: string; cabinet?: string };
+    return executiveRecords({
+      governors: parseGovernors(parsed.governors ?? ''),
+      cabinet: parseCabinet(parsed.cabinet ?? ''),
+    });
+  },
+};
+
+async function readPage(ctx: CollectorContext, url: string): Promise<string> {
+  const response = await ctx.fetch.get(url, {
+    maxBytes: ctx.maxBytes,
+    timeoutMs: 30_000,
+    headers: { 'user-agent': ctx.userAgent ?? USER_AGENT, accept: 'text/html' },
+  });
+  if (response.status !== 200) throw new ValidationError('The executive roster could not be read.');
+  return new TextDecoder().decode(response.body);
+}
+
+function nationalRecord(office: NamedOffice): NormalisedRecord {
+  return personRecord({
+    matchKey: `executive:${office.key}`,
+    fullName: office.fullName,
+    officeName: office.officeName,
+    officeKey: `seat:${office.key}`,
+    jurisdictionType: 'NATION',
+    jurisdictionGeoid: 'US',
+    appointed: office.appointed,
+    displayOrder: office.displayOrder,
+    party: office.party,
+    termStart: office.termStart,
+    termEnd: office.termEnd,
+    state: null,
+    website: office.appointed ? 'https://www.supremecourt.gov/about/biographies.aspx' : 'https://www.whitehouse.gov/',
+    ...(office.seatLabel ? { seatLabel: office.seatLabel } : {}),
+  });
+}
+
+function personRecord(input: {
+  matchKey: string;
+  fullName: string;
+  officeName: string;
+  officeKey: string;
+  jurisdictionType: string;
+  jurisdictionGeoid: string;
+  appointed: boolean;
+  displayOrder: number;
+  party: string | null;
+  termStart: string | null;
+  termEnd: string | null;
+  state: string | null;
+  website: string;
+  seatLabel?: string;
+}): NormalisedRecord {
+  return {
+    matchKey: input.matchKey,
+    entityType: 'OFFICIAL',
+    fields: {
+      fullName: input.fullName,
+      title: input.officeName,
+      officeName: input.officeName,
+      officeKey: input.officeKey,
+      jurisdictionType: input.jurisdictionType,
+      jurisdictionGeoid: input.jurisdictionGeoid,
+      selectionMethod: input.appointed ? 'APPOINTED' : 'ELECTED',
+      displayOrder: String(input.displayOrder),
+      party: input.party,
+      termStart: input.termStart,
+      termEnd: input.termEnd,
+      state: input.state,
+      website: input.website,
+      seatLabel: input.seatLabel ?? null,
+    },
+  };
+}
+
+function clean(value: string): string {
+  return value.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+}
+
+function officeSlug(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
+}

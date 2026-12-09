@@ -98,6 +98,20 @@ export function sourceCatalog(tigerYear = DEFAULT_TIGER_YEAR): SourceSeed[] {
       collectorKey: 'openstates.people',
       config: {},
     },
+    {
+      name: 'Federal executives and governors',
+      publisher: 'The White House and the National Governors Association',
+      url: 'https://www.nga.org/governors/',
+      termsUrl: 'https://www.nga.org/governors/',
+      method: 'BULK',
+      schedule: 'WEEKLY',
+      freshnessDays: 14,
+      levels: ['FEDERAL', 'STATE'],
+      collectorKey: 'civic.executives',
+      config: {
+        urls: ['https://www.nga.org/governors/', 'https://www.whitehouse.gov/administration/cabinet/'],
+      },
+    },
   ];
 }
 

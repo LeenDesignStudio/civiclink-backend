@@ -131,9 +131,14 @@ describe('pipeline cli', () => {
 });
 
 describe('source catalog', () => {
-  it('upserts the three bulk sources for the configured TIGER year', () => {
+  it('upserts the bulk sources for the configured TIGER year', () => {
     const rows = sourceCatalog(2025);
-    expect(rows.map((row) => row.collectorKey)).toEqual(['tiger.boundaries', 'congress.legislators', 'openstates.people']);
+    expect(rows.map((row) => row.collectorKey)).toEqual([
+      'tiger.boundaries',
+      'congress.legislators',
+      'openstates.people',
+      'civic.executives',
+    ]);
     expect(rows[0]?.url).toBe('https://www2.census.gov/geo/tiger/TIGER2025/');
     expect(rows[0]?.config.tigerYear).toBe(2025);
     expect(rows[1]?.url).toContain('legislators-current.yaml');

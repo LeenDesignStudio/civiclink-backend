@@ -88,6 +88,8 @@ export interface SpatialPort {
   zctaByZip(zip: string): Promise<string | undefined>;
   placesByNameState(name: string, state: string): Promise<PlaceMatch[]>;
   setLookupGeom(id: string, geojson: string): Promise<number>;
+  /** Present when the spatial store can see the United States jurisdiction. */
+  nation?(): Promise<ContainingJurisdiction | null>;
 }
 
 export type FollowsChecker = (userId: string, officeId: string) => Promise<boolean> | boolean;
@@ -348,6 +350,10 @@ export class LookupService {
     confidenceFor: (members: Located[]) => Confidence,
     zip: string | null,
   ): Promise<ResolvedMatch> {
+    const nation = this.deps.spatial.nation ? await this.deps.spatial.nation() : null;
+    if (nation && !located.some((item) => item.id === nation.id)) {
+      located.unshift({ id: nation.id, level: nation.level, type: nation.type, name: nation.name, near: false });
+    }
     const briefs = await this.deps.civic.jurisdictionBriefs(located.map((item) => item.id));
     const names = new Map(briefs.map((brief) => [brief.id, brief.name]));
     const grouped = new Map<GovLevel, Located[]>();
