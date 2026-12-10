@@ -623,10 +623,14 @@ export class NotFoundError extends AppError {
 
 export class LocationNotFoundError extends NotFoundError {
   override readonly code = 'LOCATION_NOT_FOUND' as const;
-  constructor() {
-    super(CODE_META.LOCATION_NOT_FOUND.defaultMessage);
+  constructor(message: string = CODE_META.LOCATION_NOT_FOUND.defaultMessage) {
+    super(message);
   }
 }
+
+/** The geocoder found the place, but no boundary data covers it yet. Spelling is not the problem. */
+export const LOCATION_NOT_COVERED_MESSAGE =
+  "We found that place, but we don't have officials for that area yet. We're adding more areas soon.";
 
 export class CandidateExpiredError extends NotFoundError {
   override readonly code = 'CANDIDATE_EXPIRED' as const;

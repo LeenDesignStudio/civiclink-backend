@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { isAppError, UpstreamError, ValidationError } from '../../lib/errors.js';
+import { officePhotos, type OfficeHolder } from './office-photos.js';
 import { stateFips } from './tiger.js';
 import {
   snapshotFrom,
@@ -8,6 +9,7 @@ import {
   type Collector,
   type CollectorContext,
   type NormalisedRecord,
+  type RawSnapshot,
 } from './types.js';
 
 const GOVERNOR_URL = 'https://www.nga.org/governors/';
@@ -85,22 +87,130 @@ interface NamedOffice {
  * Justices: https://www.supremecourt.gov/about/biographies.aspx — appointed, in seniority order.
  */
 const NATIONAL: NamedOffice[] = [
-  { key: 'president', officeName: 'President of the United States', fullName: 'Donald J. Trump', party: 'Republican', appointed: false, termStart: '2025-01-20', termEnd: '2029-01-20', displayOrder: 1 },
-  { key: 'vice-president', officeName: 'Vice President of the United States', fullName: 'JD Vance', party: 'Republican', appointed: false, termStart: '2025-01-20', termEnd: '2029-01-20', displayOrder: 2 },
-  { key: 'scotus-chief', officeName: 'Chief Justice of the United States', fullName: 'John G. Roberts, Jr.', party: null, appointed: true, termStart: '2005-09-29', termEnd: null, displayOrder: 40 },
-  { key: 'scotus-2', officeName: 'Associate Justice of the Supreme Court, Seat 2', fullName: 'Clarence Thomas', party: null, appointed: true, termStart: '1991-10-23', termEnd: null, displayOrder: 41, seatLabel: 'Seat 2' },
-  { key: 'scotus-3', officeName: 'Associate Justice of the Supreme Court, Seat 3', fullName: 'Samuel A. Alito, Jr.', party: null, appointed: true, termStart: '2006-01-31', termEnd: null, displayOrder: 42, seatLabel: 'Seat 3' },
-  { key: 'scotus-4', officeName: 'Associate Justice of the Supreme Court, Seat 4', fullName: 'Sonia Sotomayor', party: null, appointed: true, termStart: '2009-08-08', termEnd: null, displayOrder: 43, seatLabel: 'Seat 4' },
-  { key: 'scotus-5', officeName: 'Associate Justice of the Supreme Court, Seat 5', fullName: 'Elena Kagan', party: null, appointed: true, termStart: '2010-08-07', termEnd: null, displayOrder: 44, seatLabel: 'Seat 5' },
-  { key: 'scotus-6', officeName: 'Associate Justice of the Supreme Court, Seat 6', fullName: 'Neil M. Gorsuch', party: null, appointed: true, termStart: '2017-04-10', termEnd: null, displayOrder: 45, seatLabel: 'Seat 6' },
-  { key: 'scotus-7', officeName: 'Associate Justice of the Supreme Court, Seat 7', fullName: 'Brett M. Kavanaugh', party: null, appointed: true, termStart: '2018-10-06', termEnd: null, displayOrder: 46, seatLabel: 'Seat 7' },
-  { key: 'scotus-8', officeName: 'Associate Justice of the Supreme Court, Seat 8', fullName: 'Amy Coney Barrett', party: null, appointed: true, termStart: '2020-10-27', termEnd: null, displayOrder: 47, seatLabel: 'Seat 8' },
-  { key: 'scotus-9', officeName: 'Associate Justice of the Supreme Court, Seat 9', fullName: 'Ketanji Brown Jackson', party: null, appointed: true, termStart: '2022-06-30', termEnd: null, displayOrder: 48, seatLabel: 'Seat 9' },
+  {
+    key: 'president',
+    officeName: 'President of the United States',
+    fullName: 'Donald J. Trump',
+    party: 'Republican',
+    appointed: false,
+    termStart: '2025-01-20',
+    termEnd: '2029-01-20',
+    displayOrder: 1,
+  },
+  {
+    key: 'vice-president',
+    officeName: 'Vice President of the United States',
+    fullName: 'JD Vance',
+    party: 'Republican',
+    appointed: false,
+    termStart: '2025-01-20',
+    termEnd: '2029-01-20',
+    displayOrder: 2,
+  },
+  {
+    key: 'scotus-chief',
+    officeName: 'Chief Justice of the United States',
+    fullName: 'John G. Roberts, Jr.',
+    party: null,
+    appointed: true,
+    termStart: '2005-09-29',
+    termEnd: null,
+    displayOrder: 40,
+  },
+  {
+    key: 'scotus-2',
+    officeName: 'Associate Justice of the Supreme Court, Seat 2',
+    fullName: 'Clarence Thomas',
+    party: null,
+    appointed: true,
+    termStart: '1991-10-23',
+    termEnd: null,
+    displayOrder: 41,
+    seatLabel: 'Seat 2',
+  },
+  {
+    key: 'scotus-3',
+    officeName: 'Associate Justice of the Supreme Court, Seat 3',
+    fullName: 'Samuel A. Alito, Jr.',
+    party: null,
+    appointed: true,
+    termStart: '2006-01-31',
+    termEnd: null,
+    displayOrder: 42,
+    seatLabel: 'Seat 3',
+  },
+  {
+    key: 'scotus-4',
+    officeName: 'Associate Justice of the Supreme Court, Seat 4',
+    fullName: 'Sonia Sotomayor',
+    party: null,
+    appointed: true,
+    termStart: '2009-08-08',
+    termEnd: null,
+    displayOrder: 43,
+    seatLabel: 'Seat 4',
+  },
+  {
+    key: 'scotus-5',
+    officeName: 'Associate Justice of the Supreme Court, Seat 5',
+    fullName: 'Elena Kagan',
+    party: null,
+    appointed: true,
+    termStart: '2010-08-07',
+    termEnd: null,
+    displayOrder: 44,
+    seatLabel: 'Seat 5',
+  },
+  {
+    key: 'scotus-6',
+    officeName: 'Associate Justice of the Supreme Court, Seat 6',
+    fullName: 'Neil M. Gorsuch',
+    party: null,
+    appointed: true,
+    termStart: '2017-04-10',
+    termEnd: null,
+    displayOrder: 45,
+    seatLabel: 'Seat 6',
+  },
+  {
+    key: 'scotus-7',
+    officeName: 'Associate Justice of the Supreme Court, Seat 7',
+    fullName: 'Brett M. Kavanaugh',
+    party: null,
+    appointed: true,
+    termStart: '2018-10-06',
+    termEnd: null,
+    displayOrder: 46,
+    seatLabel: 'Seat 7',
+  },
+  {
+    key: 'scotus-8',
+    officeName: 'Associate Justice of the Supreme Court, Seat 8',
+    fullName: 'Amy Coney Barrett',
+    party: null,
+    appointed: true,
+    termStart: '2020-10-27',
+    termEnd: null,
+    displayOrder: 47,
+    seatLabel: 'Seat 8',
+  },
+  {
+    key: 'scotus-9',
+    officeName: 'Associate Justice of the Supreme Court, Seat 9',
+    fullName: 'Ketanji Brown Jackson',
+    party: null,
+    appointed: true,
+    termStart: '2022-06-30',
+    termEnd: null,
+    displayOrder: 48,
+    seatLabel: 'Seat 9',
+  },
 ];
 
 export function parseGovernors(text: string): { state: string; name: string }[] {
   const found = new Map<string, string>();
-  const pattern = /([A-Z][A-Za-z]+(?:[ \t]+[A-Z][A-Za-z]+){0,3})[ \t]+Gov\.(?!-elect)[ \t]+([A-Za-z][A-Za-z.'’-]{1,40}(?:[ \t]+[A-Za-z][A-Za-z.'’-]{1,40}){0,4})/g;
+  const pattern =
+    /([A-Z][A-Za-z]+(?:[ \t]+[A-Z][A-Za-z]+){0,3})[ \t]+Gov\.(?!-elect)[ \t]+([A-Za-z][A-Za-z.'’-]{1,40}(?:[ \t]+[A-Za-z][A-Za-z.'’-]{1,40}){0,4})/g;
   for (const match of text.matchAll(pattern)) {
     const stateName = match[1]?.replace(/\s+/g, ' ').trim() ?? '';
     const postal = STATE_POSTAL[stateName.toLowerCase()];
@@ -210,36 +320,109 @@ export function executiveRecords(input: {
 const SAVED_ROSTER = fileURLToPath(new URL('../../../data/executives.json', import.meta.url));
 const SAVED_NOTICE = 'The governors and Cabinet pages could not be read. Used the saved roster.';
 
+const photosBySnapshot = new WeakMap<RawSnapshot, Map<string, string>>();
+const PHOTO_NOTICE = 'Official portraits could not be read from Wikidata.';
+
 export const executivesCollector: Collector = {
   key: 'civic.executives',
   async fetch(ctx) {
-    const governorsUrl = ctx.source.config.urls?.[0] ?? ctx.source.url ?? GOVERNOR_URL;
-    const cabinetUrl = ctx.source.config.urls?.[1] ?? CABINET_URL;
+    const snap = await rosterSnapshot(ctx);
     try {
-      const governors = parseGovernors(await readPage(ctx, governorsUrl));
-      const cabinet = parseCabinet(await readPage(ctx, cabinetUrl));
-      if (governors.length >= 50 && cabinet.length >= 15) {
-        return snapshotFrom(new TextEncoder().encode(JSON.stringify({ governors, cabinet })), 'application/json');
-      }
+      const holders = officeHolders(recordsOf(snap));
+      const photos = await officePhotos(ctx.fetch, holders, ctx.userAgent ?? USER_AGENT);
+      photosBySnapshot.set(snap, photos);
     } catch (err) {
-      if (!isAppError(err) && !(err instanceof UpstreamError)) throw err;
+      if (!isAppError(err) && !(err instanceof SyntaxError)) throw err;
+      snap.notice = [snap.notice, PHOTO_NOTICE].filter(Boolean).join(' ');
     }
-    const saved = await readFile(SAVED_ROSTER);
-    const snap = snapshotFrom(saved, 'application/json');
-    snap.notice = SAVED_NOTICE;
     return snap;
   },
   normalise(raw) {
-    const parsed = JSON.parse(new TextDecoder().decode(raw.body)) as {
-      governors?: unknown;
-      cabinet?: unknown;
-    };
-    return executiveRecords({
-      governors: asGovernors(parsed.governors),
-      cabinet: asCabinet(parsed.cabinet),
-    });
+    const records = recordsOf(raw);
+    const photos = photosBySnapshot.get(raw);
+    if (photos) {
+      for (const record of records) {
+        const photo = photos.get(record.matchKey);
+        if (photo) record.fields.photoUrl = photo;
+      }
+    }
+    return records;
   },
 };
+
+async function rosterSnapshot(ctx: CollectorContext): Promise<RawSnapshot> {
+  const governorsUrl = ctx.source.config.urls?.[0] ?? ctx.source.url ?? GOVERNOR_URL;
+  const cabinetUrl = ctx.source.config.urls?.[1] ?? CABINET_URL;
+  try {
+    const governors = parseGovernors(await readPage(ctx, governorsUrl));
+    const cabinet = parseCabinet(await readPage(ctx, cabinetUrl));
+    if (governors.length >= 50 && cabinet.length >= 15) {
+      return snapshotFrom(
+        new TextEncoder().encode(JSON.stringify({ governors, cabinet })),
+        'application/json',
+      );
+    }
+  } catch (err) {
+    if (!isAppError(err) && !(err instanceof UpstreamError)) throw err;
+  }
+  const saved = await readFile(SAVED_ROSTER);
+  const snap = snapshotFrom(saved, 'application/json');
+  snap.notice = SAVED_NOTICE;
+  return snap;
+}
+
+function recordsOf(raw: RawSnapshot): NormalisedRecord[] {
+  const parsed = JSON.parse(new TextDecoder().decode(raw.body)) as {
+    governors?: unknown;
+    cabinet?: unknown;
+  };
+  return executiveRecords({
+    governors: asGovernors(parsed.governors),
+    cabinet: asCabinet(parsed.cabinet),
+  });
+}
+
+/** The Wikidata position labels each roster office may go by. */
+export function officeHolders(records: NormalisedRecord[]): OfficeHolder[] {
+  return records.flatMap((record) => {
+    const fullName = record.fields.fullName;
+    const office = record.fields.officeName;
+    if (record.entityType !== 'OFFICIAL' || !fullName || !office) return [];
+    return [
+      {
+        key: record.matchKey,
+        fullName,
+        positionLabels: positionLabels(office, record.fields.state ?? null),
+      },
+    ];
+  });
+}
+
+/** "MD" to "Maryland". */
+export function stateName(postal: string): string | undefined {
+  return STATE_NAMES.get(postal.toUpperCase());
+}
+
+const STATE_NAMES = new Map(
+  Object.entries(STATE_POSTAL).map(([name, postal]) => [
+    postal,
+    name.replace(/\b[a-z]/g, (letter) => letter.toUpperCase()),
+  ]),
+);
+
+function positionLabels(office: string, state: string | null): string[] {
+  if (office === 'Governor') {
+    const name = state ? STATE_NAMES.get(state) : undefined;
+    return name ? [`Governor of ${name}`] : [];
+  }
+  if (office.startsWith('Associate Justice of the Supreme Court')) {
+    return ['Associate Justice of the Supreme Court of the United States'];
+  }
+  const labels = [office, `United States ${office}`, `${office} of the United States`];
+  // The Department of Defense's secondary name; Wikidata keeps the office under Defense.
+  if (office === 'Secretary of War') labels.push('United States Secretary of Defense');
+  return labels;
+}
 
 async function readPage(ctx: CollectorContext, url: string): Promise<string> {
   const response = await ctx.fetch.get(url, {
@@ -265,7 +448,9 @@ function nationalRecord(office: NamedOffice): NormalisedRecord {
     termStart: office.termStart,
     termEnd: office.termEnd,
     state: null,
-    website: office.appointed ? 'https://www.supremecourt.gov/about/biographies.aspx' : 'https://www.whitehouse.gov/',
+    website: office.appointed
+      ? 'https://www.supremecourt.gov/about/biographies.aspx'
+      : 'https://www.whitehouse.gov/',
     ...(office.seatLabel ? { seatLabel: office.seatLabel } : {}),
   });
 }
@@ -331,9 +516,16 @@ function asCabinet(value: unknown): { name: string; office: string }[] {
 }
 
 function clean(value: string): string {
-  return value.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+  return value
+    .replace(/<[^>]+>/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 function officeSlug(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 60);
 }

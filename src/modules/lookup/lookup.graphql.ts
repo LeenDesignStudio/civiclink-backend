@@ -2,7 +2,12 @@ import { builder, rememberScope } from '../../graphql/builder.js';
 import { withoutNulls } from '../follows/relay.graphql.js';
 import { ConfidenceEnum } from '../locations/locations.graphql.js';
 import type { ServicePreview } from '../civic/civic.dto.js';
-import { CoverageEnum, GovLevelEnum, JurisdictionTypeEnum, OfficeRef } from '../civic/civic.graphql.js';
+import {
+  CoverageEnum,
+  GovLevelEnum,
+  JurisdictionTypeEnum,
+  OfficeRef,
+} from '../civic/civic.graphql.js';
 import {
   LOOKUP_METHODS,
   type CivicCard,
@@ -37,14 +42,20 @@ const LocationCandidateRef = builder
     }),
   });
 
-const ResolveLocationRef = builder.objectRef<ResolveLocationResult>('ResolveLocationResult').implement({
-  fields: (t) => ({
-    status: t.field({ type: ResolveStatusEnum, resolve: (result) => result.status }),
-    token: t.exposeString('token', { nullable: true }),
-    confidence: t.field({ type: ConfidenceEnum, nullable: true, resolve: (result) => result.confidence }),
-    candidates: t.field({ type: [LocationCandidateRef], resolve: (result) => result.candidates }),
-  }),
-});
+const ResolveLocationRef = builder
+  .objectRef<ResolveLocationResult>('ResolveLocationResult')
+  .implement({
+    fields: (t) => ({
+      status: t.field({ type: ResolveStatusEnum, resolve: (result) => result.status }),
+      token: t.exposeString('token', { nullable: true }),
+      confidence: t.field({
+        type: ConfidenceEnum,
+        nullable: true,
+        resolve: (result) => result.confidence,
+      }),
+      candidates: t.field({ type: [LocationCandidateRef], resolve: (result) => result.candidates }),
+    }),
+  });
 
 const ReverseGeocodeRef = builder
   .objectRef<{ displayLabel: string; candidateToken: string }>('ReverseGeocodeResult')
@@ -76,12 +87,14 @@ const CivicCardLevelRef = builder.objectRef<CivicCardLevel>('CivicCardLevel').im
   }),
 });
 
-const PreviewCategoryRef = builder.objectRef<ServicePreview['category']>('ServicePreviewCategory').implement({
-  fields: (t) => ({
-    id: t.exposeID('id'),
-    name: t.exposeString('name'),
-  }),
-});
+const PreviewCategoryRef = builder
+  .objectRef<ServicePreview['category']>('ServicePreviewCategory')
+  .implement({
+    fields: (t) => ({
+      id: t.exposeID('id'),
+      name: t.exposeString('name'),
+    }),
+  });
 
 const ServicePreviewRef = builder.objectRef<ServicePreview>('ServicePreview').implement({
   fields: (t) => ({
@@ -101,7 +114,10 @@ const CivicCardRef = builder.objectRef<CivicCard>('CivicCard').implement({
     method: t.field({ type: LookupMethodEnum, resolve: (card) => card.method }),
     confidence: t.field({ type: ConfidenceEnum, resolve: (card) => card.confidence }),
     levels: t.field({ type: [CivicCardLevelRef], resolve: (card) => card.levels }),
-    servicesPreview: t.field({ type: [ServicePreviewRef], resolve: (card) => card.servicesPreview }),
+    servicesPreview: t.field({
+      type: [ServicePreviewRef],
+      resolve: (card) => card.servicesPreview,
+    }),
   }),
 });
 
@@ -128,10 +144,34 @@ builder.queryField('confirmLocationCandidate', (t) =>
     args: {
       candidateToken: t.arg.string({ required: true }),
     },
-    resolve: (_root, args, ctx) => lookup(ctx).confirmLocationCandidate(ctx, { candidateToken: args.candidateToken }),
+    resolve: (_root, args, ctx) =>
+      lookup(ctx).confirmLocationCandidate(ctx, { candidateToken: args.candidateToken }),
   }),
 );
 rememberScope('Query', 'confirmLocationCandidate', publicScope);
+
+const AddressSuggestionRef = builder
+  .objectRef<{ placeId: string; text: string }>('AddressSuggestion')
+  .implement({
+    fields: (t) => ({
+      placeId: t.exposeString('placeId'),
+      text: t.exposeString('text'),
+    }),
+  });
+
+builder.queryField('addressSuggestions', (t) =>
+  t.field({
+    type: [AddressSuggestionRef],
+    description:
+      'Up to five US places or addresses matching what the user has typed (3 characters or more).',
+    authScopes: publicScope,
+    args: {
+      query: t.arg.string({ required: true }),
+    },
+    resolve: (_root, args, ctx) => lookup(ctx).addressSuggestions(ctx, args.query),
+  }),
+);
+rememberScope('Query', 'addressSuggestions', publicScope);
 
 builder.queryField('reverseGeocode', (t) =>
   t.field({
@@ -141,7 +181,8 @@ builder.queryField('reverseGeocode', (t) =>
       lat: t.arg.float({ required: true }),
       lng: t.arg.float({ required: true }),
     },
-    resolve: (_root, args, ctx) => lookup(ctx).reverseGeocode(ctx, { lat: args.lat, lng: args.lng }),
+    resolve: (_root, args, ctx) =>
+      lookup(ctx).reverseGeocode(ctx, { lat: args.lat, lng: args.lng }),
   }),
 );
 rememberScope('Query', 'reverseGeocode', publicScope);

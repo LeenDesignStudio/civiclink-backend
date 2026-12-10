@@ -155,7 +155,9 @@ export class GoogleGeocoder implements Geocoder {
 
   private endpoint(params: { address?: string; latlng?: string }): string {
     const url = new URL('https://maps.googleapis.com/maps/api/geocode/json');
-    url.searchParams.set('components', 'country:US');
+    // Forward search only. On a reverse lookup Google applies the filter by returning just the
+    // country ("United States", centred in Colorado). The lookup service rejects non-US results.
+    if (params.address !== undefined) url.searchParams.set('components', 'country:US');
     const apiKey = typeof this.deps.apiKey === 'function' ? this.deps.apiKey() : this.deps.apiKey;
     url.searchParams.set('key', apiKey);
     if (params.address !== undefined) url.searchParams.set('address', params.address);

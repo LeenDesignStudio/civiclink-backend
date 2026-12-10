@@ -9,6 +9,8 @@ export interface SourceConfig {
   states?: string[];
   layers?: string[];
   item?: Selector;
+  /** "untilNext": an item runs from one match of `item` to the next, for pages that do not wrap each person. */
+  itemSpan?: 'untilNext';
   fields?: Record<string, Selector>;
   allowedHosts?: string[];
   state?: string;
@@ -17,6 +19,10 @@ export interface SourceConfig {
   pageUrl?: string;
   officeId?: string;
   officeName?: string;
+  /** Put before each scraped title: "Councilmember" + "District 2" gives "Councilmember, District 2". */
+  officePrefix?: string;
+  /** Use the first title element whose text matches this pattern (case-insensitive), such as "^District \\d+$". */
+  titleMatch?: string;
   jurisdictionGeoid?: string;
   selectors?: PageSelectors;
 }
@@ -27,6 +33,8 @@ export interface PageSelectors {
   phone?: Selector;
   email?: Selector;
   address?: Selector;
+  /** An <img> with attr "src". Relative paths are resolved against the page URL. */
+  photo?: Selector;
 }
 
 export interface Selector {

@@ -96,6 +96,11 @@ class MemoryResidents implements ResidentsStore {
       provider: input.provider,
       lastLoginAt: null,
       createdAt: input.createdAt,
+      address: input.address?.address ?? null,
+      city: input.address?.city ?? null,
+      state: input.address?.state ?? null,
+      country: input.address?.country ?? null,
+      zipCode: input.address?.zipCode ?? null,
     };
     this.users.set(user.id, user);
     if (input.passwordHash) this.passwordHashes.set(user.id, input.passwordHash);
@@ -467,6 +472,35 @@ describe('ResidentsService', () => {
     ).rejects.toBeInstanceOf(InvalidCredentialsError);
     await expect(
       service.registerWithPassword({ displayName: 'Ada', email: 'ada@example.com', password: 'short' }),
+    ).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it('stores the signup address and rejects a malformed ZIP code', async () => {
+    const { store, service } = setup();
+    const created = await service.registerWithPassword({
+      displayName: 'Ada',
+      email: 'ada@example.com',
+      password: 'correct-horse-battery',
+      address: ' 1600 Pennsylvania Ave NW ',
+      city: 'Washington',
+      state: 'DC',
+      country: 'US',
+      zipCode: '20500',
+    });
+    expect(store.users.get(created.id)).toMatchObject({
+      address: '1600 Pennsylvania Ave NW',
+      city: 'Washington',
+      state: 'DC',
+      country: 'US',
+      zipCode: '20500',
+    });
+    await expect(
+      service.registerWithPassword({
+        displayName: 'Bea',
+        email: 'bea@example.com',
+        password: 'correct-horse-battery',
+        zipCode: '20500!',
+      }),
     ).rejects.toBeInstanceOf(ValidationError);
   });
 

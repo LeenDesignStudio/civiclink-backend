@@ -32,8 +32,10 @@ export class SpatialRepo {
         SELECT j.id, j.level::text AS level, j.type::text AS type, j.name
         FROM jurisdictions j
         WHERE j.status = 'ACTIVE'
-          AND j.boundary IS NOT NULL
-          AND ST_Contains(j.boundary, ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326))
+          AND (
+            j.type = 'NATION'
+            OR (j.boundary IS NOT NULL AND ST_Contains(j.boundary, ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326)))
+          )
       `,
     );
   }
@@ -62,6 +64,12 @@ export class SpatialRepo {
           AND ST_Intersects(j.boundary, area.boundary)
           AND (ST_Area(ST_Intersection(j.boundary, area.boundary)::geography)
                 / NULLIF(ST_Area(area.boundary::geography), 0)) >= ${minShare}
+        UNION ALL
+        SELECT j.id, j.level::text AS level, j.type::text AS type, j.state, 1::float8 AS share
+        FROM jurisdictions j
+        WHERE j.status = 'ACTIVE'
+          AND j.type = 'NATION'
+          AND j.id <> ${areaJurisdictionId}::uuid
       `,
     );
   }
@@ -77,6 +85,9 @@ export class SpatialRepo {
             AND other.type = origin.type
             AND other.status = 'ACTIVE'
             AND other.boundary IS NOT NULL
+            -- Served by jurisdictions_boundary_geog_gist: keep the boundary::geography expression
+            -- and the status = 'ACTIVE' filter exactly as written, or the planner falls back to
+            -- measuring every boundary of the type.
             AND ST_DWithin(
               other.boundary::geography,
               ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326)::geography,
@@ -156,7 +167,13 @@ export class SpatialRepo {
         WHERE type = 'MUNICIPALITY'
           AND status = 'ACTIVE'
           AND state = ${state}
-          AND lower(name) = lower(${name})
+          -- Ignore the Census suffix ("Montgomery city", "Anchorage municipality", "Juneau city and
+          -- borough") and the GEOID kept for a name used twice ("Baltimore (2404000)").
+          AND regexp_replace(
+            lower(name),
+            '( (city and borough|city|town|village|borough|municipality|township|plantation))?( \\(\\d+\\))?$',
+            ''
+          ) = lower(${name})
         ORDER BY name ASC, id ASC
         LIMIT 5
       `,

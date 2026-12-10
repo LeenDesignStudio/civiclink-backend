@@ -50,7 +50,9 @@ export function classifyLocation(input: ClassifyInput): ClassifiedMethod {
   if (ZIP_PATTERN.test(query)) return 'ZIP';
   const cityState = CITY_STATE_PATTERN.exec(query);
   const city = cityState?.[1]?.trim() ?? '';
-  if (cityState && city.length > 0) return 'CITY_STATE';
+  // "Saint Clairsville, OH" is a city. "68001 Banfield Road, Saint Clairsville, OH" also ends in
+  // ", OH" but is a street address: a house number or a second comma means an address.
+  if (cityState && city.length > 0 && !/[\d,]/.test(city)) return 'CITY_STATE';
   return 'ADDRESS';
 }
 

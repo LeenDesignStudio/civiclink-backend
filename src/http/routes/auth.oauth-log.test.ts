@@ -46,6 +46,11 @@ const user: ResidentRecord = {
   provider: 'GOOGLE',
   lastLoginAt: null,
   createdAt: now,
+  address: null,
+  city: null,
+  state: null,
+  country: null,
+  zipCode: null,
 };
 
 function oauthCookie(overrides?: Partial<OAuthCookiePayload>): string {

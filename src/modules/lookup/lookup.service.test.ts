@@ -1,3 +1,4 @@
+import type { AddressSuggester } from './clients/places.js';
 import { describe, expect, it } from 'vitest';
 import { Authz, anonymousPrincipal, type Principal } from '../../authz/authz.js';
 import type { ServiceContext } from '../../graphql/context.js';
@@ -22,7 +23,12 @@ import {
   type GeoJsonPolygon,
 } from '../../../test/fixtures/geo/squares.js';
 import { FakeGeocoder } from '../../../test/fakes/geocoder.js';
-import type { GovLevel, JurisdictionType, OfficeRecord, ServiceRecord } from '../civic/civic.dto.js';
+import type {
+  GovLevel,
+  JurisdictionType,
+  OfficeRecord,
+  ServiceRecord,
+} from '../civic/civic.dto.js';
 import type { CivicReadPort } from '../civic/civic.service.js';
 import { GoogleGeocoder, type Candidate, type GeocoderHttpResponse } from './clients/geocoder.js';
 import type { AnalyticsEventProps, SavedLookup } from './lookup.dto.js';
@@ -74,9 +80,28 @@ interface Feature {
 }
 
 const FEATURES: Feature[] = [
-  { id: IDS.a, level: 'FEDERAL', type: 'CONGRESSIONAL_DISTRICT', name: 'District A', polygon: districtA },
-  { id: IDS.b, level: 'FEDERAL', type: 'CONGRESSIONAL_DISTRICT', name: 'District B', polygon: districtB },
-  { id: IDS.county, level: 'COUNTY', type: 'COUNTY', name: 'Sample County', polygon: county, state: 'DC' },
+  {
+    id: IDS.a,
+    level: 'FEDERAL',
+    type: 'CONGRESSIONAL_DISTRICT',
+    name: 'District A',
+    polygon: districtA,
+  },
+  {
+    id: IDS.b,
+    level: 'FEDERAL',
+    type: 'CONGRESSIONAL_DISTRICT',
+    name: 'District B',
+    polygon: districtB,
+  },
+  {
+    id: IDS.county,
+    level: 'COUNTY',
+    type: 'COUNTY',
+    name: 'Sample County',
+    polygon: county,
+    state: 'DC',
+  },
   {
     id: IDS.otherCounty,
     level: 'COUNTY',
@@ -85,7 +110,13 @@ const FEATURES: Feature[] = [
     polygon: nextStateCounty,
     state: 'VA',
   },
-  { id: IDS.city, level: 'MUNICIPAL', type: 'MUNICIPALITY', name: 'Sample City', polygon: municipality },
+  {
+    id: IDS.city,
+    level: 'MUNICIPAL',
+    type: 'MUNICIPALITY',
+    name: 'Sample City',
+    polygon: municipality,
+  },
   { id: IDS.zcta, level: 'SPECIAL', type: 'ZCTA', name: 'ZCTA 20001', polygon: zcta, zip: '20001' },
 ];
 
@@ -175,7 +206,8 @@ class MemorySpatial implements SpatialPort {
       this.places
         .filter(
           (place) =>
-            place.state.toUpperCase() === state.toUpperCase() && place.name.toLowerCase() === name.toLowerCase(),
+            place.state.toUpperCase() === state.toUpperCase() &&
+            place.name.toLowerCase() === name.toLowerCase(),
         )
         .slice(0, 5),
     );
@@ -212,6 +244,7 @@ function office(id: string, name: string, displayOrder: number): OfficeRecord {
       type: 'CONGRESSIONAL_DISTRICT',
       districtCode: '1',
       state: 'DC',
+      website: null,
     },
     addresses: [],
     currentTerm: null,
@@ -264,7 +297,10 @@ class MemoryLookups implements LookupStore {
   }
 }
 
-function candidate(point: { coordinates: [number, number] }, extras: Partial<Candidate> = {}): Candidate {
+function candidate(
+  point: { coordinates: [number, number] },
+  extras: Partial<Candidate> = {},
+): Candidate {
   const [lng, lat] = point.coordinates;
   const row: Candidate = {
     displayLabel: extras.displayLabel ?? 'Geocoded place',
@@ -309,12 +345,15 @@ function briefsFor(ids: string[]) {
   }));
 }
 
-function world() {
+function world(extra: { suggester?: AddressSuggester } = {}) {
   const repo = new MemoryLookups();
   const spatial = new MemorySpatial();
   const geocoder = new FakeGeocoder();
   const events: Array<{ name: string; props: AnalyticsEventProps }> = [];
-  const offices = [office(IDS.officeLate, 'Later Office', 2), office(IDS.officeEarly, 'Earlier Office', 1)];
+  const offices = [
+    office(IDS.officeLate, 'Later Office', 2),
+    office(IDS.officeEarly, 'Earlier Office', 1),
+  ];
   const civic: CivicReadPort = {
     jurisdictionBriefs: (ids) => Promise.resolve(briefsFor(ids)),
     officesForJurisdictions: (ids) =>
@@ -332,26 +371,58 @@ function world() {
     random: new FakeRandom(),
     signingSecret: SECRET,
     anonTtlDays: 30,
+    ...extra,
   });
   return { service, repo, spatial, geocoder, events, offices, clock: new FakeClock(NOW) };
 }
 
 describe('LookupService', () => {
+  it('suggests addresses for 3+ characters and shows none when the provider fails', async () => {
+    const asked: string[] = [];
+    const working = world({
+      suggester: {
+        suggest: (query) => {
+          asked.push(query);
+          return Promise.resolve(
+            ['A', 'B', 'C', 'D', 'E', 'F'].map((letter) => ({
+              placeId: letter,
+              text: `${letter} Street`,
+            })),
+          );
+        },
+      },
+    });
+    await expect(working.service.addressSuggestions(anonymous(), 'ne')).resolves.toEqual([]);
+    const five = await working.service.addressSuggestions(anonymous(), '  new york ');
+    expect(five).toHaveLength(5);
+    expect(asked).toEqual(['new york']);
+    const failing = world({ suggester: { suggest: () => Promise.reject(new Error('down')) } });
+    await expect(failing.service.addressSuggestions(anonymous(), 'new york')).resolves.toEqual([]);
+  });
+
   it('resolves a rooftop point inside district A as EXACT and a point 20m from the border as LIKELY', async () => {
     expect(noRawQuery).toBe(true);
     const scene = world();
     const inside = candidate(pointInsideA, { displayLabel: 'Inside A', zip: '20001' });
     const near = candidate(pointNearBorder, { displayLabel: 'Near border', zip: '20001' });
-    const approximate = candidate(pointInsideA, { displayLabel: 'Approximate', precision: 'APPROXIMATE', zip: '20001' });
+    const approximate = candidate(pointInsideA, {
+      displayLabel: 'Approximate',
+      precision: 'APPROXIMATE',
+      zip: '20001',
+    });
     const geocoder = new FakeGeocoder([[inside], [near], [approximate]]);
     const rebuilt = rebuild(scene, geocoder);
 
-    const exact = await rebuilt.service.resolveLocation(anonymous(), { query: '1600 Pennsylvania Avenue NW' });
+    const exact = await rebuilt.service.resolveLocation(anonymous(), {
+      query: '1600 Pennsylvania Avenue NW',
+    });
     expect(exact).toMatchObject({ status: 'RESOLVED', confidence: 'EXACT' });
     expect(rebuilt.repo.created[0]?.displayLabel).toBe('Inside A');
     expect(rebuilt.repo.created[0]?.token).toHaveLength(22);
     expect(rebuilt.repo.created[0]?.userId).toBeNull();
-    expect(rebuilt.repo.created[0]?.expiresAt?.toISOString()).toBe(new Date(NOW.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString());
+    expect(rebuilt.repo.created[0]?.expiresAt?.toISOString()).toBe(
+      new Date(NOW.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+    );
     expect(rebuilt.repo.created[0]).not.toHaveProperty('rawQuery');
     expect(rebuilt.repo.created[0]?.partialLevels).toContain('EDUCATION');
     expect(rebuilt.spatial.geoms[0]).toContain('"type":"Point"');
@@ -366,7 +437,13 @@ describe('LookupService', () => {
   it('marks a ZIP that overlaps two districts of the same type as MULTIPLE and leaves an empty level partial', async () => {
     const scene = world();
     const geocoder = new FakeGeocoder([
-      [candidate(pointInsideA, { displayLabel: 'Washington, DC 20001', zip: '20001', state: 'DC' })],
+      [
+        candidate(pointInsideA, {
+          displayLabel: 'Washington, DC 20001',
+          zip: '20001',
+          state: 'DC',
+        }),
+      ],
     ]);
     const rebuilt = rebuild(scene, geocoder);
     const result = await rebuilt.service.resolveLocation(anonymous(), { query: '20001' });
@@ -383,9 +460,13 @@ describe('LookupService', () => {
 
   it('builds a civic card in fixed level order with coverage, a five-service preview, and follow state', async () => {
     const scene = world();
-    const geocoder = new FakeGeocoder([[candidate(pointInsideA, { displayLabel: 'Inside A', zip: '20001' })]]);
+    const geocoder = new FakeGeocoder([
+      [candidate(pointInsideA, { displayLabel: 'Inside A', zip: '20001' })],
+    ]);
     const rebuilt = rebuild(scene, geocoder);
-    const resolved = await rebuilt.service.resolveLocation(resident(), { query: '1600 Pennsylvania Avenue NW' });
+    const resolved = await rebuilt.service.resolveLocation(resident(), {
+      query: '1600 Pennsylvania Avenue NW',
+    });
     expect(rebuilt.repo.created[0]?.userId).toBe('user-1');
     expect(rebuilt.repo.created[0]?.expiresAt).toBeNull();
 
@@ -398,18 +479,21 @@ describe('LookupService', () => {
       'EDUCATION',
       'SPECIAL',
     ]);
-    expect(card.levels.find((level) => level.level === 'FEDERAL')).toMatchObject({ coverage: 'COVERED' });
-    expect(card.levels.find((level) => level.level === 'EDUCATION')).toMatchObject({ coverage: 'NONE' });
+    expect(card.levels.find((level) => level.level === 'FEDERAL')).toMatchObject({
+      coverage: 'COVERED',
+    });
+    expect(card.levels.find((level) => level.level === 'EDUCATION')).toMatchObject({
+      coverage: 'NONE',
+    });
     expect(card.levels.find((level) => level.level === 'COUNTY')).toMatchObject({
       coverage: 'PARTIAL',
       placeLabel: 'Sample County, District of Columbia',
       places: [{ id: IDS.county, name: 'Sample County', type: 'COUNTY', state: 'DC' }],
     });
     expect(card.levels.find((level) => level.level === 'FEDERAL')?.placeLabel).toBeNull();
-    expect(card.levels.find((level) => level.level === 'FEDERAL')?.offices.map((row) => row.name)).toEqual([
-      'Earlier Office',
-      'Later Office',
-    ]);
+    expect(
+      card.levels.find((level) => level.level === 'FEDERAL')?.offices.map((row) => row.name),
+    ).toEqual(['Earlier Office', 'Later Office']);
     const shown = card.levels.find((level) => level.level === 'FEDERAL')?.offices[0];
     expect(shown?.isFollowed).toBe(true);
     expect(shown?.whyItApplies?.length).toBeGreaterThan(0);
@@ -418,7 +502,9 @@ describe('LookupService', () => {
     expect(card.servicesPreview).toHaveLength(5);
 
     const anon = await rebuilt.service.civicCard(anonymous(), { token: resolved.token });
-    expect(anon.levels.find((level) => level.level === 'FEDERAL')?.offices[0]?.isFollowed).toBeNull();
+    expect(
+      anon.levels.find((level) => level.level === 'FEDERAL')?.offices[0]?.isFollowed,
+    ).toBeNull();
   });
 
   it('lists a United States Senator under Federal and leaves a state senator under State', async () => {
@@ -432,6 +518,7 @@ describe('LookupService', () => {
         type: 'STATE',
         districtCode: null,
         state: 'MD',
+        website: null,
       },
     });
     scene.offices.push({
@@ -443,14 +530,21 @@ describe('LookupService', () => {
         type: 'STATE_SENATE_DISTRICT',
         districtCode: '18',
         state: 'MD',
+        website: null,
       },
     });
-    const geocoder = new FakeGeocoder([[candidate(pointInsideA, { displayLabel: 'Inside A', zip: '20001' })]]);
+    const geocoder = new FakeGeocoder([
+      [candidate(pointInsideA, { displayLabel: 'Inside A', zip: '20001' })],
+    ]);
     const rebuilt = rebuild(scene, geocoder);
-    const resolved = await rebuilt.service.resolveLocation(anonymous(), { query: '1600 Pennsylvania Avenue NW' });
+    const resolved = await rebuilt.service.resolveLocation(anonymous(), {
+      query: '1600 Pennsylvania Avenue NW',
+    });
     const card = await rebuilt.service.civicCard(anonymous(), { token: resolved.token });
-    const federal = card.levels.find((level) => level.level === 'FEDERAL')?.offices.map((row) => row.name) ?? [];
-    const state = card.levels.find((level) => level.level === 'STATE')?.offices.map((row) => row.name) ?? [];
+    const federal =
+      card.levels.find((level) => level.level === 'FEDERAL')?.offices.map((row) => row.name) ?? [];
+    const state =
+      card.levels.find((level) => level.level === 'STATE')?.offices.map((row) => row.name) ?? [];
     expect(federal).toContain('United States Senator, Class 1');
     expect(federal).not.toContain('State Senator, District 18');
     expect(state).toEqual(['State Senator, District 18']);
@@ -482,6 +576,31 @@ describe('LookupService', () => {
     expect(rebuilt.repo.created[0]?.jurisdictionIds).toContain(IDS.a);
   });
 
+  it('uses the city point when the Census spells the city another way', async () => {
+    const scene = world();
+    scene.spatial.places.push({
+      id: IDS.city,
+      name: 'St. Clairsville',
+      state: 'MD',
+      subtype: null,
+    });
+    const geocoder = new FakeGeocoder([
+      [
+        candidate(pointInsideA, {
+          displayLabel: 'Saint Clairsville',
+          city: 'Saint Clairsville',
+          state: 'MD',
+        }),
+      ],
+    ]);
+    const rebuilt = rebuild(scene, geocoder);
+    const result = await rebuilt.service.resolveLocation(anonymous(), {
+      query: 'Saint Clairsville, MD',
+    });
+    expect(result.status).toBe('RESOLVED');
+    expect(rebuilt.repo.created[0]?.jurisdictionIds).toContain(IDS.a);
+  });
+
   it('rejects missing places, places outside the US, timeouts, and unknown or expired cards', async () => {
     const scene = world();
     const geocoder = new FakeGeocoder([
@@ -491,21 +610,21 @@ describe('LookupService', () => {
       'timeout',
     ]);
     const rebuilt = rebuild(scene, geocoder);
-    await expect(rebuilt.service.resolveLocation(anonymous(), { query: 'Nowhere Road' })).rejects.toBeInstanceOf(
-      LocationNotFoundError,
-    );
-    await expect(rebuilt.service.resolveLocation(anonymous(), { query: 'Empty Road' })).rejects.toBeInstanceOf(
-      LocationNotFoundError,
-    );
-    await expect(rebuilt.service.resolveLocation(anonymous(), { query: 'Paris France' })).rejects.toBeInstanceOf(
-      LocationOutsideUsError,
-    );
-    await expect(rebuilt.service.resolveLocation(anonymous(), { query: 'Slow Road' })).rejects.toBeInstanceOf(
-      GeocoderUnavailableError,
-    );
-    await expect(rebuilt.service.civicCard(anonymous(), { token: 'missing-token' })).rejects.toBeInstanceOf(
-      LookupNotFoundError,
-    );
+    await expect(
+      rebuilt.service.resolveLocation(anonymous(), { query: 'Nowhere Road' }),
+    ).rejects.toBeInstanceOf(LocationNotFoundError);
+    await expect(
+      rebuilt.service.resolveLocation(anonymous(), { query: 'Empty Road' }),
+    ).rejects.toBeInstanceOf(LocationNotFoundError);
+    await expect(
+      rebuilt.service.resolveLocation(anonymous(), { query: 'Paris France' }),
+    ).rejects.toBeInstanceOf(LocationOutsideUsError);
+    await expect(
+      rebuilt.service.resolveLocation(anonymous(), { query: 'Slow Road' }),
+    ).rejects.toBeInstanceOf(GeocoderUnavailableError);
+    await expect(
+      rebuilt.service.civicCard(anonymous(), { token: 'missing-token' }),
+    ).rejects.toBeInstanceOf(LookupNotFoundError);
 
     const saved = await rebuilt.repo.create({
       token: 'expired-token-00000000',
@@ -520,9 +639,9 @@ describe('LookupService', () => {
       latencyMs: 1,
       expiresAt: new Date(NOW.getTime() - 1000),
     });
-    await expect(rebuilt.service.civicCard(anonymous(), { token: saved.token })).rejects.toBeInstanceOf(
-      LookupNotFoundError,
-    );
+    await expect(
+      rebuilt.service.civicCard(anonymous(), { token: saved.token }),
+    ).rejects.toBeInstanceOf(LookupNotFoundError);
   });
 
   it('asks the resident to confirm several candidates and rejects an expired candidate token', async () => {
@@ -540,7 +659,9 @@ describe('LookupService', () => {
     expect(pending.candidates).toHaveLength(2);
     expect(rebuilt.repo.created).toHaveLength(0);
     const token = pending.candidates[0]?.candidateToken ?? '';
-    const confirmed = await rebuilt.service.confirmLocationCandidate(anonymous(), { candidateToken: token });
+    const confirmed = await rebuilt.service.confirmLocationCandidate(anonymous(), {
+      candidateToken: token,
+    });
     expect(confirmed).toMatchObject({ status: 'RESOLVED', confidence: 'EXACT' });
     clock.advance(11 * 60 * 1000);
     await expect(
@@ -550,7 +671,9 @@ describe('LookupService', () => {
 
   it('records lookup analytics without the address, email, token, or raw query', async () => {
     const scene = world();
-    const geocoder = new FakeGeocoder([[candidate(pointInsideA, { displayLabel: 'Inside A', zip: '20001' })]]);
+    const geocoder = new FakeGeocoder([
+      [candidate(pointInsideA, { displayLabel: 'Inside A', zip: '20001' })],
+    ]);
     const rebuilt = rebuild(scene, geocoder);
     await rebuilt.service.resolveLocation(anonymous(), { query: '1600 Pennsylvania Avenue NW' });
     const names = rebuilt.events.map((event) => event.name);
@@ -564,7 +687,12 @@ describe('LookupService', () => {
       expect(encoded).not.toContain('@');
     }
     const completed = rebuilt.events.find((event) => event.name === 'lookup_completed');
-    expect(completed?.props).toMatchObject({ method: 'ADDRESS', confidence: 'EXACT', zip: '20001', countyId: IDS.county });
+    expect(completed?.props).toMatchObject({
+      method: 'ADDRESS',
+      confidence: 'EXACT',
+      zip: '20001',
+      countyId: IDS.county,
+    });
   });
 });
 

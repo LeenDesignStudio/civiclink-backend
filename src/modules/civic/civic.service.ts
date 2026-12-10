@@ -203,6 +203,13 @@ export function toPublicOffice(record: OfficeRecord, now: Date, lookup: LookupCo
       displayName: holder.official.displayName,
       party: holder.official.party,
       photoUrl: holder.official.photoUrl,
+      bio: holder.official.bio,
+      education: holder.official.education,
+      birthState: holder.official.birthState,
+      phone: holder.official.phone,
+      email: holder.official.email,
+      positions: holder.official.positions,
+      termStart: holder.termStart,
       termEnd: holder.termEnd,
       electedYear: holder.electedYear,
     };
@@ -282,6 +289,32 @@ export class CivicService {
     if (ctx.principal.kind !== 'admin' || ctx.principal.role !== 'SUPER_ADMIN') throw new ForbiddenError();
   }
 
+  /** A state's U.S. Senators, then its U.S. Representatives by district. Unknown state codes give []. */
+  async stateDelegation(ctx: ServiceContext, input: { state: string }): Promise<OfficeProfile[]> {
+    ctx.authz.require('public.civic:read');
+    const state = input.state.trim().toUpperCase();
+    if (!/^[A-Z]{2}$/.test(state)) return [];
+    const now = this.clock.now();
+    const offices = await this.repo.stateDelegationOffices(state);
+    return offices.map((office) => toPublicOffice(office, now, null));
+  }
+
+  /** One Governor office per state, for the national map. States without a record are left out. */
+  async listGovernors(ctx: ServiceContext): Promise<OfficeProfile[]> {
+    ctx.authz.require('public.civic:read');
+    const now = this.clock.now();
+    const offices = await this.repo.governorOffices();
+    const seen = new Set<string>();
+    const result: OfficeProfile[] = [];
+    for (const office of offices) {
+      const state = office.jurisdiction.state;
+      if (!state || seen.has(state)) continue;
+      seen.add(state);
+      result.push(toPublicOffice(office, now, null));
+    }
+    return result;
+  }
+
   async getOffice(ctx: ServiceContext, input: unknown): Promise<OfficeProfile> {
     ctx.authz.require('public.civic:read');
     const query = parseOfficeQuery(input);
@@ -319,6 +352,13 @@ export class CivicService {
         now,
       ),
       redirectOfficeSlug: null,
+      bio: official.bio,
+      education: official.education,
+      birthState: official.birthState,
+      phone: official.phone,
+      email: official.email,
+      positions: official.positions,
+      termStart: current.termStart,
       termEnd: current.termEnd,
       electedYear: current.electedYear,
       whyItApplies: renderWhyItApplies({

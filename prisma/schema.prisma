@@ -319,6 +319,11 @@ model User {
   acceptedAt      DateTime?  @map("accepted_at") @db.Timestamptz(3)
   marketingOptIn  Boolean    @default(false) @map("marketing_opt_in")
   passwordHash    String?    @map("password_hash") @db.VarChar(255)
+  address         String?    @db.VarChar(200)
+  city            String?    @db.VarChar(100)
+  state           String?    @db.VarChar(100)
+  country         String?    @db.VarChar(60)
+  zipCode         String?    @map("zip_code") @db.VarChar(10)
   lastLoginAt     DateTime?  @map("last_login_at") @db.Timestamptz(3)
   createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -680,6 +685,14 @@ model Official {
   /// Earliest known term of any office. Null when no source published a start date.
   firstElectedYear  Int?              @map("first_elected_year")
   website           String?           @db.VarChar(2048)
+  /// Plain-text biography; paragraphs separated by a blank line.
+  bio               String?           @db.VarChar(10000)
+  /// Schools and degrees, in display order.
+  education         String[]          @default([])
+  birthState        String?           @map("birth_state") @db.VarChar(40)
+  /// The official's own contact, when it differs from the office's.
+  phone             String?           @db.VarChar(20)
+  email             String?           @db.Citext
   externalIds       Json              @default("{}") @map("external_ids")
   useOfficeAddress  Boolean           @default(false) @map("use_office_address")
   sourceId          String            @map("source_id") @db.Uuid
@@ -696,14 +709,32 @@ model Official {
   createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  source  Source       @relation(fields: [sourceId], references: [id], onDelete: Restrict)
-  terms   OfficeTerm[]
-  follows Follow[]
-  alerts  Alert[]
+  source    Source             @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  terms     OfficeTerm[]
+  follows   Follow[]
+  alerts    Alert[]
+  positions OfficialPosition[]
 
   @@index([status])
   @@index([status, lastUpdatedAt], map: "officials_status_last_updated_at_idx")
   @@map("officials")
+}
+
+/// Career history shown on the official's profile. endYear null means current.
+model OfficialPosition {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  officialId String   @map("official_id") @db.Uuid
+  title      String   @db.VarChar(300)
+  startYear  Int?     @map("start_year")
+  endYear    Int?     @map("end_year")
+  sortOrder  Int      @default(0) @map("sort_order")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  official Official @relation(fields: [officialId], references: [id], onDelete: Cascade)
+
+  @@index([officialId])
+  @@map("official_positions")
 }
 
 /// At most one current term per office — enforced by a partial unique index in raw SQL.

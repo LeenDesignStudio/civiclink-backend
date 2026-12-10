@@ -500,6 +500,75 @@ describe('section H admin civic API', () => {
     return { status: response.statusCode, body: response.json<GraphQLResult['body']>() };
   }
 
+  it('upsertOfficial saves the profile, keeps omitted fields and clears explicit nulls', async () => {
+    const fields =
+      'id bio education birthState termStart phone email positions { title startYear endYear } terms { termStart isCurrent }';
+    const mutation = `mutation($input: UpsertOfficialInput!) { upsertOfficial(input: $input) { ${fields} } }`;
+    const base = { id: fx.officialId, fullName: 'Ada Lovelace', lastUpdatedAt: WHEN, sourceId: fx.sourceId };
+
+    const saved = await execute('SUPER_ADMIN', mutation, {
+      input: {
+        ...base,
+        bio: 'First paragraph.\r\n\r\n\r\nSecond paragraph.',
+        education: ['Valley Forge Military College', 'Johns Hopkins University'],
+        birthState: 'Maryland',
+        termStart: '2023-01-18T00:00:00.000Z',
+        phone: '(410) 974-3901',
+        email: 'Ada@Example.com',
+        positions: [
+          { title: 'Fellow', startYear: 2006, endYear: 2007 },
+          { title: 'Founder', startYear: 2014, endYear: 2017 },
+          { title: 'Governor', startYear: 2023, endYear: null },
+        ],
+      },
+    });
+    expect(saved.body.errors, JSON.stringify(saved.body.errors)).toBeUndefined();
+    expect(saved.body.data?.upsertOfficial).toMatchObject({
+      bio: 'First paragraph.\n\nSecond paragraph.',
+      education: ['Valley Forge Military College', 'Johns Hopkins University'],
+      birthState: 'Maryland',
+      termStart: '2023-01-18T00:00:00.000Z',
+      phone: '+14109743901',
+      email: 'ada@example.com',
+      positions: [
+        { title: 'Governor', startYear: 2023, endYear: null },
+        { title: 'Founder', startYear: 2014, endYear: 2017 },
+        { title: 'Fellow', startYear: 2006, endYear: 2007 },
+      ],
+      terms: [{ termStart: '2023-01-18T00:00:00.000Z', isCurrent: true }],
+    });
+
+    const kept = await execute('SUPER_ADMIN', mutation, { input: { ...base, phone: null, positions: [] } });
+    expect(kept.body.errors, JSON.stringify(kept.body.errors)).toBeUndefined();
+    expect(kept.body.data?.upsertOfficial).toMatchObject({
+      bio: 'First paragraph.\n\nSecond paragraph.',
+      birthState: 'Maryland',
+      termStart: '2023-01-18T00:00:00.000Z',
+      phone: null,
+      email: 'ada@example.com',
+      positions: null,
+    });
+
+    const html = await execute('SUPER_ADMIN', mutation, { input: { ...base, bio: '<p>Hello</p>' } });
+    expectCode(html, 'VALIDATION');
+  });
+
+  it('upsertJurisdiction accepts only https websites', async () => {
+    const mutation = 'mutation($input: UpsertJurisdictionInput!) { upsertJurisdiction(input: $input) { id website } }';
+    const input = {
+      id: fx.jurisdictionId,
+      name: 'Seed County',
+      level: 'COUNTY',
+      type: 'COUNTY',
+      lastUpdatedAt: WHEN,
+      sourceId: fx.sourceId,
+    };
+    expectCode(await execute('SUPER_ADMIN', mutation, { input: { ...input, website: 'http://seed.example.gov' } }), 'VALIDATION');
+    const saved = await execute('SUPER_ADMIN', mutation, { input: { ...input, website: 'https://seed.example.gov' } });
+    expect(saved.body.errors, JSON.stringify(saved.body.errors)).toBeUndefined();
+    expect(saved.body.data?.upsertJurisdiction).toMatchObject({ website: 'https://seed.example.gov' });
+  });
+
   for (const operation of operations()) {
     it(`${operation.name} succeeds for an editor`, async () => {
       const variables = operation.success(fx);

@@ -7,6 +7,7 @@ import { systemClock } from './clock.js';
 
 export const RATE_CLASSES = [
   'lookup',
+  'suggest',
   'auth',
   'contact',
   'correction',
@@ -28,6 +29,8 @@ export interface RateGate {
 
 const WINDOWS: Record<RateClass, { points: number; duration: number }> = {
   lookup: { points: 30, duration: 600 },
+  // Type-ahead fires as the user types (debounced), so it needs room; each call is billed by Google.
+  suggest: { points: 300, duration: 600 },
   auth: { points: 20, duration: 600 },
   contact: { points: 5, duration: 3600 },
   correction: { points: 10, duration: 86400 },
@@ -43,13 +46,15 @@ export function rateWindows(
     points: env.AUTH_RATE_LIMIT_POINTS,
     duration: env.AUTH_RATE_LIMIT_DURATION,
   },
+  lookupPoints: number = env.LOOKUP_RATE_LIMIT_POINTS,
 ): Record<RateClass, { points: number; duration: number }> {
-  return { ...WINDOWS, auth };
+  return { ...WINDOWS, auth, lookup: { ...WINDOWS.lookup, points: lookupPoints } };
 }
 
 /** GraphQL operations and REST routes that carry a Rate value in docs/05. */
 export const OPERATION_RATES: Record<string, RateClass> = {
   resolveLocation: 'lookup',
+  addressSuggestions: 'suggest',
   confirmLocationCandidate: 'lookup',
   reverseGeocode: 'lookup',
   submitContactMessage: 'contact',

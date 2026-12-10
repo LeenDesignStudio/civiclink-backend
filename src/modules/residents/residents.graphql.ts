@@ -26,6 +26,11 @@ const MeRef = builder.objectRef<MeDto>('Me').implement({
     currentTermsVersion: t.exposeString('currentTermsVersion'),
     currentPrivacyVersion: t.exposeString('currentPrivacyVersion'),
     marketingOptIn: t.exposeBoolean('marketingOptIn'),
+    address: t.exposeString('address', { nullable: true }),
+    city: t.exposeString('city', { nullable: true }),
+    state: t.exposeString('state', { nullable: true }),
+    country: t.exposeString('country', { nullable: true }),
+    zipCode: t.exposeString('zipCode', { nullable: true }),
     subscription: t.field({
       type: SubscriptionSummaryRef,
       nullable: true,

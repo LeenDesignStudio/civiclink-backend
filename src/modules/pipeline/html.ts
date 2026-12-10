@@ -28,11 +28,44 @@ export function extractElements(html: string, selector: Selector): string[] {
   return blocks;
 }
 
+/** Each block runs from one opening tag that matches `selector` to the next one, or to the end of the page. */
+export function extractSpans(html: string, selector: Selector): string[] {
+  const tag = selector.tag.toLowerCase();
+  const lower = html.toLowerCase();
+  const starts: number[] = [];
+  let from = 0;
+  while (from < html.length) {
+    const open = lower.indexOf(`<${tag}`, from);
+    if (open < 0) break;
+    const openEnd = html.indexOf('>', open);
+    if (openEnd < 0) break;
+    const after = lower.charAt(open + tag.length + 1);
+    const sameTag = after === '>' || after === '/' || /\s/.test(after);
+    if (sameTag && (!selector.className || hasClass(html.slice(open, openEnd + 1), selector.className))) starts.push(open);
+    from = openEnd + 1;
+  }
+  return starts.map((start, index) => html.slice(start, starts[index + 1] ?? html.length));
+}
+
 export function textContent(html: string): string {
-  return html
-    .replace(/<[^>]+>/g, ' ')
+  return decodeEntities(html.replace(/<[^>]+>/g, ' '))
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+const NAMED_ENTITIES: Record<string, string> = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+
+function decodeEntities(text: string): string {
+  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, code: string) => {
+    if (code.startsWith('#x') || code.startsWith('#X')) return safeChar(parseInt(code.slice(2), 16)) ?? whole;
+    if (code.startsWith('#')) return safeChar(parseInt(code.slice(1), 10)) ?? whole;
+    return NAMED_ENTITIES[code.toLowerCase()] ?? whole;
+  });
+}
+
+function safeChar(code: number): string | undefined {
+  if (!Number.isInteger(code) || code <= 0 || code > 0x10ffff) return undefined;
+  return code === 0xa0 ? ' ' : String.fromCodePoint(code);
 }
 
 export function extractField(block: string, selector: Selector): string | undefined {

@@ -23,6 +23,11 @@ const user: ResidentRecord = {
   provider: 'PASSWORD',
   lastLoginAt: now,
   createdAt: now,
+  address: null,
+  city: null,
+  state: null,
+  country: null,
+  zipCode: null,
 };
 
 describe('resident email signup and login', () => {
@@ -78,5 +83,71 @@ describe('resident email signup and login', () => {
     expect(JSON.stringify(denied.json())).not.toContain('ada@example.com');
 
     await app.close();
+  });
+
+  it('saves the signup address as Home without failing the signup when the lookup fails', async () => {
+    const withAddress: ResidentRecord = {
+      ...user,
+      address: '1 Main St',
+      city: 'Boise',
+      state: 'ID',
+      zipCode: '83702',
+    };
+    const registerWithPassword = vi.fn().mockResolvedValue(withAddress);
+    const create = vi.fn().mockResolvedValue({
+      refreshToken: 'refresh-token-value',
+      sessionId: '22222222-2222-4222-8222-222222222222',
+      familyId: '33333333-3333-4333-8333-333333333333',
+      userId: user.id,
+      expiresAt: now,
+    });
+    const resolveLocation = vi
+      .fn()
+      .mockResolvedValue({
+        status: 'RESOLVED',
+        token: 'lookup-token',
+        confidence: 'EXACT',
+        candidates: [],
+      });
+    const saveSignupHome = vi.fn().mockResolvedValue({ id: 'home-1' });
+    const app = Fastify();
+    await app.register(cookie);
+    registerAuthRoutes(app, {
+      google: { begin: vi.fn(), complete: vi.fn() } as unknown as GoogleOAuth,
+      apple: { begin: vi.fn(), complete: vi.fn() } as unknown as AppleOAuth,
+      residents: { registerWithPassword } as unknown as ResidentsService,
+      sessions: { create, rotate: vi.fn() } as unknown as SessionService,
+      webUrl: 'http://localhost:3000',
+      clock: { now: () => now },
+      signupHome: { lookup: { resolveLocation }, locations: { saveSignupHome } },
+    });
+    const signup = () =>
+      app.inject({
+        method: 'POST',
+        url: '/auth/signup',
+        headers: { 'x-civiclink-csrf': '1' },
+        payload: {
+          displayName: 'Ada',
+          email: 'ada@example.com',
+          password: 'correct-horse-battery',
+        },
+      });
+
+    const saved = await signup();
+    expect(saved.statusCode).toBe(200);
+    expect(saved.json()).toEqual({ ok: true, homeLocationSaved: true });
+    expect(resolveLocation.mock.calls[0]?.[1]).toEqual({ query: '1 Main St, Boise, ID 83702' });
+    expect(saveSignupHome).toHaveBeenCalledWith(user.id, 'lookup-token');
+
+    resolveLocation.mockRejectedValueOnce(new Error('geocoder down'));
+    const failed = await signup();
+    expect(failed.statusCode).toBe(200);
+    expect(failed.json()).toEqual({ ok: true, homeLocationSaved: false });
+
+    registerWithPassword.mockResolvedValueOnce(user);
+    resolveLocation.mockClear();
+    const noAddress = await signup();
+    expect(noAddress.json()).toEqual({ ok: true });
+    expect(resolveLocation).not.toHaveBeenCalled();
   });
 });

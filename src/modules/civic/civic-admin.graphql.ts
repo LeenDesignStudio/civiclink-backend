@@ -4,7 +4,7 @@ import { PageInfoRef } from '../audit/audit.graphql.js';
 import { withoutNulls } from '../follows/relay.graphql.js';
 import { CivicService } from './civic.service.js';
 import type { AdminJurisdictionNode, AdminOfficeRecord, AdminOfficialRecord, AdminOfficialTerm, AdminServiceLink, AdminServiceRecord, JurisdictionRecord, OfficeAddressDto, OfficeTermPayload, OfficeTermRecord, ServiceCategoryRecord } from './civic.dto.js';
-import { FreshnessEnum, FreshnessOverrideEnum, JurisdictionTypeEnum, SelectionMethodEnum, TermStatusEnum } from './civic.graphql.js';
+import { FreshnessEnum, FreshnessOverrideEnum, JurisdictionTypeEnum, officialBioFields, SelectionMethodEnum, TermStatusEnum } from './civic.graphql.js';
 import { GovLevelEnum } from '../follows/relay.graphql.js';
 
 const readScope = { permission: 'admin.civic:read' as const };
@@ -207,8 +207,34 @@ const OfficialAdmin = builder.objectRef<AdminOfficialRecord>('AdminOfficial').im
     freshnessNote: t.exposeString('freshnessNote', { nullable: true }),
     status: t.field({ type: RecordStatusEnum, resolve: (row) => row.status }),
     terms: t.field({ type: [AdminTerm], resolve: (row) => row.terms }),
+    termStart: t.field({
+      type: 'DateTime',
+      nullable: true,
+      description: 'Start date of the current term.',
+      resolve: (row) => row.terms.find((term) => term.isCurrent)?.termStart ?? null,
+    }),
+    ...officialBioFields(t),
   }),
 });
+
+const OfficialPositionInput = builder.inputType('OfficialPositionInput', {
+  fields: (i) => ({
+    title: i.string({ required: true }),
+    startYear: i.int({ required: false }),
+    endYear: i.int({ required: false, description: 'Leave null for a current position.' }),
+  }),
+});
+
+const OFFICIAL_PROFILE_KEYS = ['bio', 'education', 'birthState', 'termStart', 'positions', 'phone', 'email'] as const;
+
+/** withoutNulls drops nulls; profile fields keep them, because null means "clear" there and omitted means "keep". */
+function officialUpsertArgs(input: Record<string, unknown>): unknown {
+  const out = withoutNulls(input) as Record<string, unknown>;
+  for (const key of OFFICIAL_PROFILE_KEYS) {
+    if (input[key] === null) out[key] = null;
+  }
+  return out;
+}
 
 const ServiceAdmin = builder.objectRef<AdminServiceRecord>('AdminService').implement({
   fields: (t) => ({
@@ -395,6 +421,24 @@ builder.mutationField('upsertOfficial', (t) =>
             photoUrl: i.string({ required: false }),
             website: i.string({ required: false }),
             useOfficeAddress: i.boolean({ required: false }),
+            bio: i.string({
+              required: false,
+              description: 'Plain text, no HTML. Separate paragraphs with a blank line. Omit to keep, null to clear.',
+            }),
+            education: i.stringList({ required: false, description: 'Replaces the list. Omit to keep, [] or null to clear.' }),
+            birthState: i.string({ required: false, description: 'Full state name. Omit to keep, null to clear.' }),
+            termStart: i.field({
+              type: 'DateTime',
+              required: false,
+              description: "Start date of the official's current term. Omit to keep, null to clear.",
+            }),
+            positions: i.field({
+              type: [OfficialPositionInput],
+              required: false,
+              description: 'Replaces the whole career history. Omit to keep, [] or null to clear.',
+            }),
+            phone: i.string({ required: false, description: "Official's own phone. Omit to keep, null to clear." }),
+            email: i.string({ required: false, description: "Official's own email. Omit to keep, null to clear." }),
             sourceId: i.id({ required: true }),
             sourceRecordUrl: i.string({ required: false }),
             lastUpdatedAt: i.field({ type: 'DateTime', required: true }),
@@ -406,7 +450,7 @@ builder.mutationField('upsertOfficial', (t) =>
         required: true,
       }),
     },
-    resolve: (_root, args, ctx) => civic(ctx).upsertOfficial(ctx, withoutNulls(args.input)),
+    resolve: (_root, args, ctx) => civic(ctx).upsertOfficial(ctx, officialUpsertArgs(args.input)),
   }),
 );
 rememberScope('Mutation', 'upsertOfficial', writeScope);

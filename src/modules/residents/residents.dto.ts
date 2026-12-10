@@ -19,6 +19,19 @@ export interface ResidentRecord {
   provider: AuthProvider;
   lastLoginAt: Date | null;
   createdAt: Date;
+  address: string | null;
+  city: string | null;
+  state: string | null;
+  country: string | null;
+  zipCode: string | null;
+}
+
+export interface ResidentAddress {
+  address?: string | undefined;
+  city?: string | undefined;
+  state?: string | undefined;
+  country?: string | undefined;
+  zipCode?: string | undefined;
 }
 
 export interface MeDto {
@@ -31,6 +44,11 @@ export interface MeDto {
   currentTermsVersion: string;
   currentPrivacyVersion: string;
   marketingOptIn: boolean;
+  address: string | null;
+  city: string | null;
+  state: string | null;
+  country: string | null;
+  zipCode: string | null;
   subscription: SubscriptionSummary | null;
   unreadCount: number;
   activeSessionCount: number;

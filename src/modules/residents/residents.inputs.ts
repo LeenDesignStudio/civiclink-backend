@@ -12,11 +12,28 @@ export const displayNameSchema = z
 
 const emailSchema = z.string().trim().toLowerCase().max(254).pipe(z.email());
 
+function optionalText(max: number) {
+  return z.string().trim().min(1).max(max).refine(noControls, 'Remove unsupported characters.').optional();
+}
+
+/** Postal codes: 3-10 letters, digits, spaces or hyphens (e.g. 20500, 20500-0003, SW1A 1AA). */
+const zipCodeSchema = z
+  .string()
+  .trim()
+  .regex(/^[A-Za-z0-9][A-Za-z0-9 -]{1,8}[A-Za-z0-9]$/, 'Enter a valid ZIP or postal code.')
+  .optional();
+
 export const passwordSignupSchema = z
   .object({
     displayName: displayNameSchema,
     email: emailSchema,
     password: z.string().min(1).max(10_000),
+    // Mailing address. Every part is optional; when given, it is also saved as the Home location.
+    address: optionalText(200),
+    city: optionalText(100),
+    state: optionalText(100),
+    country: optionalText(60),
+    zipCode: zipCodeSchema,
   })
   .strict();
 

@@ -9,6 +9,11 @@ describe('classifyLocation', () => {
     expect(classifyLocation({ query: '1234' })).toBe('ADDRESS');
     expect(classifyLocation({ query: 'Austin, TX' })).toBe('CITY_STATE');
     expect(classifyLocation({ query: 'Winston-Salem, nc' })).toBe('CITY_STATE');
+    // A street address that ends in a state is still an address.
+    expect(classifyLocation({ query: '68001 Banfield Road, Saint Clairsville, OH' })).toBe(
+      'ADDRESS',
+    );
+    expect(classifyLocation({ query: 'Broadway, New York, NY' })).toBe('ADDRESS');
     expect(classifyLocation({ query: 'Austin, Texas' })).toBe('ADDRESS');
     expect(classifyLocation({ query: '1600 Pennsylvania Ave NW' })).toBe('ADDRESS');
   });

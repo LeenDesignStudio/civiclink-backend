@@ -3,6 +3,7 @@ import type { AuthProvider, DeletionReason, UserStatus } from '../../generated/p
 import type {
   DeletionDraft,
   LegalVersions,
+  ResidentAddress,
   ResidentRecord,
   SubscriptionSummary,
 } from './residents.dto.js';
@@ -14,6 +15,7 @@ export interface NewResident {
   provider: AuthProvider;
   createdAt: Date;
   passwordHash?: string;
+  address?: ResidentAddress;
 }
 
 export interface EmailAccount {

@@ -9,7 +9,7 @@ import type { PendingQuery, PipelineStore, SourceListQuery, SourceWrite } from '
 import type { CivicRow, PendingRow, RunRow, SourceRow } from './records.js';
 import { sourceConfigFromJson } from './source-config.js';
 import { refreshWrite } from '../civic/record-rules.js';
-import { districtNameCandidates } from './seats.js';
+import { districtNameCandidates, NATION_GEOID } from './seats.js';
 import { electedYearByTerm, firstElectedYear, parseTermHistory } from './term-years.js';
 import { sameAttributes, type NormalisedRecord } from './types.js';
 
@@ -478,14 +478,19 @@ export class PipelineRepo implements PipelineStore {
     const result = directorySchema.safeParse(parsed);
     if (!result.success) throw new ValidationError('That directory change could not be read.');
     const body = result.data;
-    const run = await dbCall(() => this.db.sourceRun.findUnique({ where: { id: sourceRunId }, select: { sourceId: true } }));
+    const run = await dbCall(() =>
+      this.db.sourceRun.findUnique({ where: { id: sourceRunId }, select: { sourceId: true, source: { select: { levels: true } } } }),
+    );
     if (!run) throw new ValidationError('That change has no source.');
     const now = new Date();
     const geoid = body.jurisdictionGeoid ?? null;
+    // A GEOID is unique only within a type: 24031 is Montgomery County and also Maryland's 31st
+    // legislative district. Look only at the levels this source covers.
+    const levels = run.source.levels;
     const jurisdiction = geoid
       ? await dbCall(() =>
           this.db.jurisdiction.findFirst({
-            where: { geoid, status: 'ACTIVE' },
+            where: { geoid, status: 'ACTIVE', ...(levels.length > 0 ? { level: { in: levels } } : {}) },
             select: { id: true, state: true },
           }),
         )
@@ -543,6 +548,16 @@ export class PipelineRepo implements PipelineStore {
             lastUpdatedAt: now,
             externalIds: { matchKey },
           },
+        }),
+      );
+    }
+    const photoUrl = httpsField(body.photoUrl);
+    if (photoUrl && official.photoUrl !== photoUrl && !official.overrideActive) {
+      const officialId = official.id;
+      official = await dbCall(() =>
+        this.db.official.update({
+          where: { id: officialId },
+          data: { photoUrl, photoStatus: PhotoStatus.OK, lastUpdatedAt: now },
         }),
       );
     }
@@ -638,9 +653,8 @@ export class PipelineRepo implements PipelineStore {
           FROM saved_locations sl2
           LEFT JOIN jurisdictions j
             ON j.status = 'ACTIVE'
-           AND j.boundary IS NOT NULL
            AND sl2.point IS NOT NULL
-           AND ST_Contains(j.boundary, sl2.point)
+           AND (j.type = 'NATION' OR (j.boundary IS NOT NULL AND ST_Contains(j.boundary, sl2.point)))
           GROUP BY sl2.id
         ) AS matched
         WHERE sl.id = matched.id
@@ -747,14 +761,28 @@ export class PipelineRepo implements PipelineStore {
       parentType && parentGeoid
         ? Prisma.sql`(SELECT id FROM jurisdictions WHERE type = ${parentType}::"JurisdictionType" AND geoid = ${parentGeoid} LIMIT 1)`
         : Prisma.sql`NULL`;
+    const name = (record.fields.name ?? geoid).slice(0, 150);
     try {
+      // Names are unique under a parent, retired rows included. A retired place keeps its name
+      // until a live one needs it (the Bel Air CDP retires and Bel Air town takes "Bel Air"), then
+      // the retired row moves to "Bel Air (2405525)".
+      await dbCall(() =>
+        this.db.$executeRaw`
+        UPDATE jurisdictions
+        SET name = left(name, 130) || ' (' || geoid || ')', updated_at = ${now}
+        WHERE status = 'RETIRED'::"RecordStatus"
+          AND name = ${name}
+          AND parent_id IS NOT DISTINCT FROM ${parentSql}
+          AND NOT (type = ${type}::"JurisdictionType" AND geoid = ${geoid})
+      `,
+      );
       await dbCall(() =>
         this.db.$executeRaw`
         INSERT INTO jurisdictions (
           name, level, type, subtype, parent_id, district_code, geoid, state,
           boundary, boundary_vintage, source_id, source_record_url, last_updated_at, status, updated_at
         ) VALUES (
-          ${(record.fields.name ?? geoid).slice(0, 150)},
+          ${name},
           ${level}::"GovLevel",
           ${type}::"JurisdictionType",
           ${record.fields.subtype?.slice(0, 80) ?? null},
@@ -868,7 +896,14 @@ export class PipelineRepo implements PipelineStore {
   }
 
   /** Numeric seats match the Census GEOID. Named seats such as "10th Bristol" match the district name. */
-  private async seatJurisdiction(record: NormalisedRecord, type: string, geoid: string): Promise<{ id: string } | null> {
+  private async seatJurisdiction(
+    sourceId: string,
+    record: NormalisedRecord,
+    type: string,
+    geoid: string,
+    now: Date,
+  ): Promise<{ id: string } | null> {
+    if (type === 'NATION' && geoid === NATION_GEOID) return this.ensureNation(sourceId, now);
     const byGeoid = await dbCall(() =>
       this.db.jurisdiction.findFirst({
         where: { type: type as JurisdictionType, geoid, status: 'ACTIVE' },
@@ -893,13 +928,32 @@ export class PipelineRepo implements PipelineStore {
     );
   }
 
+  /** The single nationwide jurisdiction. It has no boundary; the lookup adds it to every match. */
+  private async ensureNation(sourceId: string, now: Date): Promise<{ id: string }> {
+    return dbCall(() =>
+      this.db.jurisdiction.upsert({
+        where: { type_geoid: { type: 'NATION', geoid: NATION_GEOID } },
+        create: {
+          name: 'United States',
+          level: 'FEDERAL',
+          type: 'NATION',
+          geoid: NATION_GEOID,
+          sourceId,
+          lastUpdatedAt: now,
+        },
+        update: { status: 'ACTIVE' },
+        select: { id: true },
+      }),
+    );
+  }
+
   private async linkSeat(sourceId: string, officialId: string, record: NormalisedRecord, now: Date): Promise<boolean> {
     const officeKey = record.fields.officeKey;
     const officeName = record.fields.officeName;
     const jurisdictionType = record.fields.jurisdictionType;
     const jurisdictionGeoid = record.fields.jurisdictionGeoid;
     if (!officeKey || !officeName || !jurisdictionType || !jurisdictionGeoid || !TYPES.has(jurisdictionType)) return false;
-    const jurisdiction = await this.seatJurisdiction(record, jurisdictionType, jurisdictionGeoid);
+    const jurisdiction = await this.seatJurisdiction(sourceId, record, jurisdictionType, jurisdictionGeoid, now);
     if (!jurisdiction) return false;
     const email = record.fields.contactEmail ? record.fields.contactEmail.slice(0, 254) : null;
     const website = record.fields.website ? httpsField(record.fields.website) : null;
@@ -1271,7 +1325,8 @@ function photoWrite(fields: Record<string, string | null>): { photoUrl?: string 
   const url = httpsField(fields.photoUrl);
   if (fields.photoStatus === 'BROKEN') return { photoUrl: null, photoStatus: PhotoStatus.BROKEN };
   if (fields.photoStatus === 'OK' && url) return { photoUrl: url, photoStatus: PhotoStatus.OK };
-  if (fields.photoStatus === 'NONE') return { photoUrl: null, photoStatus: PhotoStatus.NONE };
+  // NONE: not checked yet (no HEAD support, or the host was throttling). Keep a valid URL for the next check.
+  if (fields.photoStatus === 'NONE') return { photoUrl: url, photoStatus: PhotoStatus.NONE };
   if (url) return { photoUrl: url };
   return {};
 }
@@ -1348,6 +1403,7 @@ const directorySchema = z
     phone: z.string().trim().max(40).nullable().optional(),
     email: z.string().trim().max(254).nullable().optional(),
     address: z.string().trim().max(300).nullable().optional(),
+    photoUrl: z.string().trim().max(2048).nullable().optional(),
   })
   .strict();
 

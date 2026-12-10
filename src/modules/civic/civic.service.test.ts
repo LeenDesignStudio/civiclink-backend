@@ -63,6 +63,7 @@ function office(overrides: Partial<OfficeRecord> = {}): OfficeRecord {
       type: 'CONGRESSIONAL_DISTRICT',
       districtCode: '1',
       state: 'DC',
+      website: null,
     },
     addresses: [],
     currentTerm: null,
@@ -73,6 +74,7 @@ function office(overrides: Partial<OfficeRecord> = {}): OfficeRecord {
 function term(link: Partial<OfficialTermLink> = {}): OfficialTermLink {
   return {
     isCurrent: true,
+    termStart: null,
     termEnd: null,
     electedYear: null,
     office: {
@@ -88,6 +90,7 @@ function term(link: Partial<OfficialTermLink> = {}): OfficialTermLink {
         type: 'CONGRESSIONAL_DISTRICT',
         districtCode: '1',
         state: 'DC',
+        website: null,
       },
     },
     ...link,
@@ -103,6 +106,7 @@ function official(overrides: Partial<OfficialRecord> = {}): OfficialRecord {
     party: null,
     photoUrl: null,
     website: null,
+    bio: null, education: null, birthState: null, phone: null, email: null, positions: null,
     status: 'ACTIVE',
     lastUpdatedAt: NOW,
     freshnessOverride: 'NONE',
@@ -178,6 +182,7 @@ describe('CivicService public reads', () => {
           holderUnknown: true,
           currentTerm: {
             status: 'ELECTED',
+            termStart: null,
             termEnd: null,
             electedYear: null,
             official: {
@@ -188,6 +193,7 @@ describe('CivicService public reads', () => {
               party: 'Independent',
               photoUrl: null,
               status: 'ACTIVE',
+              bio: null, education: null, birthState: null, phone: null, email: null, positions: null,
             },
           },
         }),
@@ -407,6 +413,7 @@ describe('CivicService public reads', () => {
       id: 'official-1',
       slug: 'ada',
       fullName: 'Ada Lovelace',
+      bio: null, education: null, birthState: null, phone: null, email: null, positions: null,
       displayName: null,
       party: null,
       photoUrl: null,

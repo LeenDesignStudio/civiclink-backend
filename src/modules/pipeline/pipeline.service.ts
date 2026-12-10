@@ -108,17 +108,46 @@ export class PipelineService {
     try {
       const { snapshot, records } = await this.fetchRecords(source, collector);
       const previous = await this.deps.store.lastSucceededSha(source.id);
-      const relinkPeople = collector.key === 'congress.legislators' || collector.key === 'openstates.people';
-      if (previous && previous === snapshot.sha256 && snapshot.skipped !== 'robots' && !relinkPeople) {
-        await this.finish(run.id, { sha: snapshot.sha256, added: 0, changed: 0, retired: 0, pending: 0 });
-        return withNotice({ skipped: true, added: 0, changed: 0, retired: 0, pending: 0, sha: snapshot.sha256 }, snapshot);
+      const relinkPeople =
+        collector.key === 'congress.legislators' ||
+        collector.key === 'civic.executives' ||
+        collector.key === 'openstates.people';
+      if (
+        previous &&
+        previous === snapshot.sha256 &&
+        snapshot.skipped !== 'robots' &&
+        !relinkPeople
+      ) {
+        await this.finish(run.id, {
+          sha: snapshot.sha256,
+          added: 0,
+          changed: 0,
+          retired: 0,
+          pending: 0,
+        });
+        return withNotice(
+          { skipped: true, added: 0, changed: 0, retired: 0, pending: 0, sha: snapshot.sha256 },
+          snapshot,
+        );
       }
       if (snapshot.skipped === 'robots') {
-        await this.finish(run.id, { sha: snapshot.sha256, added: 0, changed: 0, retired: 0, pending: 0 });
-        return withNotice({ skipped: true, added: 0, changed: 0, retired: 0, pending: 0, sha: snapshot.sha256 }, snapshot);
+        await this.finish(run.id, {
+          sha: snapshot.sha256,
+          added: 0,
+          changed: 0,
+          retired: 0,
+          pending: 0,
+        });
+        return withNotice(
+          { skipped: true, added: 0, changed: 0, retired: 0, pending: 0, sha: snapshot.sha256 },
+          snapshot,
+        );
       }
       if (relinkPeople) await this.verifyPhotos(records);
       const page = source.method === 'PAGE_COLLECTION' || collector.key === 'page.directory';
+      // Retire boundaries that left the source first, so a place that takes back a name
+      // (Bel Air town becoming Bel Air) does not collide with the row that is leaving.
+      const retired = await this.retireMissing(source, records, true);
       let added = 0;
       let changed = 0;
       let pending = 0;
@@ -142,17 +171,25 @@ export class PipelineService {
             entityId: after?.entityId ?? source.id,
             action: outcome === 'added' ? 'source.add' : 'source.change',
             before: before ? { ...withoutGeometry(before.fields) } : null,
-            after: after ? { ...withoutGeometry(after.fields) } : { ...withoutGeometry(record.fields) },
+            after: after
+              ? { ...withoutGeometry(after.fields) }
+              : { ...withoutGeometry(record.fields) },
             requestId: ctx.requestId,
           });
         });
       }
-      const retired = await this.retireMissing(source, records, true);
       await this.finish(run.id, { sha: snapshot.sha256, added, changed, retired, pending });
       await this.deps.store.touchSource(source.id, this.clock.now());
-      return withNotice({ skipped: false, added, changed, retired, pending, sha: snapshot.sha256 }, snapshot);
+      return withNotice(
+        { skipped: false, added, changed, retired, pending, sha: snapshot.sha256 },
+        snapshot,
+      );
     } catch (err) {
-      const message = (err instanceof ValidationError ? err.message : (postgresMessage(err) ?? 'Source run failed.')).slice(0, 500);
+      const message = (
+        err instanceof ValidationError
+          ? err.message
+          : (postgresMessage(err) ?? 'Source run failed.')
+      ).slice(0, 500);
       try {
         await this.fail(run.id, message);
         await recordActivity(this.deps.activity, {
@@ -183,11 +220,17 @@ export class PipelineService {
     if (!collector) throw new UnknownCollectorError();
     const { snapshot, records } = await this.fetchRecords(source, collector);
     if (snapshot.skipped === 'robots') {
-      return withNotice({ skipped: true, added: 0, changed: 0, retired: 0, pending: 0, sha: snapshot.sha256 }, snapshot);
+      return withNotice(
+        { skipped: true, added: 0, changed: 0, retired: 0, pending: 0, sha: snapshot.sha256 },
+        snapshot,
+      );
     }
     const previous = await this.deps.store.lastSucceededSha(source.id);
     if (previous && previous === snapshot.sha256) {
-      return withNotice({ skipped: true, added: 0, changed: 0, retired: 0, pending: 0, sha: snapshot.sha256 }, snapshot);
+      return withNotice(
+        { skipped: true, added: 0, changed: 0, retired: 0, pending: 0, sha: snapshot.sha256 },
+        snapshot,
+      );
     }
     const page = source.method === 'PAGE_COLLECTION' || collector.key === 'page.directory';
     let added = 0;
@@ -203,7 +246,10 @@ export class PipelineService {
       else if (!sameAttributes(existing.fields, record.fields)) changed += 1;
     }
     const retired = await this.retireMissing(source, records, false);
-    return withNotice({ skipped: false, added, changed, retired, pending, sha: snapshot.sha256 }, snapshot);
+    return withNotice(
+      { skipped: false, added, changed, retired, pending, sha: snapshot.sha256 },
+      snapshot,
+    );
   }
 
   async locationsReresolve(ctx: ServiceContext): Promise<{ updated: number }> {
@@ -219,7 +265,11 @@ export class PipelineService {
     for (const row of rows) {
       let response: Awaited<ReturnType<HttpFetcher['get']>>;
       try {
-        response = await this.deps.fetch.get(row.url, { maxBytes: 4096, timeoutMs: 8_000, headers: { 'user-agent': 'CivicLinkBot/1.0' } });
+        response = await this.deps.fetch.get(row.url, {
+          maxBytes: 4096,
+          timeoutMs: 8_000,
+          headers: { 'user-agent': 'CivicLinkBot/1.0' },
+        });
       } catch (err) {
         if (isAppError(err)) throw err;
         throw new UpstreamError(undefined, { cause: err });
@@ -233,16 +283,31 @@ export class PipelineService {
 
   private async verifyPhotos(records: NormalisedRecord[]): Promise<void> {
     if (!this.deps.fetch.head) return;
+    // A host that does not answer twice is skipped for the rest of the run: its photos stay as they
+    // are (status NONE) instead of every one waiting out a timeout.
+    const silent = new Map<string, number>();
     for (const record of records) {
       if (!record.fields.photoUrl) continue;
+      const host = hostOf(record.fields.photoUrl);
+      if (host && (silent.get(host) ?? 0) >= 2) {
+        record.fields.photoStatus = 'NONE';
+        continue;
+      }
       const checked = await checkPhoto(this.deps.fetch, record.fields.photoUrl);
+      if (host && checked.unreachable) silent.set(host, (silent.get(host) ?? 0) + 1);
       record.fields.photoUrl = checked.photoUrl;
       record.fields.photoStatus = checked.photoStatus;
     }
   }
 
-  private async fetchRecords(source: SourceRow, collector: Collector): Promise<{ snapshot: Awaited<ReturnType<Collector['fetch']>>; records: NormalisedRecord[] }> {
-    const cap = source.method === 'PAGE_COLLECTION' || collector.key === 'page.directory' ? this.caps.page : this.caps.bulk;
+  private async fetchRecords(
+    source: SourceRow,
+    collector: Collector,
+  ): Promise<{ snapshot: Awaited<ReturnType<Collector['fetch']>>; records: NormalisedRecord[] }> {
+    const cap =
+      source.method === 'PAGE_COLLECTION' || collector.key === 'page.directory'
+        ? this.caps.page
+        : this.caps.bulk;
     const snapshot = await collector.fetch({
       source,
       fetch: this.deps.fetch,
@@ -251,15 +316,22 @@ export class PipelineService {
       ...(this.deps.pace ? { pace: this.deps.pace } : {}),
       ...(this.deps.convertZip ? { convertZip: this.deps.convertZip } : {}),
     });
-    if (snapshot.body.byteLength > cap) throw new ValidationError('Download exceeded the size cap.');
+    if (snapshot.body.byteLength > cap)
+      throw new ValidationError('Download exceeded the size cap.');
     if (snapshot.skipped === 'robots') return { snapshot, records: [] };
     return { snapshot, records: collector.normalise(snapshot) };
   }
 
-  private async retireMissing(source: SourceRow, records: NormalisedRecord[], write: boolean): Promise<number> {
+  private async retireMissing(
+    source: SourceRow,
+    records: NormalisedRecord[],
+    write: boolean,
+  ): Promise<number> {
     if (source.collectorKey !== 'tiger.boundaries' || !source.config.state) return 0;
     const geoids = records.flatMap((record) => (record.fields.geoid ? [record.fields.geoid] : []));
-    const types = [...new Set(records.flatMap((record) => (record.fields.type ? [record.fields.type] : [])))];
+    const types = [
+      ...new Set(records.flatMap((record) => (record.fields.type ? [record.fields.type] : []))),
+    ];
     if (geoids.length === 0 || types.length === 0) return 0;
     if (!write) {
       const live = await this.deps.store.listActiveJurisdictions(source.id, source.config.state);
@@ -322,13 +394,25 @@ export class PipelineService {
   ): Promise<void> {
     await this.deps.store.finishRun(
       runId,
-      { status: 'SUCCEEDED', sha: patch.sha, added: patch.added, changed: patch.changed, retired: patch.retired, pending: patch.pending, error: null },
+      {
+        status: 'SUCCEEDED',
+        sha: patch.sha,
+        added: patch.added,
+        changed: patch.changed,
+        retired: patch.retired,
+        pending: patch.pending,
+        error: null,
+      },
       this.clock.now(),
     );
   }
 
   private async fail(runId: string, error: string): Promise<void> {
-    await this.deps.store.finishRun(runId, { status: 'FAILED', added: 0, changed: 0, pending: 0, error }, this.clock.now());
+    await this.deps.store.finishRun(
+      runId,
+      { status: 'FAILED', added: 0, changed: 0, pending: 0, error },
+      this.clock.now(),
+    );
   }
 }
 
@@ -338,7 +422,11 @@ export function newRunId(): string {
 
 function applyScope(
   source: SourceRow,
-  scope: { state?: string | undefined; county?: string | undefined; tigerYear?: number | undefined },
+  scope: {
+    state?: string | undefined;
+    county?: string | undefined;
+    tigerYear?: number | undefined;
+  },
 ): SourceRow {
   const config = { ...source.config };
   if (scope.state) config.state = scope.state.toUpperCase();
@@ -352,7 +440,10 @@ function withNotice(counts: RunCounts, snapshot: RawSnapshot): RunCounts {
   return { ...counts, note: snapshot.notice };
 }
 
-function countPending(existing: Record<string, string | null> | undefined, record: NormalisedRecord): number {
+function countPending(
+  existing: Record<string, string | null> | undefined,
+  record: NormalisedRecord,
+): number {
   let count = 0;
   for (const [field, value] of Object.entries(record.fields)) {
     if (!isPendingField(field)) continue;
@@ -376,4 +467,12 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
 
 export function capFor(source: SourceRow): number {
   return source.method === 'PAGE_COLLECTION' ? PAGE_CAP : BULK_CAP;
+}
+
+function hostOf(url: string): string | null {
+  try {
+    return new URL(url).host;
+  } catch {
+    return null;
+  }
 }

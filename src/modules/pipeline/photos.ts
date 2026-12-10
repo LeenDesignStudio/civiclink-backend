@@ -1,9 +1,12 @@
-import type { HttpFetcher } from './types.js';
+import { USER_AGENT, type HttpFetcher } from './types.js';
 
-/** Public-domain congressional portraits. The frontend allows this host in images.remotePatterns and CSP img-src. */
-export const CONGRESS_PHOTO_HOST = 'theunitedstates.io';
+/**
+ * Public-domain congressional portraits from the unitedstates project. theunitedstates.io stopped
+ * resolving; the same files are served from GitHub Pages. The frontend allows any https image host.
+ */
+export const CONGRESS_PHOTO_HOST = 'unitedstates.github.io';
 
-export const CONGRESS_PHOTO_ORIGIN = 'https://theunitedstates.io';
+export const CONGRESS_PHOTO_ORIGIN = 'https://unitedstates.github.io';
 
 /**
  * State portraits use the https URL in the Open States `image` column.
@@ -36,29 +39,50 @@ export function httpsPhotoUrl(value: string | null | undefined): string | null {
 export interface CheckedPhoto {
   photoUrl: string | null;
   photoStatus: StoredPhotoStatus;
+  /** The host did not answer, so the image was not checked. */
+  unreachable?: boolean;
 }
 
 /**
  * HEAD the image. 2xx is kept. 405/501 means the host does not implement HEAD, so the URL is kept.
- * A missing image or a failed request is stored as BROKEN with a null URL.
+ * 429 means the host is throttling us, not that the image is gone: one retry, then the URL is kept
+ * with status NONE so the next check decides.
+ * A host that does not answer leaves the URL kept with status NONE (blocked networks, outages).
+ * A missing image (404 and other errors) is stored as BROKEN with a null URL.
  * When the fetcher cannot HEAD, the https URL is kept and the status stays NONE until a source run checks it.
  */
-export async function checkPhoto(fetch: HttpFetcher, value: string | null): Promise<CheckedPhoto> {
+export async function checkPhoto(
+  fetch: HttpFetcher,
+  value: string | null,
+  retryDelayMs = 2_000,
+): Promise<CheckedPhoto> {
   const photoUrl = httpsPhotoUrl(value);
   if (!photoUrl) return { photoUrl: null, photoStatus: 'NONE' };
-  if (!fetch.head) return { photoUrl, photoStatus: 'NONE' };
-  let status = 0;
-  try {
-    const response = await fetch.head(photoUrl, {
-      timeoutMs: 8_000,
-      headers: { 'user-agent': 'CivicLinkBot/1.0' },
-    });
-    status = response.status;
-  } catch {
-    status = 0;
+  const head = fetch.head?.bind(fetch);
+  if (!head) return { photoUrl, photoStatus: 'NONE' };
+  const statusOf = async (): Promise<number> => {
+    try {
+      const response = await head(photoUrl, {
+        timeoutMs: 8_000,
+        headers: { 'user-agent': USER_AGENT },
+      });
+      return response.status;
+    } catch {
+      return 0;
+    }
+  };
+  let status = await statusOf();
+  if (status === 429) {
+    await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+    status = await statusOf();
   }
   if ((status >= 200 && status < 300) || status === 405 || status === 501) {
     return { photoUrl, photoStatus: 'OK' };
   }
+  // No answer at all (timeout, refused, blocked from this network) says nothing about the image.
+  if (status === 429 || status === 0)
+    return status === 0
+      ? { photoUrl, photoStatus: 'NONE', unreachable: true }
+      : { photoUrl, photoStatus: 'NONE' };
   return { photoUrl: null, photoStatus: 'BROKEN' };
 }

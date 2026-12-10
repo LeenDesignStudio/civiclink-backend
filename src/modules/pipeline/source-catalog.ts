@@ -45,6 +45,15 @@ const pageFileSchema = z
         jurisdictionGeoid: z.string().trim().min(1).max(40),
         officeId: z.uuid().optional(),
         item: selectorSchema.optional(),
+        itemSpan: z.literal('untilNext').optional(),
+        officePrefix: z.string().trim().min(1).max(80).optional(),
+        titleMatch: z
+          .string()
+          .trim()
+          .min(1)
+          .max(200)
+          .refine((value) => validPattern(value), 'Invalid titleMatch pattern')
+          .optional(),
         selectors: z
           .object({
             name: selectorSchema,
@@ -52,6 +61,7 @@ const pageFileSchema = z
             phone: selectorSchema.optional(),
             email: selectorSchema.optional(),
             address: selectorSchema.optional(),
+            photo: selectorSchema.optional(),
           })
           .strict(),
         allowedHosts: z.array(z.string().trim().min(1).max(253)).max(20).optional(),
@@ -136,10 +146,14 @@ export function parsePageSourceFile(text: string, filename: string): SourceSeed 
       ...(row.config.selectors.phone ? { phone: selectorFrom(row.config.selectors.phone) } : {}),
       ...(row.config.selectors.email ? { email: selectorFrom(row.config.selectors.email) } : {}),
       ...(row.config.selectors.address ? { address: selectorFrom(row.config.selectors.address) } : {}),
+      ...(row.config.selectors.photo ? { photo: selectorFrom(row.config.selectors.photo) } : {}),
     },
   };
   if (row.config.officeId) config.officeId = row.config.officeId;
   if (row.config.item) config.item = selectorFrom(row.config.item);
+  if (row.config.itemSpan) config.itemSpan = row.config.itemSpan;
+  if (row.config.officePrefix) config.officePrefix = row.config.officePrefix;
+  if (row.config.titleMatch) config.titleMatch = row.config.titleMatch;
   if (row.config.allowedHosts) config.allowedHosts = row.config.allowedHosts;
   return {
     name: row.name,
@@ -153,6 +167,15 @@ export function parsePageSourceFile(text: string, filename: string): SourceSeed 
     collectorKey: row.collectorKey,
     config,
   };
+}
+
+function validPattern(value: string): boolean {
+  try {
+    new RegExp(value, 'i');
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function selectorFrom(value: { tag: string; className?: string | undefined; attr?: string | undefined }): {

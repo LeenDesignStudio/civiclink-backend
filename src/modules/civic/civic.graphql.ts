@@ -1,3 +1,4 @@
+import type { FieldRef } from '@pothos/core';
 import { builder, rememberScope } from '../../graphql/builder.js';
 import type { Connection } from '../../lib/pagination.js';
 import { GovLevelEnum, PageInfoType, withoutNulls } from '../follows/relay.graphql.js';
@@ -12,6 +13,8 @@ import {
   type LegalVersionDto,
   type OfficeAddressDto,
   type OfficeProfile,
+  type OfficialBioDto,
+  type OfficialPositionDto,
   type OfficialProfile,
   type PlanDto,
   type ServiceCategoryDto,
@@ -45,8 +48,66 @@ const JurisdictionRefType = builder.objectRef<JurisdictionRef>('JurisdictionRef'
     type: t.field({ type: JurisdictionTypeEnum, resolve: (jurisdiction) => jurisdiction.type }),
     districtCode: t.exposeString('districtCode', { nullable: true }),
     state: t.exposeString('state', { nullable: true }),
+    website: t.field({
+      type: 'URL',
+      nullable: true,
+      description: 'Official website of the jurisdiction (absolute https URL).',
+      resolve: (jurisdiction) => jurisdiction.website,
+    }),
   }),
 });
+
+export const OfficialPositionType = builder.objectRef<OfficialPositionDto>('OfficialPosition').implement({
+  description: 'One entry in an official\'s career history.',
+  fields: (t) => ({
+    id: t.exposeID('id'),
+    title: t.exposeString('title'),
+    startYear: t.int({ nullable: true, resolve: (position) => position.startYear }),
+    endYear: t.int({
+      nullable: true,
+      description: 'Null means the position is current.',
+      resolve: (position) => position.endYear,
+    }),
+  }),
+});
+
+type BuilderTypes = typeof builder extends PothosSchemaTypes.SchemaBuilder<infer Types> ? Types : never;
+type BioFieldBuilder<T extends OfficialBioDto> = PothosSchemaTypes.ObjectFieldBuilder<BuilderTypes, T>;
+
+/** Profile fields shared by OfficeHolder, Official and AdminOfficial. Unknown values are null. */
+export function officialBioFields<T extends OfficialBioDto>(
+  t: BioFieldBuilder<T>,
+): Record<keyof OfficialBioDto, FieldRef<BuilderTypes, unknown, 'Object'>> {
+  return {
+    bio: t.string({
+      nullable: true,
+      description: 'Plain-text biography. Paragraphs are separated by a blank line.',
+      resolve: (row) => row.bio,
+    }),
+    education: t.stringList({
+      nullable: true,
+      description: 'Schools and degrees, in display order.',
+      resolve: (row) => row.education,
+    }),
+    birthState: t.string({ nullable: true, description: 'Full state name.', resolve: (row) => row.birthState }),
+    positions: t.field({
+      type: [OfficialPositionType],
+      nullable: true,
+      description: 'Career history, newest first: current positions, then by start year descending.',
+      resolve: (row) => row.positions,
+    }),
+    phone: t.string({
+      nullable: true,
+      description: "The official's own phone, when it differs from the office phone.",
+      resolve: (row) => row.phone,
+    }),
+    email: t.string({
+      nullable: true,
+      description: "The official's own email, when it differs from the office email.",
+      resolve: (row) => row.email,
+    }),
+  };
+}
 
 const AddressType = builder.objectRef<OfficeAddressDto>('OfficeAddress').implement({
   fields: (t) => ({
@@ -69,7 +130,14 @@ const HolderType = builder.objectRef<NonNullable<OfficeProfile['currentHolder']>
     displayName: t.exposeString('displayName', { nullable: true }),
     party: t.exposeString('party', { nullable: true }),
     photoUrl: t.field({ type: 'URL', nullable: true, resolve: (holder) => holder.photoUrl }),
+    termStart: t.field({
+      type: 'DateTime',
+      nullable: true,
+      description: 'Start date of the current term.',
+      resolve: (holder) => holder.termStart,
+    }),
     termEnd: t.field({ type: 'DateTime', nullable: true, resolve: (holder) => holder.termEnd }),
+    ...officialBioFields(t),
     electedYear: t.int({ nullable: true, resolve: (holder) => holder.electedYear }),
   }),
 });
@@ -114,7 +182,14 @@ const OfficialRef = builder.objectRef<OfficialProfile>('Official').implement({
     freshness: t.field({ type: FreshnessEnum, resolve: (official) => official.freshness }),
     redirectOfficeSlug: t.exposeString('redirectOfficeSlug', { nullable: true }),
     whyItApplies: t.exposeString('whyItApplies', { nullable: true }),
+    termStart: t.field({
+      type: 'DateTime',
+      nullable: true,
+      description: 'Start date of the current term.',
+      resolve: (official) => official.termStart,
+    }),
     termEnd: t.field({ type: 'DateTime', nullable: true, resolve: (official) => official.termEnd }),
+    ...officialBioFields(t),
     electedYear: t.int({ nullable: true, resolve: (official) => official.electedYear }),
   }),
 });
@@ -174,6 +249,32 @@ const LegalVersionRef = builder.objectRef<LegalVersionDto>('LegalVersion').imple
 function civic(ctx: { services: unknown }): CivicService {
   return (ctx.services as { civic: CivicService }).civic;
 }
+
+builder.queryField('governors', (t) =>
+  t.field({
+    type: [OfficeRef],
+    authScopes: publicScope,
+    description:
+      "The Governor office of every state, one per state, sorted by state code. Use jurisdiction.state to key a map. currentHolder is null when the seat is vacant or unknown; states with no record are omitted.",
+    resolve: (_root, _args, ctx) => civic(ctx).listGovernors(ctx),
+  }),
+);
+rememberScope('Query', 'governors', publicScope);
+
+builder.queryField('stateDelegation', (t) =>
+  t.field({
+    type: [OfficeRef],
+    nullable: { list: false, items: false },
+    authScopes: publicScope,
+    description:
+      "A state's congressional delegation: its two U.S. Senator offices, then one U.S. Representative office per congressional district, sorted by district number (at-large seats are district 0). currentHolder is null when the seat is vacant or unknown. Returns an empty list for an unknown state code.",
+    args: {
+      state: t.arg.string({ required: true, description: 'Two-letter state code, e.g. "TX".' }),
+    },
+    resolve: (_root, args, ctx) => civic(ctx).stateDelegation(ctx, { state: args.state }),
+  }),
+);
+rememberScope('Query', 'stateDelegation', publicScope);
 
 builder.queryField('office', (t) =>
   t.field({

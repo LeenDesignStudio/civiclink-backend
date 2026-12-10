@@ -154,6 +154,7 @@ export class ResidentsService {
         },
       ]);
     }
+    const { address, city, state, country, zipCode } = parsed.data;
     const passwordHash = await this.deps.passwords.hash(parsed.data.password);
     const now = this.deps.clock.now();
     const id = this.deps.random.uuid();
@@ -165,6 +166,7 @@ export class ResidentsService {
         provider: 'PASSWORD',
         createdAt: now,
         passwordHash,
+        address: { address, city, state, country, zipCode },
       });
       await this.deps.store.insertIdentity(tx, {
         id: this.deps.random.uuid(),
@@ -338,6 +340,11 @@ export class ResidentsService {
       currentTermsVersion: legal.termsVersion,
       currentPrivacyVersion: legal.privacyVersion,
       marketingOptIn: user.marketingOptIn,
+      address: user.address,
+      city: user.city,
+      state: user.state,
+      country: user.country,
+      zipCode: user.zipCode,
       subscription,
       unreadCount,
       activeSessionCount,

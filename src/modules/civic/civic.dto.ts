@@ -53,13 +53,33 @@ export interface OfficeAddressDto {
   hours: string | null;
 }
 
-export interface CurrentHolderDto {
+export interface OfficialPositionDto {
+  id: string;
+  title: string;
+  startYear: number | null;
+  /** Null means the position is current. */
+  endYear: number | null;
+}
+
+/** Profile details for the "Official details" page. Unknown values are null, never ''. */
+export interface OfficialBioDto {
+  bio: string | null;
+  education: string[] | null;
+  birthState: string | null;
+  phone: string | null;
+  email: string | null;
+  /** Newest first: current positions, then by start year descending. */
+  positions: OfficialPositionDto[] | null;
+}
+
+export interface CurrentHolderDto extends OfficialBioDto {
   id: string;
   slug: string;
   fullName: string;
   displayName: string | null;
   party: string | null;
   photoUrl: string | null;
+  termStart: Date | null;
   termEnd: Date | null;
   electedYear: number | null;
 }
@@ -71,6 +91,8 @@ export interface JurisdictionRef {
   type: JurisdictionType;
   districtCode: string | null;
   state: string | null;
+  /** Absolute https URL, or null. */
+  website: string | null;
 }
 
 export interface OfficeProfile {
@@ -97,7 +119,7 @@ export interface OfficeProfile {
   isFollowed: boolean | null;
 }
 
-export interface OfficialProfile {
+export interface OfficialProfile extends OfficialBioDto {
   id: string;
   slug: string;
   fullName: string;
@@ -110,6 +132,7 @@ export interface OfficialProfile {
   freshness: Freshness;
   redirectOfficeSlug: string | null;
   whyItApplies: string | null;
+  termStart: Date | null;
   termEnd: Date | null;
   electedYear: number | null;
 }
@@ -183,14 +206,16 @@ export interface OfficeRecord {
   addresses: OfficeAddressDto[];
   currentTerm: {
     status: TermStatus;
+    termStart: Date | null;
     termEnd: Date | null;
     electedYear: number | null;
-    official: Omit<CurrentHolderDto, 'termEnd' | 'electedYear'> & { status: RecordStatus };
+    official: Omit<CurrentHolderDto, 'termStart' | 'termEnd' | 'electedYear'> & { status: RecordStatus };
   } | null;
 }
 
 export interface OfficialTermLink {
   isCurrent: boolean;
+  termStart: Date | null;
   termEnd: Date | null;
   electedYear: number | null;
   office: {
@@ -203,7 +228,7 @@ export interface OfficialTermLink {
   };
 }
 
-export interface OfficialRecord {
+export interface OfficialRecord extends OfficialBioDto {
   id: string;
   slug: string;
   fullName: string;
@@ -330,7 +355,7 @@ export interface AdminOfficialTerm {
   };
 }
 
-export interface AdminOfficialRecord {
+export interface AdminOfficialRecord extends OfficialBioDto {
   id: string;
   displayId?: string;
   slug: string;

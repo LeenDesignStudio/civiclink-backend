@@ -4,22 +4,25 @@ import { signLink, verifyLink } from '../../lib/crypto.js';
 import {
   CandidateExpiredError,
   GeocoderUnavailableError,
+  LOCATION_NOT_COVERED_MESSAGE,
   LocationNotFoundError,
   LocationOutsideUsError,
   LookupNotFoundError,
   ValidationError,
 } from '../../lib/errors.js';
 import type { RandomSource } from '../../lib/random.js';
-import { GOV_LEVELS, type GovLevel, type JurisdictionBrief, type JurisdictionType } from '../civic/civic.dto.js';
+import { hasAsciiControls } from '../../lib/text.js';
+import {
+  GOV_LEVELS,
+  type GovLevel,
+  type JurisdictionBrief,
+  type JurisdictionType,
+} from '../civic/civic.dto.js';
 import { toPublicOffice, toServicePreview, type CivicReadPort } from '../civic/civic.service.js';
 import type { CardOffice, Coverage } from '../civic/civic.dto.js';
 import { classifyLocation } from './classify.js';
-import {
-  PRECISIONS,
-  type Candidate,
-  type Geocoder,
-  type Precision,
-} from './clients/geocoder.js';
+import type { AddressSuggester, AddressSuggestion } from './clients/places.js';
+import { PRECISIONS, type Candidate, type Geocoder, type Precision } from './clients/geocoder.js';
 import type {
   Analytics,
   AnalyticsEventProps,
@@ -98,6 +101,8 @@ export interface LookupServiceDeps {
   repo: LookupStore;
   spatial: SpatialPort;
   geocoder: Geocoder;
+  /** Type-ahead for the search box. Absent in tests that do not need it. */
+  suggester?: AddressSuggester;
   civic: CivicReadPort;
   follows: FollowsChecker;
   analytics: Analytics;
@@ -139,12 +144,23 @@ export class LookupService {
     const started = this.deps.clock.now().getTime();
     this.track('lookup_started', { method });
     try {
-      const usable = this.usable(await this.geocodeCandidates(method, parsed));
+      let usable = this.usable(await this.geocodeCandidates(method, parsed));
+      // A map point is already exact. Google lists everything at it, most specific first (building,
+      // street, city, county): take the first for the address label and keep the caller's point.
+      const point = usable[0];
+      if (method === 'DEVICE' && point && parsed.lat !== undefined && parsed.lng !== undefined) {
+        usable = [{ ...point, lat: parsed.lat, lng: parsed.lng }];
+      }
       if (method === 'CITY_STATE' && usable.length === 1) {
         const choice = await this.cityChoice(usable[0]);
         if (choice.kind === 'confirm') {
           this.track('lookup_completed', { method, latencyMs: this.latency(started) });
-          return { status: 'NEEDS_CONFIRMATION', token: null, confidence: null, candidates: choice.candidates };
+          return {
+            status: 'NEEDS_CONFIRMATION',
+            token: null,
+            confidence: null,
+            candidates: choice.candidates,
+          };
         }
         if (choice.kind === 'one') usable[0] = choice.candidate;
       }
@@ -163,14 +179,22 @@ export class LookupService {
       const candidate = usable[0];
       if (!candidate) throw new LocationNotFoundError();
       const saved = await this.resolveCandidate(ctx, method, candidate, started);
-      return { status: 'RESOLVED', token: saved.token, confidence: saved.confidence, candidates: [] };
+      return {
+        status: 'RESOLVED',
+        token: saved.token,
+        confidence: saved.confidence,
+        candidates: [],
+      };
     } catch (err) {
       this.track('lookup_failed', { method, latencyMs: this.latency(started) });
       throw err;
     }
   }
 
-  async confirmLocationCandidate(ctx: ServiceContext, input: unknown): Promise<ResolveLocationResult> {
+  async confirmLocationCandidate(
+    ctx: ServiceContext,
+    input: unknown,
+  ): Promise<ResolveLocationResult> {
     ctx.authz.require('public.lookup:create');
     const { candidateToken } = parseConfirmCandidate(input);
     const chosen = this.readCandidate(candidateToken);
@@ -179,10 +203,31 @@ export class LookupService {
     try {
       if (chosen.candidate.country.toUpperCase() !== 'US') throw new LocationOutsideUsError();
       const saved = await this.resolveCandidate(ctx, chosen.method, chosen.candidate, started);
-      return { status: 'RESOLVED', token: saved.token, confidence: saved.confidence, candidates: [] };
+      return {
+        status: 'RESOLVED',
+        token: saved.token,
+        confidence: saved.confidence,
+        candidates: [],
+      };
     } catch (err) {
       this.track('lookup_failed', { method: chosen.method, latencyMs: this.latency(started) });
       throw err;
+    }
+  }
+
+  /**
+   * Suggestions while the user types. Best effort: if the provider fails, the box simply shows
+   * none and a typed search still works.
+   */
+  async addressSuggestions(ctx: ServiceContext, input: unknown): Promise<AddressSuggestion[]> {
+    ctx.authz.require('public.lookup:create');
+    const query = typeof input === 'string' ? input.trim() : '';
+    if (query.length < 3 || query.length > 200 || hasAsciiControls(query)) return [];
+    if (!this.deps.suggester) return [];
+    try {
+      return (await this.deps.suggester.suggest(query)).slice(0, 5);
+    } catch {
+      return [];
     }
   }
 
@@ -208,17 +253,23 @@ export class LookupService {
 
   async civicCard(ctx: ServiceContext, input: unknown): Promise<CivicCard> {
     ctx.authz.require('public.civic:read');
-    const token = typeof input === 'string' ? parseCivicCardToken({ token: input }) : parseCivicCardToken(input);
+    const token =
+      typeof input === 'string'
+        ? parseCivicCardToken({ token: input })
+        : parseCivicCardToken(input);
     const row = await this.deps.repo.findByToken(token);
     const now = this.deps.clock.now();
-    if (!row || (row.expiresAt && row.expiresAt.getTime() <= now.getTime())) throw new LookupNotFoundError();
+    if (!row || (row.expiresAt && row.expiresAt.getTime() <= now.getTime()))
+      throw new LookupNotFoundError();
     return this.assembleCard(row, ctx, now);
   }
 
   /** The same card a resident sees, without the stored place label or the lookup token. */
   async residentCivicCard(ctx: ServiceContext, lookupId: string): Promise<CivicCard> {
     ctx.authz.require('admin.resident:read');
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(lookupId)) {
+    if (
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(lookupId)
+    ) {
       throw new LookupNotFoundError();
     }
     const row = await this.deps.repo.findById(lookupId);
@@ -270,7 +321,26 @@ export class LookupService {
     return { token: saved.token, confidence: saved.confidence };
   }
 
+  /**
+   * When nothing matches, say why: inside an area we hold data for, the place itself was not found;
+   * outside every such area, the place is real but not covered yet (not a spelling problem).
+   */
   private async match(method: LookupMethod, candidate: Candidate): Promise<ResolvedMatch> {
+    try {
+      return await this.matchOnce(method, candidate);
+    } catch (err) {
+      if (!(err instanceof LocationNotFoundError) || err.message === LOCATION_NOT_COVERED_MESSAGE)
+        throw err;
+      const around = await this.deps.spatial.jurisdictionsContainingPoint(
+        candidate.lng,
+        candidate.lat,
+      );
+      if (around.some(isLocal)) throw err;
+      throw new LocationNotFoundError(LOCATION_NOT_COVERED_MESSAGE);
+    }
+  }
+
+  private async matchOnce(method: LookupMethod, candidate: Candidate): Promise<ResolvedMatch> {
     if (method === 'ADDRESS' || method === 'DEVICE') return this.matchPoint(candidate);
     if (method === 'ZIP') {
       const zip = fiveDigitZip(candidate.zip);
@@ -280,7 +350,15 @@ export class LookupService {
       return this.matchArea(areaId, zip, postalCode(candidate.state));
     }
     if (!candidate.city || !candidate.state) throw new LocationNotFoundError();
-    const areaId = candidate.placeId ?? (await this.onlyPlace(candidate.city, candidate.state));
+    let areaId = candidate.placeId;
+    if (!areaId) {
+      const places = await this.deps.spatial.placesByNameState(candidate.city, candidate.state);
+      // Census spells some names differently ("St. Clairsville" for "Saint Clairsville", "Mt." for
+      // "Mount"), and some towns are not Census places. The geocoder's point for the city still
+      // falls inside it, so use that.
+      if (places.length !== 1 || !places[0]) return this.matchPoint(candidate);
+      areaId = places[0].id;
+    }
     return this.matchArea(areaId, fiveDigitZip(candidate.zip), postalCode(candidate.state));
   }
 
@@ -295,27 +373,28 @@ export class LookupService {
     const places = await this.deps.spatial.placesByNameState(candidate.city, candidate.state);
     const place = places[0];
     if (!place) return { kind: 'skip' };
-    if (places.length === 1) return { kind: 'one', candidate: candidateForPlace(candidate, place, places) };
+    if (places.length === 1)
+      return { kind: 'one', candidate: candidateForPlace(candidate, place, places) };
     return {
       kind: 'confirm',
       candidates: places.map((item) => ({
         displayLabel: cityChoiceLabel(item, places),
-        candidateToken: this.signCandidate(candidateForPlace(candidate, item, places), 'CITY_STATE'),
+        candidateToken: this.signCandidate(
+          candidateForPlace(candidate, item, places),
+          'CITY_STATE',
+        ),
       })),
     };
   }
 
-  private async onlyPlace(city: string, state: string): Promise<string> {
-    const places = await this.deps.spatial.placesByNameState(city, state);
-    const place = places.length === 1 ? places[0] : undefined;
-    if (!place) throw new LocationNotFoundError();
-    return place.id;
-  }
-
   private async matchPoint(candidate: Candidate): Promise<ResolvedMatch> {
-    const contained = await this.deps.spatial.jurisdictionsContainingPoint(candidate.lng, candidate.lat);
-    if (contained.length === 0) throw new LocationNotFoundError();
-    const precise = candidate.precision === 'ROOFTOP' || candidate.precision === 'RANGE_INTERPOLATED';
+    const contained = await this.deps.spatial.jurisdictionsContainingPoint(
+      candidate.lng,
+      candidate.lat,
+    );
+    if (!contained.some(isLocal)) throw new LocationNotFoundError(LOCATION_NOT_COVERED_MESSAGE);
+    const precise =
+      candidate.precision === 'ROOFTOP' || candidate.precision === 'RANGE_INTERPOLATED';
     const located: Located[] = [];
     for (const jurisdiction of contained) {
       const near = precise
@@ -323,10 +402,18 @@ export class LookupService {
         : false;
       located.push({ ...jurisdiction, near });
     }
-    return this.summarize(located, (members) => pointConfidence(members, precise), fiveDigitZip(candidate.zip));
+    return this.summarize(
+      located,
+      (members) => pointConfidence(members, precise),
+      fiveDigitZip(candidate.zip),
+    );
   }
 
-  private async matchArea(areaId: string, zip: string | null, homeState: string | null): Promise<ResolvedMatch> {
+  private async matchArea(
+    areaId: string,
+    zip: string | null,
+    homeState: string | null,
+  ): Promise<ResolvedMatch> {
     const hits = (await this.deps.spatial.jurisdictionsIntersectingArea(areaId)).filter((hit) =>
       inHomeState(hit.state, homeState),
     );
@@ -334,7 +421,7 @@ export class LookupService {
     if (area && !hits.some((hit) => hit.id === area.id)) {
       hits.push({ id: area.id, level: area.level, type: area.type, state: area.state, share: 1 });
     }
-    if (hits.length === 0) throw new LocationNotFoundError();
+    if (!hits.some(isLocal)) throw new LocationNotFoundError(LOCATION_NOT_COVERED_MESSAGE);
     const located: Located[] = hits.map((hit) => ({
       id: hit.id,
       level: hit.level,
@@ -352,7 +439,13 @@ export class LookupService {
   ): Promise<ResolvedMatch> {
     const nation = this.deps.spatial.nation ? await this.deps.spatial.nation() : null;
     if (nation && !located.some((item) => item.id === nation.id)) {
-      located.unshift({ id: nation.id, level: nation.level, type: nation.type, name: nation.name, near: false });
+      located.unshift({
+        id: nation.id,
+        level: nation.level,
+        type: nation.type,
+        name: nation.name,
+        near: false,
+      });
     }
     const briefs = await this.deps.civic.jurisdictionBriefs(located.map((item) => item.id));
     const names = new Map(briefs.map((brief) => [brief.id, brief.name]));
@@ -401,6 +494,17 @@ export class LookupService {
   private async assembleCard(row: SavedLookup, ctx: ServiceContext, now: Date): Promise<CivicCard> {
     const detail = parseLevelDetail(row.levelDetail);
     if (!detail) throw new LookupNotFoundError();
+    const memberIds = [
+      ...new Set(detail.levels.flatMap((level) => level.members.map((member) => member.id))),
+    ];
+    const briefs = new Map(
+      (await this.deps.civic.jurisdictionBriefs(memberIds)).map((brief) => [brief.id, brief]),
+    );
+    // A saved lookup keeps the places it matched. Drop any that have since been retired.
+    const liveLevels = detail.levels.map((level) => ({
+      ...level,
+      members: level.members.filter((member) => briefs.has(member.id)),
+    }));
     const context: LookupContext = {
       token: row.token,
       method: row.method,
@@ -409,16 +513,19 @@ export class LookupService {
       confidence: row.confidence,
       jurisdictionIds: row.jurisdictionIds,
       partialLevels: row.partialLevels,
-      levels: detail.levels,
+      levels: liveLevels,
       expiresAt: row.expiresAt,
     };
-    const memberIds = [...new Set(detail.levels.flatMap((level) => level.members.map((member) => member.id)))];
-    const briefs = new Map(
-      (await this.deps.civic.jurisdictionBriefs(memberIds)).map((brief) => [brief.id, brief]),
-    );
-    const offices = (await this.deps.civic.officesForJurisdictions(row.jurisdictionIds)).slice().sort(compareOffices);
+    // Lookups saved before the nation jurisdiction existed do not list it, so add it here.
+    const nation = this.deps.spatial.nation ? await this.deps.spatial.nation() : null;
+    const jurisdictionIds = nation
+      ? [...new Set([...row.jurisdictionIds, nation.id])]
+      : row.jurisdictionIds;
+    const offices = (await this.deps.civic.officesForJurisdictions(jurisdictionIds))
+      .slice()
+      .sort(compareOffices);
     const officeIds = offices.map((office) => office.id);
-    const preview = (await this.deps.civic.servicesForLinks(row.jurisdictionIds, officeIds, 5))
+    const preview = (await this.deps.civic.servicesForLinks(jurisdictionIds, officeIds, 5))
       .slice(0, 5)
       .map(toServicePreview);
     const levels: CivicCardLevel[] = [];
@@ -474,12 +581,19 @@ export class LookupService {
     };
   }
 
-  private async geocodeCandidates(method: LookupMethod, input: ResolveLocationInput): Promise<Candidate[]> {
+  private async geocodeCandidates(
+    method: LookupMethod,
+    input: ResolveLocationInput,
+  ): Promise<Candidate[]> {
     try {
       if (method === 'DEVICE') {
         if (input.lat === undefined || input.lng === undefined) {
           throw new ValidationError('Latitude and longitude are both required.', [
-            { path: 'input.lat', code: 'custom', message: 'Latitude and longitude are both required.' },
+            {
+              path: 'input.lat',
+              code: 'custom',
+              message: 'Latitude and longitude are both required.',
+            },
           ]);
         }
         return await this.deps.geocoder.reverse(input.lat, input.lng);
@@ -540,8 +654,13 @@ export class LookupService {
 
   private readCandidate(token: string): { method: LookupMethod; candidate: Candidate } {
     const payload = verifyLink(this.deps.signingSecret, token, this.deps.clock.now());
-    if (!payload || payload.v !== '1' || !isLookupMethod(payload.method)) throw new CandidateExpiredError();
-    if (typeof payload.displayLabel !== 'string' || typeof payload.lat !== 'string' || typeof payload.lng !== 'string') {
+    if (!payload || payload.v !== '1' || !isLookupMethod(payload.method))
+      throw new CandidateExpiredError();
+    if (
+      typeof payload.displayLabel !== 'string' ||
+      typeof payload.lat !== 'string' ||
+      typeof payload.lng !== 'string'
+    ) {
       throw new CandidateExpiredError();
     }
     const lat = Number(payload.lat);
@@ -549,11 +668,19 @@ export class LookupService {
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) throw new CandidateExpiredError();
     const precision: Precision = isPrecision(payload.precision) ? payload.precision : 'APPROXIMATE';
     const country = typeof payload.country === 'string' ? payload.country : '';
-    const candidate: Candidate = { displayLabel: payload.displayLabel, lat, lng, country, precision };
+    const candidate: Candidate = {
+      displayLabel: payload.displayLabel,
+      lat,
+      lng,
+      country,
+      precision,
+    };
     if (typeof payload.zip === 'string' && payload.zip.length > 0) candidate.zip = payload.zip;
     if (typeof payload.city === 'string' && payload.city.length > 0) candidate.city = payload.city;
-    if (typeof payload.state === 'string' && payload.state.length > 0) candidate.state = payload.state;
-    if (typeof payload.placeId === 'string' && payload.placeId.length > 0) candidate.placeId = payload.placeId;
+    if (typeof payload.state === 'string' && payload.state.length > 0)
+      candidate.state = payload.state;
+    if (typeof payload.placeId === 'string' && payload.placeId.length > 0)
+      candidate.placeId = payload.placeId;
     return { method: payload.method, candidate };
   }
 
@@ -568,6 +695,11 @@ export class LookupService {
   private track(name: string, props: AnalyticsEventProps): void {
     this.deps.analytics.track(name, props);
   }
+}
+
+/** The nationwide jurisdiction matches every point, so it alone does not mean the place was found. */
+function isLocal(jurisdiction: { type: string }): boolean {
+  return jurisdiction.type !== 'NATION';
 }
 
 function isLookupMethod(value: unknown): value is LookupMethod {
@@ -600,7 +732,8 @@ function candidateForPlace(base: Candidate, place: PlaceMatch, places: PlaceMatc
 }
 
 function cityChoiceLabel(place: PlaceMatch, places: PlaceMatch[]): string {
-  const sameName = places.filter((item) => item.name.toLowerCase() === place.name.toLowerCase()).length > 1;
+  const sameName =
+    places.filter((item) => item.name.toLowerCase() === place.name.toLowerCase()).length > 1;
   const title = sameName && place.subtype ? `${place.name} (${place.subtype})` : place.name;
   return `${title}, ${place.state}`.slice(0, 200);
 }
@@ -626,7 +759,8 @@ function levelPlaceLabel(
   if (level === 'STATE') return member.name;
   const postal = postalCode(briefs.get(member.id)?.state);
   const stateName = postal ? (POSTAL_NAMES[postal] ?? postal) : null;
-  const titled = level === 'COUNTY' && !/county/i.test(member.name) ? `${member.name} County` : member.name;
+  const titled =
+    level === 'COUNTY' && !/county/i.test(member.name) ? `${member.name} County` : member.name;
   if (!stateName || titled.toLowerCase().includes(stateName.toLowerCase())) return titled;
   return `${titled}, ${stateName}`;
 }
@@ -722,17 +856,27 @@ function areaConfidence(members: Located[]): Confidence {
 
 function worst(values: Confidence[]): Confidence {
   if (values.length === 0) return 'UNRESOLVED';
-  return values.reduce((min, value) => (CONFIDENCE_RANK[value] < CONFIDENCE_RANK[min] ? value : min));
+  return values.reduce((min, value) =>
+    CONFIDENCE_RANK[value] < CONFIDENCE_RANK[min] ? value : min,
+  );
 }
 
 function compareOffices(
   left: { displayOrder: number; name: string; id: string },
   right: { displayOrder: number; name: string; id: string },
 ): number {
-  return left.displayOrder - right.displayOrder || left.name.localeCompare(right.name) || left.id.localeCompare(right.id);
+  return (
+    left.displayOrder - right.displayOrder ||
+    left.name.localeCompare(right.name) ||
+    left.id.localeCompare(right.id)
+  );
 }
 
-function levelNotice(coverage: Coverage, confidence: Confidence, members: LevelMember[]): string | null {
+function levelNotice(
+  coverage: Coverage,
+  confidence: Confidence,
+  members: LevelMember[],
+): string | null {
   if (confidence === 'MULTIPLE') {
     const groups = new Map<string, string[]>();
     for (const member of members) {

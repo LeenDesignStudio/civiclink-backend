@@ -68,6 +68,10 @@ const envSchema = z
       (value) => (value === undefined || value === '' ? undefined : value),
       z.coerce.number().int().positive().max(86_400).optional(),
     ),
+    LOOKUP_RATE_LIMIT_POINTS: z.preprocess(
+      (value) => (value === undefined || value === '' ? undefined : value),
+      z.coerce.number().int().positive().max(10_000).optional(),
+    ),
     GRAPHQL_INTROSPECTION: z
       .enum(['true', 'false'])
       .default('true')
@@ -155,6 +159,8 @@ const envSchema = z
       ...value,
       AUTH_RATE_LIMIT_POINTS: value.AUTH_RATE_LIMIT_POINTS ?? (development ? 200 : 20),
       AUTH_RATE_LIMIT_DURATION: value.AUTH_RATE_LIMIT_DURATION ?? (development ? 60 : 600),
+      // Searches per IP per 10 minutes. Local testing shares one IP, so development is looser.
+      LOOKUP_RATE_LIMIT_POINTS: value.LOOKUP_RATE_LIMIT_POINTS ?? (development ? 1000 : 30),
       CORS_ORIGINS: value.CORS_ORIGINS.split(',')
         .map((origin) => origin.trim())
         .filter((origin) => origin.length > 0),

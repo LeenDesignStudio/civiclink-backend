@@ -47,7 +47,7 @@ describe('congress and open states fixtures', () => {
     expect(records[0]?.fields.jurisdictionGeoid).toBe('24');
     expect(records[0]?.fields.officeKey).toBe('seat:senate:24:S000001');
     expect(records[0]?.matchKey).toBe('bioguide:S000001');
-    expect(records[0]?.fields.photoUrl).toBe('https://theunitedstates.io/images/congress/225x275/S000001.jpg');
+    expect(records[0]?.fields.photoUrl).toBe('https://unitedstates.github.io/images/congress/225x275/S000001.jpg');
     expect(records[0]?.fields.termStart).toBeUndefined();
   });
 
@@ -98,7 +98,7 @@ describe('congress and open states fixtures', () => {
     expect(row?.fields.phone).toBe('202-225-0008');
     expect(row?.fields.address).toBe('101 Independence Ave Washington DC 20515');
     expect(row?.fields.contactUrl).toBe('https://house.example.gov/contact');
-    expect(row?.fields.photoUrl).toBe('https://theunitedstates.io/images/congress/225x275/R000008.jpg');
+    expect(row?.fields.photoUrl).toBe('https://unitedstates.github.io/images/congress/225x275/R000008.jpg');
     const history = JSON.parse(row?.fields.termsJson ?? '[]') as Array<{ start: string | null; officeKey: string }>;
     expect(history.map((term) => term.start)).toEqual(['2013-01-03', '2015-01-03', '2025-01-03']);
     expect(history.map((term) => term.officeKey)).toEqual(['seat:cd:2408', 'seat:cd:2406', 'seat:cd:2408']);

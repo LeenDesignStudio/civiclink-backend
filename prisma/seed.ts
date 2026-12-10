@@ -1,3 +1,4 @@
+import '../src/config/load-integration-env.js';
 import { prisma } from '../src/db/prisma.js';
 import { env } from '../src/config/env.js';
 

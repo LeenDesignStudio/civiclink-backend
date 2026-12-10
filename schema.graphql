@@ -10,6 +10,11 @@ input AddCorrectionNoteInput {
   id: UUID!
 }
 
+type AddressSuggestion {
+  placeId: String
+  text: String
+}
+
 type AdminActivity {
   createdAt: DateTime
   entityId: ID
@@ -460,8 +465,19 @@ type AdminOfficeTiles {
 }
 
 type AdminOfficial {
+  """Plain-text biography. Paragraphs are separated by a blank line."""
+  bio: String
+
+  """Full state name."""
+  birthState: String
   displayId: String
   displayName: String
+
+  """Schools and degrees, in display order."""
+  education: [String!]
+
+  """The official's own email, when it differs from the office email."""
+  email: String
   firstElectedYear: Int
   freshness: Freshness
   freshnessNote: String
@@ -470,11 +486,22 @@ type AdminOfficial {
   id: ID
   lastUpdatedAt: DateTime
   party: String
+
+  """The official's own phone, when it differs from the office phone."""
+  phone: String
   photoUrl: String
+
+  """
+  Career history, newest first: current positions, then by start year descending.
+  """
+  positions: [OfficialPosition!]
   slug: String
   sourceId: ID
   sourceRecordUrl: String
   status: RecordStatus
+
+  """Start date of the current term."""
+  termStart: DateTime
   terms: [AdminOfficialTerm!]
   useOfficeAddress: Boolean
   website: String
@@ -1186,6 +1213,9 @@ type JurisdictionRef {
   name: String
   state: String
   type: JurisdictionType
+
+  """Official website of the jurisdiction (absolute https URL)."""
+  website: URL
 }
 
 enum JurisdictionType {
@@ -1254,6 +1284,9 @@ type MarkNotificationsReadPayload {
 
 type Me {
   activeSessionCount: Int
+  address: String
+  city: String
+  country: String
   currentPrivacyVersion: String
   currentTermsVersion: String
   displayName: String
@@ -1261,10 +1294,12 @@ type Me {
   id: ID
   marketingOptIn: Boolean
   provider: String
+  state: String
   status: String
   subscription: SubscriptionSummary
   termsAccepted: Boolean
   unreadCount: Int
+  zipCode: String
 }
 
 type MePayload {
@@ -1445,14 +1480,36 @@ input OfficeAddressInput {
 }
 
 type OfficeHolder {
+  """Plain-text biography. Paragraphs are separated by a blank line."""
+  bio: String
+
+  """Full state name."""
+  birthState: String
   displayName: String
+
+  """Schools and degrees, in display order."""
+  education: [String!]
   electedYear: Int
+
+  """The official's own email, when it differs from the office email."""
+  email: String
   fullName: String
   id: ID
   party: String
+
+  """The official's own phone, when it differs from the office phone."""
+  phone: String
   photoUrl: URL
+
+  """
+  Career history, newest first: current positions, then by start year descending.
+  """
+  positions: [OfficialPosition!]
   slug: String
   termEnd: DateTime
+
+  """Start date of the current term."""
+  termStart: DateTime
 }
 
 type OfficeTerm {
@@ -1478,20 +1535,58 @@ enum OfficeType {
 }
 
 type Official {
+  """Plain-text biography. Paragraphs are separated by a blank line."""
+  bio: String
+
+  """Full state name."""
+  birthState: String
   displayName: String
+
+  """Schools and degrees, in display order."""
+  education: [String!]
   electedYear: Int
+
+  """The official's own email, when it differs from the office email."""
+  email: String
   freshness: Freshness
   fullName: String
   id: ID
   lastUpdatedAt: DateTime
   party: String
+
+  """The official's own phone, when it differs from the office phone."""
+  phone: String
   photoUrl: URL
+
+  """
+  Career history, newest first: current positions, then by start year descending.
+  """
+  positions: [OfficialPosition!]
   redirectOfficeSlug: String
   slug: String
   source: CivicSource
   termEnd: DateTime
+
+  """Start date of the current term."""
+  termStart: DateTime
   website: URL
   whyItApplies: String
+}
+
+"""One entry in an official's career history."""
+type OfficialPosition {
+  """Null means the position is current."""
+  endYear: Int
+  id: ID
+  startYear: Int
+  title: String
+}
+
+input OfficialPositionInput {
+  """Leave null for a current position."""
+  endYear: Int
+  startYear: Int
+  title: String!
 }
 
 type OpenCorrectionBrief {
@@ -1537,6 +1632,10 @@ type PortalSessionPayload {
 }
 
 type Query {
+  """
+  Up to five US places or addresses matching what the user has typed (3 characters or more).
+  """
+  addressSuggestions(query: String!): [AddressSuggestion!]
   adminActivity(after: String, first: Int): AdminActivityConnection
   adminAlert(id: UUID!): AdminAlert
   adminAlertTiles: AlertTiles
@@ -1577,6 +1676,11 @@ type Query {
   civicCard(token: String!): CivicCard
   confirmLocationCandidate(candidateToken: String!): ResolveLocationResult
   follows(after: String, first: Int): FollowConnection
+
+  """
+  The Governor office of every state, one per state, sorted by state code. Use jurisdiction.state to key a map. currentHolder is null when the seat is vacant or unknown; states with no record are omitted.
+  """
+  governors: [Office!]
   health: String
   integrationSettings: [IntegrationSetting!]
   invoices(after: String, first: Int): InvoiceConnection
@@ -1599,6 +1703,14 @@ type Query {
   services(after: String, categoryId: ID, first: Int, jurisdictionId: ID, lookupToken: String, officeId: ID): ServiceConnection
   siteConfig: SiteConfig
   siteDeploy: SiteDeploy
+
+  """
+  A state's congressional delegation: its two U.S. Senator offices, then one U.S. Representative office per congressional district, sorted by district number (at-large seats are district 0). currentHolder is null when the seat is vacant or unknown. Returns an empty list for an unknown state code.
+  """
+  stateDelegation(
+    """Two-letter state code, e.g. "TX"."""
+    state: String!
+  ): [Office!]!
   subscription: Subscription
   unreadNotificationCount: Int
 }
@@ -2063,8 +2175,21 @@ input UpsertOfficeInput {
 }
 
 input UpsertOfficialInput {
+  """
+  Plain text, no HTML. Separate paragraphs with a blank line. Omit to keep, null to clear.
+  """
+  bio: String
+
+  """Full state name. Omit to keep, null to clear."""
+  birthState: String
   correctionId: ID
   displayName: String
+
+  """Replaces the list. Omit to keep, [] or null to clear."""
+  education: [String!]
+
+  """Official's own email. Omit to keep, null to clear."""
+  email: String
   freshnessNote: String
   freshnessOverride: FreshnessOverride
   fullName: String!
@@ -2072,9 +2197,20 @@ input UpsertOfficialInput {
   lastUpdatedAt: DateTime!
   notifyFollowers: Boolean
   party: String
+
+  """Official's own phone. Omit to keep, null to clear."""
+  phone: String
   photoUrl: String
+
+  """Replaces the whole career history. Omit to keep, [] or null to clear."""
+  positions: [OfficialPositionInput!]
   sourceId: ID!
   sourceRecordUrl: String
+
+  """
+  Start date of the official's current term. Omit to keep, null to clear.
+  """
+  termStart: DateTime
   useOfficeAddress: Boolean
   website: String
 }

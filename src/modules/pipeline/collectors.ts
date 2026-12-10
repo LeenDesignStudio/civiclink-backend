@@ -1,5 +1,5 @@
 import { isAppError, UpstreamError, ValidationError } from '../../lib/errors.js';
-import { extractElements, extractField, textContent } from './html.js';
+import { extractElements, extractField, extractSpans, textContent } from './html.js';
 import { robotsDisallows } from './robots.js';
 import {
   DEFAULT_TIGER_YEAR,
@@ -37,6 +37,7 @@ import {
   type PersonRole,
 } from './openstates-yaml.js';
 import { executivesCollector } from './executives.js';
+import { legislatorPhotos } from './legislature-photos.js';
 import { chamberKind, seatFields } from './seats.js';
 import { historyJson, type HistoryTerm } from './term-years.js';
 
@@ -44,11 +45,7 @@ const snapshotConfigs = new WeakMap<RawSnapshot, SourceConfig>();
 const tigerPrepared = new WeakMap<RawSnapshot, NormalisedRecord[]>();
 const decoder = new TextDecoder();
 
-async function load(
-  ctx: CollectorContext,
-  url: string,
-  timeoutMs = 60_000,
-): Promise<HttpResult> {
+async function load(ctx: CollectorContext, url: string, timeoutMs = 60_000): Promise<HttpResult> {
   let response: HttpResult;
   try {
     response = await ctx.fetch.get(url, {
@@ -103,13 +100,20 @@ export const tigerCollector: Collector = {
       } catch (err) {
         if (isAppError(err) && !(err instanceof UpstreamError)) throw err;
         const timedOut = err instanceof UpstreamError && err.message === 'Download timed out.';
-        throw new UpstreamError(timedOut ? `Boundary download timed out for ${layer.id}.` : `Boundary download failed for ${layer.id}.`);
+        throw new UpstreamError(
+          timedOut
+            ? `Boundary download timed out for ${layer.id}.`
+            : `Boundary download failed for ${layer.id}.`,
+        );
       }
       if (response.status === 404 && layer.missingOk) {
         notes.push(`${layer.id} skipped: Census has no file for this state.`);
         continue;
       }
-      if (response.status !== 200) throw new UpstreamError(`Boundary download failed for ${layer.id} (HTTP ${response.status}).`);
+      if (response.status !== 200)
+        throw new UpstreamError(
+          `Boundary download failed for ${layer.id} (HTTP ${response.status}).`,
+        );
       const size = response.contentLength ?? response.body.byteLength;
       if (size > ctx.maxBytes) {
         if (layer.skipOverCap) {
@@ -118,8 +122,15 @@ export const tigerCollector: Collector = {
         }
         throw new ValidationError(`Download exceeded the size cap for ${layer.id}.`);
       }
+      // An optional layer that comes back as a web page (the Census firewall's "Request Rejected")
+      // is skipped like a missing one; a required layer still fails the run.
+      if (layer.missingOk && !isZipType(response.contentType)) {
+        notes.push(`${layer.id} skipped: Census did not return the file.`);
+        continue;
+      }
       assertZip(response.contentType);
-      if (layer.clip && !stateClip) throw new ValidationError('State boundary is required before ZCTA.');
+      if (layer.clip && !stateClip)
+        throw new ValidationError('State boundary is required before ZCTA.');
       const geojson = await ctx.convertZip({
         zip: response.body,
         layer: layer.id,
@@ -137,9 +148,16 @@ export const tigerCollector: Collector = {
       for (const feature of featuresOf(parsed)) {
         const props = objectOf(feature.properties);
         if (!keepTigerFeature(props, layer.id, postal, fips)) continue;
-        features.push({ geometry: feature.geometry, properties: { ...props, tigerLayer: layer.id } });
+        features.push({
+          geometry: feature.geometry,
+          properties: { ...props, tigerLayer: layer.id },
+        });
       }
-      files.push({ id: layer.id, sha256: sha256Bytes(response.body), bytes: response.body.byteLength });
+      files.push({
+        id: layer.id,
+        sha256: sha256Bytes(response.body),
+        bytes: response.body.byteLength,
+      });
     }
     const snap = snapshotFrom(tigerManifest(files), 'application/json');
     if (notes.length > 0) snap.notice = notes.join(' ');
@@ -181,7 +199,10 @@ export const congressCollector: Collector = {
   },
   normalise(raw) {
     const text = decoder.decode(raw.body);
-    const parsed: unknown = text.trim().startsWith('[') || text.trim().startsWith('{') ? JSON.parse(text) : parseSimpleYaml(text);
+    const parsed: unknown =
+      text.trim().startsWith('[') || text.trim().startsWith('{')
+        ? JSON.parse(text)
+        : parseSimpleYaml(text);
     const rows = Array.isArray(parsed) ? parsed : [];
     const want = snapshotConfigs.get(raw)?.state?.toUpperCase();
     const records: NormalisedRecord[] = [];
@@ -264,62 +285,98 @@ export const openStatesCollector: Collector = {
   async fetch(ctx) {
     const response = await load(ctx, openStatesUrl(ctx.source.config, ctx.source.url));
     const people = await loadOpenStatesYaml(ctx);
-    const body = people.length > 0 ? encodePeopleEnvelope(decoder.decode(response.body), people) : response.body;
+    const body =
+      people.length > 0
+        ? encodePeopleEnvelope(decoder.decode(response.body), people)
+        : response.body;
     const snap = snapshotFrom(body, people.length > 0 ? 'application/json' : 'text/csv');
     snapshotConfigs.set(snap, ctx.source.config);
+    const state = ctx.source.config.state?.trim().toUpperCase();
+    if (state) {
+      const photos = await legislatorPhotos(
+        ctx.fetch,
+        state,
+        openStatesRecords(snap),
+        ctx.userAgent ?? USER_AGENT,
+      );
+      extraPhotos.set(snap, photos);
+      // A newly found photo changes the result, so it must change the checksum too.
+      snap.sha256 = sha256Bytes(
+        new TextEncoder().encode(`${snap.sha256}:${JSON.stringify([...photos])}`),
+      );
+    }
     return snap;
   },
   normalise(raw) {
-    const want = snapshotConfigs.get(raw)?.state?.toUpperCase();
-    const envelope = readPeopleEnvelope(raw.body);
-    const people = personById(envelope.people);
-    const records: NormalisedRecord[] = [];
-    for (const row of parseCsv(envelope.csv)) {
-      const id = row.id ?? row.openstates_id;
-      const fullName = row.name ?? row.full_name;
-      if (!id || !fullName) continue;
-      const stateColumn = row.state;
-      if (want && stateColumn && stateColumn.toUpperCase() !== want) continue;
-      const state = stateColumn ?? want ?? null;
-      const reviewed = reviewEmail(row.email ?? null, fullName);
-      const chamber = chamberKind(row.current_chamber ?? row.chamber ?? null);
-      const district = row.current_district ?? row.district ?? null;
-      const dated = rolesForSeat(people.get(id), chamber, district);
-      const seat = seatFields({
-        state,
-        kind: chamber,
-        district,
-        senateClass: null,
-        stateRank: null,
-        personKey: id,
-        start: dated.current?.start ?? null,
-        end: dated.current?.end ?? null,
-        email: reviewed.publish,
-        photoUrl: row.image ?? null,
-        website: firstHttps(row.links ?? null),
-        phone: row.capitol_voice ?? row.district_voice ?? row.voice ?? null,
-        capitolAddress: row.capitol_address ?? null,
-        districtAddress: row.district_address ?? null,
-      });
-      const past = historyJson(
-        openStatesHistory(state, id, chamber, dated.current ? [...dated.earlier, dated.current] : dated.earlier),
-      );
-      records.push({
-        matchKey: `openstates:${id}`,
-        entityType: 'OFFICIAL',
-        fields: {
-          fullName,
-          party: row.party ?? row.current_party ?? null,
-          state,
-          ...seat,
-          ...(past ? { termsJson: past } : {}),
-          ...(reviewed.review ? { emailReview: reviewed.review } : {}),
-        },
-      });
+    const records = openStatesRecords(raw);
+    const photos = extraPhotos.get(raw);
+    if (photos) {
+      for (const record of records) {
+        const url = photos.get(record.matchKey);
+        if (url && !record.fields.photoUrl) record.fields.photoUrl = url;
+      }
     }
     return records;
   },
 };
+
+const extraPhotos = new WeakMap<RawSnapshot, Map<string, string>>();
+
+function openStatesRecords(raw: RawSnapshot): NormalisedRecord[] {
+  const want = snapshotConfigs.get(raw)?.state?.toUpperCase();
+  const envelope = readPeopleEnvelope(raw.body);
+  const people = personById(envelope.people);
+  const records: NormalisedRecord[] = [];
+  for (const row of parseCsv(envelope.csv)) {
+    const id = row.id ?? row.openstates_id;
+    const fullName = row.name ?? row.full_name;
+    if (!id || !fullName) continue;
+    const stateColumn = row.state;
+    if (want && stateColumn && stateColumn.toUpperCase() !== want) continue;
+    const state = stateColumn ?? want ?? null;
+    const reviewed = reviewEmail(row.email ?? null, fullName);
+    const chamber = chamberKind(row.current_chamber ?? row.chamber ?? null);
+    const district = row.current_district ?? row.district ?? null;
+    const dated = rolesForSeat(people.get(id), chamber, district);
+    const seat = seatFields({
+      state,
+      kind: chamber,
+      district,
+      senateClass: null,
+      stateRank: null,
+      personKey: id,
+      start: dated.current?.start ?? null,
+      end: dated.current?.end ?? null,
+      email: reviewed.publish,
+      photoUrl: row.image ?? null,
+      website: firstHttps(row.links ?? null),
+      phone: row.capitol_voice ?? row.district_voice ?? row.voice ?? null,
+      capitolAddress: row.capitol_address ?? null,
+      districtAddress: row.district_address ?? null,
+    });
+    const past = historyJson(
+      openStatesHistory(
+        state,
+        id,
+        chamber,
+        dated.current ? [...dated.earlier, dated.current] : dated.earlier,
+      ),
+    );
+    records.push({
+      matchKey: `openstates:${id}`,
+      entityType: 'OFFICIAL',
+      fields: {
+        fullName,
+        party: row.party ?? row.current_party ?? null,
+        state,
+        ...seat,
+        ...(past ? { termsJson: past } : {}),
+        ...(reviewed.review ? { emailReview: reviewed.review } : {}),
+      },
+    });
+  }
+  return records;
+}
 
 function openStatesHistory(
   state: string | null,
@@ -440,6 +497,11 @@ export const pageCollector: Collector = {
     const response = await load(ctx, pageUrl.toString());
     if (response.body.byteLength <= ctx.maxBytes) assertPage(response.contentType);
     const snap = snapshotFrom(response.body, response.contentType || 'text/html');
+    // The checksum covers the page and the source settings, so a new selector (such as a photo)
+    // re-reads an unchanged page once instead of being skipped.
+    snap.sha256 = sha256Bytes(
+      new TextEncoder().encode(`${snap.sha256}:${JSON.stringify(ctx.source.config)}`),
+    );
     snapshotConfigs.set(snap, ctx.source.config);
     return snap;
   },
@@ -449,28 +511,51 @@ export const pageCollector: Collector = {
     const html = decoder.decode(raw.body);
     const item = config?.item ?? (config?.selectors ? { tag: 'article' } : DEFAULT_ITEM);
     const fields = pageFields(config);
-    const blocks = extractElements(html, item);
+    const blocks =
+      config?.itemSpan === 'untilNext' ? extractSpans(html, item) : extractElements(html, item);
     const records: NormalisedRecord[] = [];
     const officeId = config?.officeId && isUuid(config.officeId) ? config.officeId : undefined;
-    for (const block of blocks) {
-      const fullName = cleanValue(extractField(block, fields.fullName ?? DEFAULT_FIELDS.fullName ?? { tag: 'h2' }), 'text');
-      if (!fullName) continue;
-      const title = fields.title ? cleanValue(extractField(block, fields.title), 'text') : undefined;
-      const phone = fields.phone ? cleanValue(extractField(block, fields.phone), 'phone') : undefined;
-      const email = fields.email ? cleanValue(extractField(block, fields.email), 'email') : undefined;
-      const address = fields.address ? cleanValue(extractField(block, fields.address), 'text') : undefined;
+    const people = blocks.flatMap((block) => {
+      const fullName = personName(
+        cleanValue(
+          extractField(block, fields.fullName ?? DEFAULT_FIELDS.fullName ?? { tag: 'h2' }),
+          'text',
+        ),
+      );
+      if (!fullName) return [];
+      const title = fields.title ? pageTitle(block, fields.title, config?.titleMatch) : undefined;
+      return [{ block, fullName, title, officeName: pageOfficeName(config, title) }];
+    });
+    const seats = new SeatNamer(people.map((person) => person.officeName));
+    for (const { block, fullName, title, officeName } of people) {
+      const phone = fields.phone
+        ? cleanValue(extractField(block, fields.phone), 'phone')
+        : undefined;
+      // The first link in a card is often a profile or map link, so take the first one that is an email address.
+      const email = fields.email
+        ? (extractElements(block, fields.email)
+            .map((value) => cleanValue(value, 'email'))
+            .find((value) => value !== null) ?? null)
+        : undefined;
+      const address = fields.address
+        ? cleanValue(extractField(block, fields.address), 'text')
+        : undefined;
+      const photoUrl = fields.photo
+        ? pagePhotoUrl(extractField(block, fields.photo), config?.pageUrl)
+        : undefined;
       const matchKey = config?.jurisdictionGeoid
         ? `page:${config.jurisdictionGeoid}:${fullName.toLowerCase()}`
         : `page:${fullName.toLowerCase()}`;
       const directory = JSON.stringify({
         officeId: officeId ?? null,
-        officeName: (config?.officeName ?? title ?? 'Office').slice(0, 150),
+        officeName: seats.next(officeName).slice(0, 150),
         jurisdictionGeoid: config?.jurisdictionGeoid ?? null,
         fullName,
         title: title ?? null,
         phone: phone ?? null,
         email: email ?? null,
         address: address ?? null,
+        ...(photoUrl ? { photoUrl } : {}),
       });
       records.push({
         matchKey,
@@ -507,7 +592,13 @@ export const pageCollector: Collector = {
 };
 
 export function collectorFor(key: string): Collector | undefined {
-  return [tigerCollector, congressCollector, openStatesCollector, executivesCollector, pageCollector].find((item) => item.key === key);
+  return [
+    tigerCollector,
+    congressCollector,
+    openStatesCollector,
+    executivesCollector,
+    pageCollector,
+  ].find((item) => item.key === key);
 }
 
 export function isKnownCollector(key: string): boolean {
@@ -532,14 +623,17 @@ function pageFields(config: SourceConfig | undefined): Record<string, Selector> 
   if (selectors?.phone) fields.phone = selectors.phone;
   if (selectors?.email) fields.email = selectors.email;
   if (selectors?.address) fields.address = selectors.address;
+  if (selectors?.photo) fields.photo = selectors.photo;
   return fields;
 }
 
-function assertZip(contentType: string): void {
+function isZipType(contentType: string): boolean {
   const type = contentType.toLowerCase();
-  if (type.includes('html') || type.includes('json') || type.startsWith('text/')) {
-    throw new ValidationError('Download was not a boundary file.');
-  }
+  return !(type.includes('html') || type.includes('json') || type.startsWith('text/'));
+}
+
+function assertZip(contentType: string): void {
+  if (!isZipType(contentType)) throw new ValidationError('Download was not a boundary file.');
 }
 
 function assertPage(contentType: string): void {
@@ -553,14 +647,102 @@ function cleanValue(value: string | undefined, kind: 'text' | 'email' | 'phone')
   const text = textContent(value).trim();
   if (!text) return null;
   if (kind === 'email') {
-    const email = text.replace(/^mailto:/i, '').split('?')[0]?.trim() ?? '';
-    return email.length > 0 ? email : null;
+    const email =
+      text
+        .replace(/^mailto:/i, '')
+        .split('?')[0]
+        ?.trim() ?? '';
+    return email.includes('@') ? email : null;
   }
   if (kind === 'phone') {
     const phone = text.replace(/^tel:/i, '').trim();
     return phone.length > 0 ? phone : null;
   }
   return text;
+}
+
+const LEADERSHIP_SUFFIX =
+  /,\s*(?:council\s+)?(?:vice[\s-]+)?(?:president|chair(?:man|woman|person)?|mayor|pro\s+tem(?:pore)?)\b.*$/i;
+
+/** "Marilyn Balcombe, President" is Marilyn Balcombe. The name stays the same when the leadership changes. */
+function personName(value: string | null): string | null {
+  if (!value) return null;
+  const name = tidyHyphens(value.replace(LEADERSHIP_SUFFIX, '').trim());
+  return name && name.length > 0 ? name : null;
+}
+
+/** "At - Large" and "Fani- González" are typing slips for "At-Large" and "Fani-González". */
+function tidyHyphens(value: string | null): string | null {
+  return value ? value.replace(/(\p{L})\s*-\s*(?=\p{L})/gu, '$1-') : value;
+}
+
+function pageTitle(block: string, selector: Selector, pattern: string | undefined): string | null {
+  if (!pattern) return tidyHyphens(cleanValue(extractField(block, selector), 'text'));
+  let match: RegExp;
+  try {
+    match = new RegExp(pattern, 'i');
+  } catch {
+    return null;
+  }
+  for (const value of extractElements(block, selector)) {
+    const text = tidyHyphens(cleanValue(value, 'text'));
+    if (text && match.test(text)) return text;
+  }
+  return null;
+}
+
+/**
+ * An <img src> as an absolute https URL. Next.js sites serve "/_next/image?url=<original>", so the
+ * original file is used instead of the resizing proxy.
+ */
+function pagePhotoUrl(src: string | undefined, pageUrl: string | undefined): string | null {
+  const raw = src?.replace(/&amp;/g, '&').trim();
+  if (!raw || raw.startsWith('data:')) return null;
+  let url: URL;
+  try {
+    url = new URL(raw, pageUrl);
+  } catch {
+    return null;
+  }
+  if (url.pathname === '/_next/image') {
+    const original = url.searchParams.get('url');
+    if (original) {
+      try {
+        url = new URL(original, url);
+      } catch {
+        return null;
+      }
+    }
+  }
+  return url.protocol === 'https:' && url.href.length <= 2048 ? url.href : null;
+}
+
+function pageOfficeName(
+  config: SourceConfig | undefined,
+  title: string | null | undefined,
+): string {
+  if (config?.officeName) return config.officeName;
+  if (config?.officePrefix) return title ? `${config.officePrefix}, ${title}` : config.officePrefix;
+  return title ?? 'Office';
+}
+
+/**
+ * An office is one seat. When a page lists several people for the same seat name, such as four
+ * "At-Large" councilmembers, they get "(Seat 1)", "(Seat 2)" ... in page order, so none replaces another.
+ */
+class SeatNamer {
+  private readonly totals = new Map<string, number>();
+  private readonly seen = new Map<string, number>();
+
+  constructor(names: string[] = []) {
+    for (const name of names) this.totals.set(name, (this.totals.get(name) ?? 0) + 1);
+  }
+
+  next(name: string): string {
+    const count = (this.seen.get(name) ?? 0) + 1;
+    this.seen.set(name, count);
+    return count > 1 || (this.totals.get(name) ?? 0) > 1 ? `${name} (Seat ${count})` : name;
+  }
 }
 
 function isUuid(value: string): boolean {
@@ -588,8 +770,16 @@ function absorbTigerGeoJson(
 }
 
 function featuresOf(value: unknown): TigerFeature[] {
-  if (!value || typeof value !== 'object' || !('features' in value) || !Array.isArray(value.features)) return [];
-  return value.features.filter((item): item is TigerFeature => Boolean(item) && typeof item === 'object');
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    !('features' in value) ||
+    !Array.isArray(value.features)
+  )
+    return [];
+  return value.features.filter(
+    (item): item is TigerFeature => Boolean(item) && typeof item === 'object',
+  );
 }
 
 function objectOf(value: unknown): Record<string, unknown> {
@@ -666,7 +856,11 @@ export function parseSimpleYaml(text: string): unknown[] {
     return frames[frames.length - 1]?.record;
   };
 
-  const openMap = (owner: Record<string, unknown>, opened: { key: string; child: Record<string, unknown> }, keyIndent: number) => {
+  const openMap = (
+    owner: Record<string, unknown>,
+    opened: { key: string; child: Record<string, unknown> },
+    keyIndent: number,
+  ) => {
     frames.push({ indent: keyIndent, record: opened.child });
     pending = { indent: keyIndent, owner, key: opened.key };
   };
@@ -693,7 +887,9 @@ export function parseSimpleYaml(text: string): unknown[] {
 
     if (line.startsWith('- ')) {
       if (!pending || indent < pending.indent) continue;
-      const items = Array.isArray(pending.owner[pending.key]) ? (pending.owner[pending.key] as unknown[]) : [];
+      const items = Array.isArray(pending.owner[pending.key])
+        ? (pending.owner[pending.key] as unknown[])
+        : [];
       pending.owner[pending.key] = items;
       const body = line.slice(2).trim();
       if (body.includes(':')) {
@@ -724,7 +920,10 @@ function joinName(name: Record<string, unknown>): string | null {
   return full.length > 0 ? full : null;
 }
 
-function assignKey(target: Record<string, unknown>, body: string): { key: string; child: Record<string, unknown> } | undefined {
+function assignKey(
+  target: Record<string, unknown>,
+  body: string,
+): { key: string; child: Record<string, unknown> } | undefined {
   const split = body.indexOf(':');
   if (split <= 0) return undefined;
   const key = body.slice(0, split).trim();

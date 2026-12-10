@@ -14,6 +14,8 @@ import type {
   AdminServiceRecord,
   JurisdictionBrief,
   JurisdictionRecord,
+  JurisdictionRef,
+  OfficialBioDto,
   OfficeAddressDto,
   OfficeRecord,
   OfficialRecord,
@@ -26,6 +28,7 @@ import type {
 } from './civic.dto.js';
 import type {
   OfficeAddressInput,
+  OfficialPositionInput,
   UpsertJurisdictionInput,
   UpsertOfficeInput,
   UpsertOfficialInput,
@@ -124,6 +127,8 @@ export interface CivicStore {
   listCurrentLegal(): Promise<LegalVersionDto[]>;
   jurisdictionBriefs(ids: string[]): Promise<JurisdictionBrief[]>;
   officesForJurisdictions(ids: string[]): Promise<OfficeRecord[]>;
+  governorOffices(): Promise<OfficeRecord[]>;
+  stateDelegationOffices(state: string): Promise<OfficeRecord[]>;
   servicesForLinks(jurisdictionIds: string[], officeIds: string[], limit: number): Promise<ServiceRecord[]>;
   findJurisdiction(id: string): Promise<JurisdictionRecord | null>;
   listAdminJurisdictions(query: JurisdictionAdminQuery): Promise<{ rows: AdminJurisdictionNode[]; totalCount: number }>;
@@ -219,6 +224,118 @@ function legalKind(kind: string): 'TERMS' | 'PRIVACY' | null {
   return null;
 }
 
+const jurisdictionRefSelect = {
+  id: true,
+  name: true,
+  level: true,
+  type: true,
+  districtCode: true,
+  state: true,
+  website: true,
+} as const;
+
+/** Only absolute https URLs are published; anything else reads as unknown. */
+function httpsOnly(value: string | null): string | null {
+  if (!value) return null;
+  try {
+    return new URL(value).protocol === 'https:' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function mapJurisdictionRef(row: Omit<JurisdictionRef, 'website'> & { website: string | null }): JurisdictionRef {
+  return {
+    id: row.id,
+    name: row.name,
+    level: row.level,
+    type: row.type,
+    districtCode: row.districtCode,
+    state: row.state,
+    website: httpsOnly(row.website),
+  };
+}
+
+/**
+ * Selected inside the existing office and official queries, so Prisma loads every
+ * official's positions in one batched query per request, not one per office.
+ */
+const officialBioSelect = {
+  bio: true,
+  education: true,
+  birthState: true,
+  phone: true,
+  email: true,
+  positions: { select: { id: true, title: true, startYear: true, endYear: true, sortOrder: true } },
+} as const;
+
+interface OfficialBioRow {
+  bio: string | null;
+  education: string[];
+  birthState: string | null;
+  phone: string | null;
+  email: string | null;
+  positions: Array<{ id: string; title: string; startYear: number | null; endYear: number | null; sortOrder: number }>;
+}
+
+function blankToNull(value: string | null): string | null {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : null;
+}
+
+/** District number from a congressional district code such as "4807" (TX-7) or "0200" (at-large, 0). */
+function districtNumber(code: string | null): number {
+  if (!code || !/^\d{3,4}$/.test(code)) return Number.MAX_SAFE_INTEGER;
+  return Number(code.slice(-2));
+}
+
+/** Senators first (by class, from the office name), then representatives by district number. */
+export function sortDelegation(offices: OfficeRecord[]): OfficeRecord[] {
+  const senate = (office: OfficeRecord) => (office.jurisdiction.type === 'CONGRESSIONAL_DISTRICT' ? 1 : 0);
+  return [...offices].sort(
+    (a, b) =>
+      senate(a) - senate(b) ||
+      districtNumber(a.jurisdiction.districtCode) - districtNumber(b.jurisdiction.districtCode) ||
+      a.name.localeCompare(b.name) ||
+      a.id.localeCompare(b.id),
+  );
+}
+
+/** Current positions first, then newest start year; unknown years last. */
+export function sortPositions<T extends { startYear: number | null; endYear: number | null; sortOrder: number }>(
+  rows: T[],
+): T[] {
+  return [...rows].sort((a, b) => {
+    const current = Number(b.endYear === null) - Number(a.endYear === null);
+    if (current !== 0) return current;
+    const start = (b.startYear ?? -Infinity) - (a.startYear ?? -Infinity);
+    if (start !== 0 && !Number.isNaN(start)) return start;
+    const end = (b.endYear ?? -Infinity) - (a.endYear ?? -Infinity);
+    if (end !== 0 && !Number.isNaN(end)) return end;
+    return a.sortOrder - b.sortOrder;
+  });
+}
+
+function mapBio(row: OfficialBioRow): OfficialBioDto {
+  const education = row.education.map((entry) => entry.trim()).filter(Boolean);
+  return {
+    bio: blankToNull(row.bio),
+    education: education.length > 0 ? education : null,
+    birthState: blankToNull(row.birthState),
+    phone: blankToNull(row.phone),
+    email: blankToNull(row.email),
+    positions:
+      row.positions.length > 0
+        ? sortPositions(row.positions).map((position) => ({
+            id: position.id,
+            title: position.title,
+            startYear: position.startYear,
+            endYear: position.endYear,
+          }))
+        : null,
+  };
+}
+
 const officeSelect = {
   id: true,
   slug: true,
@@ -236,9 +353,7 @@ const officeSelect = {
   lastUpdatedAt: true,
   freshnessOverride: true,
   source: { select: { name: true, url: true, freshnessDays: true } },
-  jurisdiction: {
-    select: { id: true, name: true, level: true, type: true, districtCode: true, state: true },
-  },
+  jurisdiction: { select: jurisdictionRefSelect },
   addresses: {
     orderBy: { sortOrder: 'asc' as const },
     select: {
@@ -257,6 +372,7 @@ const officeSelect = {
     take: 1,
     select: {
       status: true,
+      termStart: true,
       termEnd: true,
       electedYear: true,
       official: {
@@ -268,6 +384,7 @@ const officeSelect = {
           party: true,
           photoUrl: true,
           status: true,
+          ...officialBioSelect,
         },
       },
     },
@@ -313,13 +430,14 @@ function mapOffice(row: {
   lastUpdatedAt: Date;
   freshnessOverride: 'NONE' | 'FORCE_CURRENT' | 'FORCE_OUTDATED';
   source: { name: string; url: string; freshnessDays: number };
-  jurisdiction: OfficeRecord['jurisdiction'];
+  jurisdiction: Omit<JurisdictionRef, 'website'> & { website: string | null };
   addresses: OfficeAddressDto[];
   terms: Array<{
     status: TermStatus;
+    termStart: Date | null;
     termEnd: Date | null;
     electedYear: number | null;
-    official: {
+    official: OfficialBioRow & {
       id: string;
       slug: string;
       fullName: string;
@@ -352,18 +470,12 @@ function mapOffice(row: {
       url: row.source.url,
       freshnessDays: row.source.freshnessDays,
     },
-    jurisdiction: {
-      id: row.jurisdiction.id,
-      name: row.jurisdiction.name,
-      level: row.jurisdiction.level,
-      type: row.jurisdiction.type,
-      districtCode: row.jurisdiction.districtCode,
-      state: row.jurisdiction.state,
-    },
+    jurisdiction: mapJurisdictionRef(row.jurisdiction),
     addresses: row.addresses.map(mapAddress),
     currentTerm: term
       ? {
           status: term.status,
+          termStart: term.termStart,
           termEnd: term.termEnd,
           electedYear: term.electedYear,
           official: {
@@ -374,6 +486,7 @@ function mapOffice(row: {
             party: term.official.party,
             photoUrl: term.official.photoUrl,
             status: term.official.status,
+            ...mapBio(term.official),
           },
         }
       : null,
@@ -489,6 +602,46 @@ export class CivicRepo implements CivicStore {
     });
   }
 
+  /**
+   * A state's congressional delegation in one batched query: its U.S. Senator offices,
+   * then one U.S. Representative office per congressional district, by district number.
+   */
+  stateDelegationOffices(state: string): Promise<OfficeRecord[]> {
+    return this.run(async () => {
+      const rows = await this.db.office.findMany({
+        where: {
+          status: 'ACTIVE',
+          OR: [
+            {
+              name: { startsWith: 'United States Senator', mode: 'insensitive' },
+              jurisdiction: { type: 'STATE', state, status: 'ACTIVE' },
+            },
+            { jurisdiction: { type: 'CONGRESSIONAL_DISTRICT', state, status: 'ACTIVE' } },
+          ],
+        },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+        select: officeSelect,
+      });
+      return sortDelegation(rows.map(mapOffice));
+    });
+  }
+
+  /** The Governor office of every active state, in one batched query. */
+  governorOffices(): Promise<OfficeRecord[]> {
+    return this.run(async () => {
+      const rows = await this.db.office.findMany({
+        where: {
+          status: 'ACTIVE',
+          name: { equals: 'Governor', mode: 'insensitive' },
+          jurisdiction: { type: 'STATE', status: 'ACTIVE' },
+        },
+        orderBy: [{ jurisdiction: { state: 'asc' } }, { id: 'asc' }],
+        select: officeSelect,
+      });
+      return rows.map(mapOffice);
+    });
+  }
+
   officesForJurisdictions(ids: string[]): Promise<OfficeRecord[]> {
     if (ids.length === 0) return Promise.resolve([]);
     return this.run(async () => {
@@ -519,11 +672,13 @@ export class CivicRepo implements CivicStore {
         status: true,
         lastUpdatedAt: true,
         freshnessOverride: true,
+        ...officialBioSelect,
         source: { select: { name: true, url: true, freshnessDays: true } },
         terms: {
           orderBy: [{ isCurrent: 'desc' }, { termEnd: 'desc' }],
           select: {
             isCurrent: true,
+            termStart: true,
             termEnd: true,
             electedYear: true,
             office: {
@@ -533,9 +688,7 @@ export class CivicRepo implements CivicStore {
                 name: true,
                 status: true,
                 whyTemplate: true,
-                jurisdiction: {
-                  select: { id: true, name: true, level: true, type: true, districtCode: true, state: true },
-                },
+                jurisdiction: { select: jurisdictionRefSelect },
               },
             },
           },
@@ -554,6 +707,7 @@ export class CivicRepo implements CivicStore {
       status: row.status,
       lastUpdatedAt: row.lastUpdatedAt,
       freshnessOverride: row.freshnessOverride,
+      ...mapBio(row),
       source: {
         name: row.source.name,
         url: row.source.url,
@@ -561,6 +715,7 @@ export class CivicRepo implements CivicStore {
       },
       terms: row.terms.map((term) => ({
         isCurrent: term.isCurrent,
+        termStart: term.termStart,
         termEnd: term.termEnd,
         electedYear: term.electedYear,
         office: {
@@ -569,7 +724,7 @@ export class CivicRepo implements CivicStore {
           name: term.office.name,
           status: term.office.status,
           whyTemplate: term.office.whyTemplate,
-          jurisdiction: term.office.jurisdiction,
+          jurisdiction: mapJurisdictionRef(term.office.jurisdiction),
         },
       })),
     };
@@ -682,7 +837,7 @@ export class CivicRepo implements CivicStore {
     if (ids.length === 0) return Promise.resolve([]);
     return this.run(async () =>
       this.db.jurisdiction.findMany({
-        where: { id: { in: ids } },
+        where: { id: { in: ids }, status: 'ACTIVE' },
         select: { id: true, name: true, level: true, type: true, state: true },
       }),
     );
@@ -1022,6 +1177,7 @@ export class CivicRepo implements CivicStore {
           createdAt: true,
           displayId: true,
           useOfficeAddress: true,
+          ...officialBioSelect,
           source: { select: { freshnessDays: true } },
           terms: adminTermSelect,
         },
@@ -1348,6 +1504,8 @@ export class CivicRepo implements CivicStore {
         data: { ...officialData(input), slug: input.slug },
         select: { id: true },
       });
+      await this.writePositions(row.id, input.positions);
+      await this.writeTermStart(row.id, input.termStart);
       const loaded = await this.loadAdminOfficial(row.id);
       if (!loaded) throw new NotFoundError();
       return loaded;
@@ -1357,9 +1515,41 @@ export class CivicRepo implements CivicStore {
   updateOfficial(id: string, input: UpsertOfficialInput & { slug: string }): Promise<AdminOfficialRecord> {
     return this.run(async () => {
       await this.db.official.update({ where: { id }, data: { ...officialData(input), slug: input.slug } });
+      await this.writePositions(id, input.positions);
+      await this.writeTermStart(id, input.termStart);
       const loaded = await this.loadAdminOfficial(id);
       if (!loaded) throw new NotFoundError();
       return loaded;
+    });
+  }
+
+  /** Sets the start date of the official's current term(s). Undefined leaves it untouched. */
+  private async writeTermStart(officialId: string, termStart: Date | null | undefined): Promise<void> {
+    if (termStart === undefined) return;
+    const current = await this.db.officeTerm.findMany({ where: { officialId, isCurrent: true }, select: { id: true } });
+    if (current.length === 0) {
+      if (termStart === null) return;
+      throw new ValidationError('Assign this official to an office before setting a term start.', [
+        { path: 'termStart', code: 'custom', message: 'Assign this official to an office before setting a term start.' },
+      ]);
+    }
+    await this.db.officeTerm.updateMany({ where: { officialId, isCurrent: true }, data: { termStart } });
+    await this.recomputeElectedYears(officialId);
+  }
+
+  /** Replaces the whole career history. Undefined leaves it untouched. */
+  private async writePositions(officialId: string, positions: OfficialPositionInput[] | undefined): Promise<void> {
+    if (positions === undefined) return;
+    await this.db.officialPosition.deleteMany({ where: { officialId } });
+    if (positions.length === 0) return;
+    await this.db.officialPosition.createMany({
+      data: positions.map((position, index) => ({
+        officialId,
+        title: position.title,
+        startYear: position.startYear,
+        endYear: position.endYear,
+        sortOrder: index,
+      })),
     });
   }
 
@@ -1694,6 +1884,7 @@ export class CivicRepo implements CivicStore {
         freshnessOverride: true,
         freshnessNote: true,
         status: true,
+        ...officialBioSelect,
         terms: adminTermSelect,
       },
     });
@@ -1787,7 +1978,7 @@ const adminTermSelect = {
   },
 };
 
-function mapAdminOfficial(row: {
+function mapAdminOfficial(row: OfficialBioRow & {
   id: string;
   slug: string;
   fullName: string;
@@ -1820,6 +2011,7 @@ function mapAdminOfficial(row: {
     freshnessNote: row.freshnessNote,
     status: row.status,
     terms: row.terms,
+    ...mapBio(row),
   };
 }
 
@@ -1898,6 +2090,23 @@ function officeData(input: UpsertOfficeInput) {
   };
 }
 
+/** Only the profile fields the caller sent; omitted ones keep their stored value. */
+function officialProfileData(input: UpsertOfficialInput): {
+  bio?: string | null;
+  education?: string[];
+  birthState?: string | null;
+  phone?: string | null;
+  email?: string | null;
+} {
+  const data: ReturnType<typeof officialProfileData> = {};
+  if (input.bio !== undefined) data.bio = input.bio;
+  if (input.education !== undefined) data.education = input.education;
+  if (input.birthState !== undefined) data.birthState = input.birthState;
+  if (input.phone !== undefined) data.phone = input.phone;
+  if (input.email !== undefined) data.email = input.email;
+  return data;
+}
+
 function officialData(input: UpsertOfficialInput) {
   return {
     fullName: input.fullName,
@@ -1906,6 +2115,7 @@ function officialData(input: UpsertOfficialInput) {
     photoUrl: input.photoUrl,
     website: input.website,
     useOfficeAddress: input.useOfficeAddress,
+    ...officialProfileData(input),
     sourceId: input.sourceId,
     sourceRecordUrl: input.sourceRecordUrl,
     lastUpdatedAt: input.lastUpdatedAt,

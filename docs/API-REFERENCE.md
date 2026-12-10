@@ -4,6 +4,18 @@ Generated from the GraphQL schema. Do not edit by hand — run `pnpm docs:api`.
 
 ## Query
 
+### `addressSuggestions`
+
+- Arguments: `query: String!`
+- Returns: `[AddressSuggestion!]`
+- Scope: `{"public":true}`
+
+### `adminActivity`
+
+- Arguments: `after: String, first: Int`
+- Returns: `AdminActivityConnection`
+- Scope: `{"permission":"admin.dashboard:read"}`
+
 ### `adminAlert`
 
 - Arguments: `id: UUID!`
@@ -21,6 +33,30 @@ Generated from the GraphQL schema. Do not edit by hand — run `pnpm docs:api`.
 - Arguments: `after: String, filter: AdminAlertFilter, first: Int`
 - Returns: `AlertConnection`
 - Scope: `{"permission":"admin.alert:read"}`
+
+### `adminCivicCard`
+
+- Arguments: `id: ID!`
+- Returns: `AdminCivicCardDetail`
+- Scope: `{"permission":"admin.civic:read"}`
+
+### `adminCivicCardResidents`
+
+- Arguments: `id: ID!`
+- Returns: `[AdminCivicCardResident!]`
+- Scope: `{"permission":"admin.resident:read"}`
+
+### `adminCivicCardTiles`
+
+- Arguments: `none`
+- Returns: `AdminCivicCardTiles`
+- Scope: `{"permission":"admin.civic:read"}`
+
+### `adminCivicCards`
+
+- Arguments: `after: String, filter: AdminCivicCardFilter, first: Int`
+- Returns: `AdminCivicCardConnection`
+- Scope: `{"permission":"admin.civic:read"}`
 
 ### `adminCorrection`
 
@@ -40,16 +76,40 @@ Generated from the GraphQL schema. Do not edit by hand — run `pnpm docs:api`.
 - Returns: `AdminCorrectionConnection`
 - Scope: `{"permission":"admin.correction:read"}`
 
+### `adminDashboard`
+
+- Arguments: `none`
+- Returns: `AdminDashboard`
+- Scope: `{"permission":"admin.dashboard:read"}`
+
+### `adminDashboardAnalytics`
+
+- Arguments: `days: Int`
+- Returns: `AdminDashboardAnalytics`
+- Scope: `{"permission":"admin.dashboard:read"}`
+
 ### `adminDashboardCounts`
 
 - Arguments: `none`
 - Returns: `AdminDashboardCounts`
 - Scope: `{"permission":"admin.dashboard:read"}`
 
+### `adminDashboardLevelCounts`
+
+- Arguments: `none`
+- Returns: `AdminDashboardLevelCounts`
+- Scope: `{"permission":"admin.dashboard:read"}`
+
 ### `adminJurisdiction`
 
 - Arguments: `id: ID!`
 - Returns: `AdminJurisdiction`
+- Scope: `{"permission":"admin.civic:read"}`
+
+### `adminJurisdictionTiles`
+
+- Arguments: `none`
+- Returns: `AdminJurisdictionTiles`
 - Scope: `{"permission":"admin.civic:read"}`
 
 ### `adminJurisdictions`
@@ -100,10 +160,28 @@ Generated from the GraphQL schema. Do not edit by hand — run `pnpm docs:api`.
 - Returns: `AdminOfficialConnection`
 - Scope: `{"permission":"admin.civic:read"}`
 
+### `adminResidentCivicCard`
+
+- Arguments: `lookupId: ID!`
+- Returns: `CivicCard`
+- Scope: `{"permission":"admin.resident:read"}`
+
+### `adminSearch`
+
+- Arguments: `q: String!`
+- Returns: `AdminSearch`
+- Scope: `{"permission":"admin.dashboard:read"}`
+
 ### `adminService`
 
 - Arguments: `id: ID!`
 - Returns: `AdminService`
+- Scope: `{"permission":"admin.civic:read"}`
+
+### `adminServiceTiles`
+
+- Arguments: `none`
+- Returns: `AdminServiceTiles`
 - Scope: `{"permission":"admin.civic:read"}`
 
 ### `adminServices`
@@ -118,11 +196,23 @@ Generated from the GraphQL schema. Do not edit by hand — run `pnpm docs:api`.
 - Returns: `AdminSource`
 - Scope: `{"permission":"admin.civic:read"}`
 
+### `adminSourceTiles`
+
+- Arguments: `none`
+- Returns: `AdminSourceTiles`
+- Scope: `{"permission":"admin.civic:read"}`
+
 ### `adminSources`
 
 - Arguments: `after: String, first: Int`
 - Returns: `SourceConnection`
 - Scope: `{"permission":"admin.civic:read"}`
+
+### `adminUnreadActivityCount`
+
+- Arguments: `none`
+- Returns: `Int`
+- Scope: `{"permission":"admin.dashboard:read"}`
 
 ### `adminUserTiles`
 
@@ -160,17 +250,35 @@ Generated from the GraphQL schema. Do not edit by hand — run `pnpm docs:api`.
 - Returns: `FollowConnection`
 - Scope: `{"residentActive":true}`
 
+### `governors`
+
+- Arguments: `none`
+- Returns: `[Office!]`
+- Scope: `{"public":true}`
+
 ### `health`
 
 - Arguments: `none`
 - Returns: `String`
 - Scope: `{"public":true}`
 
+### `integrationSettings`
+
+- Arguments: `none`
+- Returns: `[IntegrationSetting!]`
+- Scope: `{"permission":"admin.users:manage"}`
+
 ### `invoices`
 
 - Arguments: `after: String, first: Int`
 - Returns: `InvoiceConnection`
 - Scope: `{"residentActive":true,"permission":"self.billing:manage"}`
+
+### `landingPage`
+
+- Arguments: `none`
+- Returns: `Json`
+- Scope: `{"public":true}`
 
 ### `legalVersions`
 
@@ -268,6 +376,24 @@ Generated from the GraphQL schema. Do not edit by hand — run `pnpm docs:api`.
 - Returns: `ServiceConnection`
 - Scope: `{"public":true}`
 
+### `siteConfig`
+
+- Arguments: `none`
+- Returns: `SiteConfig`
+- Scope: `{"public":true}`
+
+### `siteDeploy`
+
+- Arguments: `none`
+- Returns: `SiteDeploy`
+- Scope: `{"permission":"admin.cms:write"}`
+
+### `stateDelegation`
+
+- Arguments: `state: String!`
+- Returns: `[Office!]!`
+- Scope: `{"public":true}`
+
 ### `subscription`
 
 - Arguments: `none`
@@ -354,6 +480,12 @@ Generated from the GraphQL schema. Do not edit by hand — run `pnpm docs:api`.
 - Returns: `DeleteSavedLocationPayload`
 - Scope: `{"residentActive":true}`
 
+### `deploySite`
+
+- Arguments: `none`
+- Returns: `SiteDeploy`
+- Scope: `{"permission":"admin.cms:write"}`
+
 ### `dismissCorrection`
 
 - Arguments: `input: DismissCorrectionInput!`
@@ -383,6 +515,12 @@ Generated from the GraphQL schema. Do not edit by hand — run `pnpm docs:api`.
 - Arguments: `input: InviteAdminInput!`
 - Returns: `AdminUserPayload`
 - Scope: `{"permission":"admin.users:manage"}`
+
+### `markAdminActivityRead`
+
+- Arguments: `input: MarkAdminActivityReadInput!`
+- Returns: `MarkAdminActivityReadPayload`
+- Scope: `{"permission":"admin.dashboard:read"}`
 
 ### `markCorrectionInReview`
 
@@ -498,6 +636,12 @@ Generated from the GraphQL schema. Do not edit by hand — run `pnpm docs:api`.
 - Returns: `AlertPayload`
 - Scope: `{"permission":"admin.alert:write"}`
 
+### `saveLandingPage`
+
+- Arguments: `document: Json!`
+- Returns: `Json`
+- Scope: `{"permission":"admin.cms:write"}`
+
 ### `saveLocation`
 
 - Arguments: `input: SaveLocationInput!`
@@ -586,6 +730,12 @@ Generated from the GraphQL schema. Do not edit by hand — run `pnpm docs:api`.
 
 - Arguments: `input: UpdateAdminUserInput!`
 - Returns: `AdminUserPayload`
+- Scope: `{"permission":"admin.users:manage"}`
+
+### `updateIntegrationSettings`
+
+- Arguments: `settings: [IntegrationSettingInput!]!`
+- Returns: `[IntegrationSetting!]`
 - Scope: `{"permission":"admin.users:manage"}`
 
 ### `updateMyProfile`

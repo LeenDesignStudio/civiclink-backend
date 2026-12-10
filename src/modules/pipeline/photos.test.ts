@@ -11,7 +11,9 @@ function headFetcher(status: number): HttpFetcher {
 
 describe('official photos', () => {
   it('builds the public-domain congress portrait and rejects a bioguide with a path', () => {
-    expect(congressPhotoUrl('S000001')).toBe('https://theunitedstates.io/images/congress/225x275/S000001.jpg');
+    expect(congressPhotoUrl('S000001')).toBe(
+      'https://unitedstates.github.io/images/congress/225x275/S000001.jpg',
+    );
     expect(congressPhotoUrl('../etc')).toBeNull();
   });
 
@@ -43,5 +45,31 @@ describe('official photos', () => {
       photoStatus: 'NONE',
     });
     await expect(checkPhoto(fetch, null)).resolves.toEqual({ photoUrl: null, photoStatus: 'NONE' });
+  });
+  it('keeps a throttled photo unverified instead of calling it broken', async () => {
+    const calls: number[] = [];
+    const throttled = {
+      get: () => Promise.reject(new Error('unused')),
+      head: () => {
+        calls.push(1);
+        return Promise.resolve({ status: 429 });
+      },
+    };
+    await expect(checkPhoto(throttled, 'https://upload.wikimedia.org/a.jpg', 0)).resolves.toEqual({
+      photoUrl: 'https://upload.wikimedia.org/a.jpg',
+      photoStatus: 'NONE',
+    });
+    expect(calls).toHaveLength(2);
+  });
+  it('keeps a photo whose host does not answer, marked unchecked rather than broken', async () => {
+    const silent = {
+      get: () => Promise.reject(new Error('unused')),
+      head: () => Promise.reject(new Error('connect timeout')),
+    };
+    await expect(checkPhoto(silent, 'https://nebraskalegislature.gov/a.jpg', 0)).resolves.toEqual({
+      photoUrl: 'https://nebraskalegislature.gov/a.jpg',
+      photoStatus: 'NONE',
+      unreachable: true,
+    });
   });
 });

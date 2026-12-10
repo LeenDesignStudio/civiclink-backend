@@ -210,7 +210,7 @@ export const upsertJurisdictionSchema = z
       .regex(/^[A-Z]{2}$/, 'Use a two-letter state code.')
       .nullish()
       .transform((value) => value ?? null),
-    website: optionalUrl,
+    website: optionalHttps,
     sourceId: z.uuid(),
     sourceRecordUrl: optionalUrl,
     lastUpdatedAt: z.union([z.date(), z.string().refine((value) => !Number.isNaN(Date.parse(value)))]).transform(
@@ -368,6 +368,76 @@ export function parseUpsertOffice(input: unknown): UpsertOfficeInput {
   return result;
 }
 
+// Profile fields keep "omitted" apart from "cleared": undefined leaves the stored
+// value alone (older admin clients do not send them), null or '' clears it.
+const keepOrClear = <T extends z.ZodType>(schema: T) =>
+  z.union([schema, z.null(), z.literal('')]).optional().transform((value) => (value === '' ? null : value));
+
+const plainBio = z
+  .string()
+  .trim()
+  .max(10000)
+  .transform((value) => value.replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n'))
+  .refine((value) => !hasAsciiControls(value.replace(/[\n\t]/g, ' ')), 'Text cannot include control characters.')
+  .refine((value) => !/<\/?[a-z][^>]*>/i.test(value), 'Use plain text, not HTML.');
+
+const year = z.number().int().min(1800).max(2200);
+
+const positionSchema = z
+  .object({
+    title: requiredText(2, 300),
+    startYear: year.nullish().transform((value) => value ?? null),
+    endYear: year.nullish().transform((value) => value ?? null),
+  })
+  .strict()
+  .refine(
+    (value) => value.startYear === null || value.endYear === null || value.endYear >= value.startYear,
+    { path: ['endYear'], message: 'The end year cannot be before the start year.' },
+  );
+
+const officialProfileFields = {
+  bio: keepOrClear(plainBio),
+  education: z
+    .array(requiredText(2, 200))
+    .max(20)
+    .nullish()
+    .transform((value) => (value === null ? [] : value)),
+  birthState: keepOrClear(requiredText(2, 40)),
+  phone: keepOrClear(z.string().trim().max(20)).transform((value, ctx) => {
+    if (value === undefined || value === null) return value;
+    const phone = parsePhoneNumberFromString(value, 'US');
+    if (!phone?.isValid()) {
+      ctx.addIssue({ code: 'custom', message: 'Enter a valid phone number.' });
+      return z.NEVER;
+    }
+    return phone.number;
+  }),
+  email: keepOrClear(z.email().trim().max(254).toLowerCase()),
+  positions: z.array(positionSchema).max(50).nullish().transform((value) => (value === null ? [] : value)),
+  termStart: z
+    .union([z.date(), z.string().refine((value) => !Number.isNaN(Date.parse(value)), 'Enter a valid date.')])
+    .transform((value) => (value instanceof Date ? value : new Date(value)))
+    .nullish(),
+};
+
+export interface OfficialPositionInput {
+  title: string;
+  startYear: number | null;
+  endYear: number | null;
+}
+
+/** Fields an upsert may leave out: undefined keeps what is stored. */
+export interface OfficialProfileInput {
+  bio?: string | null;
+  education?: string[];
+  birthState?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  positions?: OfficialPositionInput[];
+  /** Applied to the official's current term(s). */
+  termStart?: Date | null;
+}
+
 export const upsertOfficialSchema = z
   .object({
     id: z.uuid().optional(),
@@ -378,6 +448,7 @@ export const upsertOfficialSchema = z
     photoUrl: optionalHttps,
     website: optionalUrl,
     useOfficeAddress: z.boolean().default(false),
+    ...officialProfileFields,
     sourceId: z.uuid(),
     sourceRecordUrl: optionalUrl,
     lastUpdatedAt: z.union([z.date(), z.string().refine((value) => !Number.isNaN(Date.parse(value)))]).transform(
@@ -389,7 +460,7 @@ export const upsertOfficialSchema = z
   .strict()
   .superRefine(requireFreshnessNote);
 
-export interface UpsertOfficialInput {
+export interface UpsertOfficialInput extends OfficialProfileInput {
   id?: string;
   fullName: string;
   displayName: string | null;
@@ -422,6 +493,13 @@ export function parseUpsertOfficial(input: unknown): UpsertOfficialInput {
     freshnessNote: value.freshnessNote,
     notifyFollowers: value.notifyFollowers ?? false,
   };
+  for (const key of ['bio', 'birthState', 'phone', 'email'] as const) {
+    const field = value[key];
+    if (field !== undefined) result[key] = field;
+  }
+  if (value.education !== undefined) result.education = value.education;
+  if (value.positions !== undefined) result.positions = value.positions;
+  if (value.termStart !== undefined) result.termStart = value.termStart;
   if (value.id !== undefined) result.id = value.id;
   if (value.correctionId !== undefined) result.correctionId = value.correctionId;
   return result;

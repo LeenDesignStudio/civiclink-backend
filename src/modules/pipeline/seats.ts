@@ -90,12 +90,16 @@ export function seatFields(input: SeatInput): Record<string, string | null> {
   };
 }
 
+/** The nationwide jurisdiction that holds the President and Vice President. It has no boundary: every lookup includes it. */
+export const NATION_GEOID = 'US';
+
 export function chamberKind(value: string | null): SeatInput['kind'] {
   const text = value?.trim().toLowerCase() ?? '';
   if (text === 'sen' || text === 'senate') return 'sen';
   if (text === 'rep' || text === 'house') return 'rep';
-  if (text === 'upper') return 'upper';
-  if (text === 'lower' || text === 'legislature') return 'lower';
+  // Nebraska's one chamber is "legislature" in Open States; Census files its districts as SLDU.
+  if (text === 'upper' || text === 'legislature') return 'upper';
+  if (text === 'lower') return 'lower';
   return null;
 }
 

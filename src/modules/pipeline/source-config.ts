@@ -13,6 +13,11 @@ export function sourceConfigFromJson(value: unknown): SourceConfig {
   if (allowedHosts.length > 0) config.allowedHosts = allowedHosts;
   const item = selectorOf(record.item);
   if (item) config.item = item;
+  if (record.itemSpan === 'untilNext') config.itemSpan = 'untilNext';
+  const officePrefix = text(record.officePrefix);
+  if (officePrefix) config.officePrefix = officePrefix;
+  const titleMatch = text(record.titleMatch);
+  if (titleMatch) config.titleMatch = titleMatch;
   if (record.fields && typeof record.fields === 'object' && !Array.isArray(record.fields)) {
     const fields: Record<string, Selector> = {};
     for (const [key, field] of Object.entries(record.fields)) {
@@ -46,11 +51,13 @@ function selectorsOf(value: unknown): PageSelectors | undefined {
   const phone = selectorOf(record.phone);
   const email = selectorOf(record.email);
   const address = selectorOf(record.address);
+  const photo = selectorOf(record.photo);
   if (name) selectors.name = name;
   if (title) selectors.title = title;
   if (phone) selectors.phone = phone;
   if (email) selectors.email = email;
   if (address) selectors.address = address;
+  if (photo) selectors.photo = photo;
   return Object.keys(selectors).length > 0 ? selectors : undefined;
 }
 

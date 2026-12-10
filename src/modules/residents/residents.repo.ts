@@ -17,6 +17,11 @@ const userSelect = {
   marketingOptIn: true,
   lastLoginAt: true,
   createdAt: true,
+  address: true,
+  city: true,
+  state: true,
+  country: true,
+  zipCode: true,
   identities: {
     select: { provider: true },
     orderBy: { createdAt: 'asc' as const },
@@ -40,6 +45,11 @@ function mapUser(row: UserRow, providerFallback?: AuthProvider): ResidentRecord 
     provider,
     lastLoginAt: row.lastLoginAt,
     createdAt: row.createdAt,
+    address: row.address,
+    city: row.city,
+    state: row.state,
+    country: row.country,
+    zipCode: row.zipCode,
   };
 }
 
@@ -94,6 +104,11 @@ export class ResidentsRepo implements ResidentsStore {
           displayName: input.displayName,
           createdAt: input.createdAt,
           ...(input.passwordHash ? { passwordHash: input.passwordHash } : {}),
+          address: input.address?.address ?? null,
+          city: input.address?.city ?? null,
+          state: input.address?.state ?? null,
+          country: input.address?.country ?? null,
+          zipCode: input.address?.zipCode ?? null,
         },
         select: userSelect,
       }),

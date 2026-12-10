@@ -204,6 +204,16 @@ function service(limit = 5) {
 }
 
 describe('LocationsService', () => {
+  it('saves the signup address as the default Home, once', async () => {
+    const { svc, geometry } = service();
+    const home = await svc.saveSignupHome(USER_A, 'home-token');
+    expect(home).toMatchObject({ label: 'HOME', isDefault: true, displayAddress: 'Normalized home-token' });
+    expect(geometry.calls).toEqual([`${home?.id}:home-token`]);
+    expect(await svc.saveSignupHome(USER_A, 'work-token')).toBeNull();
+    expect(await svc.saveSignupHome(USER_A, 'missing-token')).toBeNull();
+    expect(await service(0).svc.saveSignupHome(USER_B, 'home-token')).toBeNull();
+  });
+
   it('returns NOT_FOUND when another resident uses the id', async () => {
     const { svc } = service();
     const saved = await svc.saveLocation(resident(USER_A), { lookupToken: 'home-token', label: 'HOME' });

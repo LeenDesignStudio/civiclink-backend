@@ -64,6 +64,9 @@ export function planPilotRuns(sources: SourceRow[], list: PilotList): PilotRun[]
     if (!found) throw new Error(`No active source for collector ${key}. Run pnpm db:seed:sources.`);
     for (const state of pilotStates(list)) runs.push({ source: found, scope: { state } });
   }
+  // President and Vice President are nationwide: one run, not one per state.
+  const executive = sources.find((row) => row.active && row.collectorKey === 'civic.executives');
+  if (executive) runs.push({ source: executive, scope: {} });
   const pages = sources
     .filter((row) => row.active && row.collectorKey === 'page.directory')
     .sort((left, right) => left.name.localeCompare(right.name));

@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import '@fastify/cookie';
 import { z } from 'zod';
 import { hashIp } from '../../lib/crypto.js';
+import { logger } from '../../lib/logger.js';
 import { isAppError, SessionExpiredError, ValidationError } from '../../lib/errors.js';
 import type { Clock } from '../../lib/clock.js';
 import { systemClock } from '../../lib/clock.js';
@@ -29,6 +30,9 @@ import { assertReturnTo, parseIntent, residentReturnUrl } from '../../auth/retur
 import { loopbackWebOrigin } from '../../auth/web-origin.js';
 import type { SessionService } from '../../auth/sessions.js';
 import { ACCESS_TOKEN_VERSION, signAccessToken } from '../../auth/tokens.js';
+import { Authz } from '../../authz/authz.js';
+import type { LocationsService } from '../../modules/locations/locations.service.js';
+import type { LookupService } from '../../modules/lookup/lookup.service.js';
 import type { ResidentRecord } from '../../modules/residents/residents.dto.js';
 import type { ResidentsService } from '../../modules/residents/residents.service.js';
 
@@ -50,6 +54,11 @@ export interface AuthRouteDeps {
   sessions: SessionService;
   webUrl: string;
   clock?: Clock;
+  /** When set, an address given at email signup is looked up and saved as the Home location. */
+  signupHome?: {
+    lookup: Pick<LookupService, 'resolveLocation'>;
+    locations: Pick<LocationsService, 'saveSignupHome'>;
+  };
 }
 
 export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): void {
@@ -123,8 +132,11 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
     if (!requireResidentCsrf(request, reply)) return;
     try {
       const user = await deps.residents.registerWithPassword(request.body ?? {});
-      await issueResidentSession(deps, clock, user, request, reply);
-      return await reply.send({ ok: true });
+      const sessionId = await issueResidentSession(deps, clock, user, request, reply);
+      const query = signupAddressQuery(user);
+      if (!query || !deps.signupHome) return await reply.send({ ok: true });
+      const homeLocationSaved = await saveSignupHome(deps.signupHome, user, sessionId, query, request);
+      return await reply.send({ ok: true, homeLocationSaved });
     } catch (err) {
       return sendAuthError(reply, err, request.id);
     }
@@ -279,7 +291,7 @@ async function issueResidentSession(
   user: ResidentRecord,
   request: FastifyRequest,
   reply: FastifyReply,
-): Promise<void> {
+): Promise<string> {
   const ua = request.headers['user-agent'];
   const session = await deps.sessions.create({
     userId: user.id,
@@ -293,6 +305,51 @@ async function issueResidentSession(
   );
   setAccessCookie(reply, access);
   setRefreshCookie(reply, session.refreshToken);
+  return session.sessionId;
+}
+
+/** One search line from the signup address, e.g. "1 Main St, Boise, ID 83702, US". */
+export function signupAddressQuery(user: ResidentRecord): string | null {
+  const stateZip = [user.state, user.zipCode].filter(Boolean).join(' ');
+  const parts = [user.address, user.city, stateZip, user.country].filter((part): part is string => Boolean(part));
+  return parts.length > 0 ? parts.join(', ').slice(0, 200) : null;
+}
+
+/**
+ * Looks up the signup address and saves it as Home. Best effort: the account already exists, so a
+ * failed or ambiguous lookup is logged and reported as not saved instead of failing the signup.
+ */
+async function saveSignupHome(
+  signupHome: NonNullable<AuthRouteDeps['signupHome']>,
+  user: ResidentRecord,
+  sessionId: string,
+  query: string,
+  request: FastifyRequest,
+): Promise<boolean> {
+  const principal = {
+    kind: 'resident' as const,
+    userId: user.id,
+    status: user.status,
+    termsAccepted: false,
+    sessionId,
+  };
+  const ctx = {
+    requestId: request.id,
+    principal,
+    authz: new Authz(principal),
+    ipHash: hashIp(request.ip || 'unknown'),
+  };
+  try {
+    const result = await signupHome.lookup.resolveLocation(ctx, { query });
+    if (result.status !== 'RESOLVED' || !result.token) {
+      logger.info({ requestId: request.id, status: result.status }, 'signup address not saved as Home');
+      return false;
+    }
+    return (await signupHome.locations.saveSignupHome(user.id, result.token)) !== null;
+  } catch (err) {
+    logger.warn({ requestId: request.id, code: isAppError(err) ? err.code : 'UNKNOWN' }, 'signup address not saved as Home');
+    return false;
+  }
 }
 
 function headerText(value: string | string[] | undefined): string | undefined {

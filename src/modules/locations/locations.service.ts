@@ -71,28 +71,61 @@ export class LocationsService {
         const count = await this.deps.repo.countOwned(userId, tx);
         if (count >= limits.maxSavedLocations) throw new SavedLocationLimitError(limits.maxSavedLocations);
         const isDefault = count === 0 || parsed.makeDefault === true;
-        if (isDefault && count > 0) await this.deps.repo.clearDefault(userId, tx);
-        const row = await this.deps.repo.insert(
-          {
-            userId,
-            label: parsed.label,
-            customName,
-            displayAddress: lookup.displayLabel,
-            normalizedAddress: lookup.displayLabel,
-            geocodePrecision: lookup.geocodePrecision,
-            isDefault,
-            jurisdictionIds: [...lookup.jurisdictionIds],
-            confidence: lookup.confidence,
-            resolvedAt: lookup.createdAt,
-          },
-          tx,
-        );
-        if (lookup.hasPoint) await this.deps.geometry.copyPoint(row.id, lookup.token, tx);
-        return row;
+        return this.insertFromLookup(userId, lookup, parsed.label, customName, isDefault, count, tx);
       },
       { isolation: 'Serializable' },
     );
     return { savedLocation };
+  }
+
+  /**
+   * Saves the address a resident gave at email signup as their Home location. It runs before the
+   * resident accepts the terms, so it is not exposed through GraphQL: only the signup route calls
+   * it, for the account it has just created. Returns null, without failing, when the lookup cannot
+   * be used, the resident already has a Home, or no saved-location slot is left.
+   */
+  async saveSignupHome(userId: string, lookupToken: string): Promise<SavedLocationDto | null> {
+    const lookup = await this.deps.lookups.findByToken(lookupToken);
+    if (!this.usable(lookup, this.deps.clock.now())) return null;
+    const limits = await this.deps.entitlements.limits(userId);
+    return this.deps.withTx(
+      async (tx) => {
+        if (await this.deps.repo.findLabel(userId, 'HOME', tx)) return null;
+        const count = await this.deps.repo.countOwned(userId, tx);
+        if (count >= limits.maxSavedLocations) return null;
+        return this.insertFromLookup(userId, lookup, 'HOME', null, true, count, tx);
+      },
+      { isolation: 'Serializable' },
+    );
+  }
+
+  private async insertFromLookup(
+    userId: string,
+    lookup: LookupRecord,
+    label: 'HOME' | 'WORK' | 'OTHER',
+    customName: string | null,
+    isDefault: boolean,
+    count: number,
+    tx: Parameters<Parameters<LocationsDeps['withTx']>[0]>[0],
+  ): Promise<SavedLocationDto> {
+    if (isDefault && count > 0) await this.deps.repo.clearDefault(userId, tx);
+    const row = await this.deps.repo.insert(
+      {
+        userId,
+        label,
+        customName,
+        displayAddress: lookup.displayLabel,
+        normalizedAddress: lookup.displayLabel,
+        geocodePrecision: lookup.geocodePrecision,
+        isDefault,
+        jurisdictionIds: [...lookup.jurisdictionIds],
+        confidence: lookup.confidence,
+        resolvedAt: lookup.createdAt,
+      },
+      tx,
+    );
+    if (lookup.hasPoint) await this.deps.geometry.copyPoint(row.id, lookup.token, tx);
+    return row;
   }
 
   async updateSavedLocation(ctx: ServiceContext, input: unknown): Promise<{ savedLocation: SavedLocationDto }> {

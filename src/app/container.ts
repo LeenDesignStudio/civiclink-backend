@@ -25,11 +25,16 @@ import { LocationsService } from '../modules/locations/locations.service.js';
 import { LookupRepo } from '../modules/lookup/lookup.repo.js';
 import { LookupService } from '../modules/lookup/lookup.service.js';
 import { GoogleGeocoder } from '../modules/lookup/clients/geocoder.js';
+import { GooglePlacesSuggester } from '../modules/lookup/clients/places.js';
 import { PostHogAnalytics } from '../modules/analytics/analytics.js';
 import { NotificationsRepo } from '../modules/notifications/notifications.repo.js';
 import { NotificationsService } from '../modules/notifications/notifications.service.js';
 import { ConsoleEmailSender, SesEmailSender } from '../modules/notifications/email.js';
-import { BrowserPushSender, ConsolePushSender, FcmPushSender } from '../modules/notifications/push.js';
+import {
+  BrowserPushSender,
+  ConsolePushSender,
+  FcmPushSender,
+} from '../modules/notifications/push.js';
 import { AlertsRepo } from '../modules/alerts/alerts.repo.js';
 import { AlertsService } from '../modules/alerts/alerts.service.js';
 import { ResidentsRepo } from '../modules/residents/residents.repo.js';
@@ -71,11 +76,18 @@ export interface AppContainer {
   services: AppServices;
   sessions: SessionService;
   adminAuth: AdminAuthService;
-  sendAdminPasswordMail: (job: { adminUserId: string; purpose: 'INVITE' | 'RESET'; url: string }) => Promise<void>;
+  sendAdminPasswordMail: (job: {
+    adminUserId: string;
+    purpose: 'INVITE' | 'RESET';
+    url: string;
+  }) => Promise<void>;
   stopJobs: () => Promise<void>;
 }
 
-function jobSender(): { send: (name: string, data: object, singletonKey?: string) => Promise<void>; stop: () => Promise<void> } {
+function jobSender(): {
+  send: (name: string, data: object, singletonKey?: string) => Promise<void>;
+  stop: () => Promise<void>;
+} {
   let pending: Promise<Boss> | undefined;
   return {
     async send(name, data, singletonKey) {
@@ -94,7 +106,11 @@ function jobSender(): { send: (name: string, data: object, singletonKey?: string
 export function buildContainer(): AppContainer {
   const jobs = jobSender();
   const audit = new AuditService(new AuditRepo(prisma));
-  const sessions = new SessionService({ store: new SessionRepo(prisma), clock: systemClock, random: systemRandom });
+  const sessions = new SessionService({
+    store: new SessionRepo(prisma),
+    clock: systemClock,
+    random: systemRandom,
+  });
   const entitlements = new EntitlementsService(new BillingRepo(prisma));
   const email =
     env.EMAIL_PROVIDER === 'ses'
@@ -127,7 +143,11 @@ export function buildContainer(): AppContainer {
     clock: systemClock,
     audit,
     enqueue: (job, payload, singletonKey) =>
-      jobs.send(job, payload, singletonKey ?? (typeof payload.entityId === 'string' ? payload.entityId : undefined)),
+      jobs.send(
+        job,
+        payload,
+        singletonKey ?? (typeof payload.entityId === 'string' ? payload.entityId : undefined),
+      ),
   });
   const analytics = new PostHogAnalytics({
     fetchFn: fetch,
@@ -149,9 +169,19 @@ export function buildContainer(): AppContainer {
         };
       },
     }),
+    suggester: new GooglePlacesSuggester({
+      apiKey: () => env.GOOGLE_MAPS_API_KEY,
+      fetch: async (url, init) => {
+        const response = await fetch(url, init);
+        return { ok: response.ok, status: response.status, json: () => response.json() };
+      },
+    }),
     civic: civicRepo,
     follows: async (userId, officeId) => {
-      const row = await prisma.follow.findFirst({ where: { userId, officeId }, select: { id: true } });
+      const row = await prisma.follow.findFirst({
+        where: { userId, officeId },
+        select: { id: true },
+      });
       return row !== null;
     },
     analytics: {
@@ -235,7 +265,11 @@ export function buildContainer(): AppContainer {
     withTx: runTx,
     clock: systemClock,
   });
-  const follows = new FollowsService({ repo: new FollowsRepo(prisma), entitlements, withTx: runTx });
+  const follows = new FollowsService({
+    repo: new FollowsRepo(prisma),
+    entitlements,
+    withTx: runTx,
+  });
   const adminRead = new AdminReadService({
     store: new AdminReadRepo(prisma),
     audit,

@@ -53,6 +53,7 @@ export async function start(): Promise<void> {
     residents: container.services.residents,
     sessions: container.sessions,
     webUrl: env.PUBLIC_WEB_URL,
+    signupHome: { lookup: container.services.lookup, locations: container.services.locations },
   });
   registerAdminAuthRoutes(app, {
     adminAuth: container.adminAuth,

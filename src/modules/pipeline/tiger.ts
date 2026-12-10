@@ -33,11 +33,56 @@ export interface TigerFeature {
 }
 
 const FIPS: Record<string, string> = {
-  AL: '01', AK: '02', AZ: '04', AR: '05', CA: '06', CO: '08', CT: '09', DE: '10', DC: '11', FL: '12',
-  GA: '13', HI: '15', ID: '16', IL: '17', IN: '18', IA: '19', KS: '20', KY: '21', LA: '22', ME: '23',
-  MD: '24', MA: '25', MI: '26', MN: '27', MS: '28', MO: '29', MT: '30', NE: '31', NV: '32', NH: '33',
-  NJ: '34', NM: '35', NY: '36', NC: '37', ND: '38', OH: '39', OK: '40', OR: '41', PA: '42', RI: '44',
-  SC: '45', SD: '46', TN: '47', TX: '48', UT: '49', VT: '50', VA: '51', WA: '53', WV: '54', WI: '55',
+  AL: '01',
+  AK: '02',
+  AZ: '04',
+  AR: '05',
+  CA: '06',
+  CO: '08',
+  CT: '09',
+  DE: '10',
+  DC: '11',
+  FL: '12',
+  GA: '13',
+  HI: '15',
+  ID: '16',
+  IL: '17',
+  IN: '18',
+  IA: '19',
+  KS: '20',
+  KY: '21',
+  LA: '22',
+  ME: '23',
+  MD: '24',
+  MA: '25',
+  MI: '26',
+  MN: '27',
+  MS: '28',
+  MO: '29',
+  MT: '30',
+  NE: '31',
+  NV: '32',
+  NH: '33',
+  NJ: '34',
+  NM: '35',
+  NY: '36',
+  NC: '37',
+  ND: '38',
+  OH: '39',
+  OK: '40',
+  OR: '41',
+  PA: '42',
+  RI: '44',
+  SC: '45',
+  SD: '46',
+  TN: '47',
+  TX: '48',
+  UT: '49',
+  VT: '50',
+  VA: '51',
+  WA: '53',
+  WV: '54',
+  WI: '55',
   WY: '56',
 };
 
@@ -56,6 +101,34 @@ const LAYER_TYPE: Record<TigerLayerId, { type: string; level: string; subtype?: 
 };
 
 const TYPE_RANK: Record<string, number> = { STATE: 0, COUNTY: 1 };
+
+/**
+ * States whose county subdivisions (townships, New England towns) are governments. Elsewhere the
+ * COUSUB layer holds only statistical areas, all filtered out, so a missing file loses nothing.
+ */
+const TOWNSHIP_STATES = new Set([
+  'CT',
+  'IA',
+  'IL',
+  'IN',
+  'KS',
+  'MA',
+  'ME',
+  'MI',
+  'MN',
+  'MO',
+  'ND',
+  'NE',
+  'NH',
+  'NJ',
+  'NY',
+  'OH',
+  'PA',
+  'RI',
+  'SD',
+  'VT',
+  'WI',
+]);
 
 export function congressNumber(year: number): number {
   return Math.floor((year - 1789) / 2) + 1;
@@ -98,8 +171,10 @@ export function tigerLayerPlan(year: number, postal: string): TigerLayerPlan[] {
       where: `STATEFP='${fips}'`,
       clip: false,
     },
-    stateFile('SLDU'),
-    stateFile('SLDL'),
+    // Nebraska has one chamber (no SLDL file) and DC has no state legislature. A skipped layer
+    // retires nothing: only types present in the run are checked for retirement.
+    stateFile('SLDU', true),
+    stateFile('SLDL', true),
     {
       id: 'COUNTY',
       url: `https://www2.census.gov/geo/tiger/GENZ${year}/shp/cb_${year}_us_county_500k.zip`,
@@ -107,16 +182,38 @@ export function tigerLayerPlan(year: number, postal: string): TigerLayerPlan[] {
       clip: false,
     },
     stateFile('PLACE'),
-    stateFile('COUSUB'),
+    stateFile('COUSUB', !TOWNSHIP_STATES.has(state)),
     stateFile('UNSD'),
     stateFile('ELSD', true),
     stateFile('SCSD', true),
-    { id: 'ZCTA520', url: `${base}/ZCTA520/tl_${year}_us_zcta520.zip`, clip: true, remoteClip: true },
+    {
+      id: 'ZCTA520',
+      url: `${base}/ZCTA520/tl_${year}_us_zcta520.zip`,
+      clip: true,
+      remoteClip: true,
+    },
   ];
 }
 
-export function keepTigerFeature(properties: Record<string, unknown>, layer: TigerLayerId, postal: string, fips: string): boolean {
+/**
+ * Census functional status codes for places and county subdivisions that have no government:
+ * F fictitious, I inactive, N non-functioning, S statistical only (Census-designated places such as
+ * Travilah, MD, and Maryland's election districts). They would list as municipal governments with
+ * no officials, so they are left out. Cities, towns, and New England towns (A, B, C, E, G) stay.
+ */
+const NO_GOVERNMENT = new Set(['F', 'I', 'N', 'S']);
+
+export function keepTigerFeature(
+  properties: Record<string, unknown>,
+  layer: TigerLayerId,
+  postal: string,
+  fips: string,
+): boolean {
   if (layer === 'ZCTA520') return true;
+  if (layer === 'PLACE' || layer === 'COUSUB') {
+    const status = stringOf(properties.FUNCSTAT)?.toUpperCase();
+    if (status && NO_GOVERNMENT.has(status)) return false;
+  }
   const stusps = stringOf(properties.STUSPS);
   if (stusps) return stusps.toUpperCase() === postal.toUpperCase();
   const statefp = stringOf(properties.STATEFP);
@@ -126,10 +223,15 @@ export function keepTigerFeature(properties: Record<string, unknown>, layer: Tig
   return false;
 }
 
-export function tigerRecordsFromFeatures(features: TigerFeature[], year: number, postal: string): NormalisedRecord[] {
+export function tigerRecordsFromFeatures(
+  features: TigerFeature[],
+  year: number,
+  postal: string,
+): NormalisedRecord[] {
   const fips = stateFips(postal);
   const vintage = `TIGER${year}`;
   const byKey = new Map<string, NormalisedRecord>();
+  const longNames = new Map<NormalisedRecord, string>();
   for (const feature of features) {
     const props = objectOf(feature.properties);
     const layer = stringOf(props.tigerLayer);
@@ -154,24 +256,80 @@ export function tigerRecordsFromFeatures(features: TigerFeature[], year: number,
       fields.parentGeoid = parent.geoid;
     }
     if (layerId === 'CD') fields.districtCode = geoid;
-    if (feature.geometry && typeof feature.geometry === 'object') fields.geometry = JSON.stringify(feature.geometry);
-    byKey.set(`${meta.type}:${geoid}`, {
+    if (feature.geometry && typeof feature.geometry === 'object')
+      fields.geometry = JSON.stringify(feature.geometry);
+    const record: NormalisedRecord = {
       matchKey: `tiger:${geoid}`,
       entityType: 'JURISDICTION',
       fields,
-    });
+    };
+    byKey.set(`${meta.type}:${geoid}`, record);
+    const longName = stringOf(props.NAMELSAD);
+    if (longName) longNames.set(record, longName);
   }
-  return [...byKey.values()].sort((left, right) => rank(left.fields.type) - rank(right.fields.type));
+  const records = [...byKey.values()];
+  separateSameNames(records, longNames);
+  return records.sort((left, right) => rank(left.fields.type) - rank(right.fields.type));
+}
+
+/**
+ * A jurisdiction's name must be unique under its parent. Census gives some pairs the same NAME,
+ * such as Baltimore County and Baltimore city in Maryland. The county keeps the short name;
+ * the others take their full Census name ("Baltimore city"), or the GEOID if that is taken too.
+ */
+function separateSameNames(
+  records: NormalisedRecord[],
+  longNames: Map<NormalisedRecord, string>,
+): void {
+  const groups = new Map<string, NormalisedRecord[]>();
+  for (const record of records) {
+    const key = `${record.fields.parentType ?? ''}:${record.fields.parentGeoid ?? ''}:${record.fields.name ?? ''}`;
+    const group = groups.get(key) ?? [];
+    group.push(record);
+    groups.set(key, group);
+  }
+  const taken = new Set(
+    records.map(
+      (record) =>
+        `${record.fields.parentType ?? ''}:${record.fields.parentGeoid ?? ''}:${record.fields.name ?? ''}`,
+    ),
+  );
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    const keeper =
+      group.find((record) => longNames.get(record) === `${record.fields.name ?? ''} County`) ??
+      group
+        .slice()
+        .sort((left, right) =>
+          (left.fields.geoid ?? '').localeCompare(right.fields.geoid ?? ''),
+        )[0];
+    for (const record of group) {
+      if (record === keeper) continue;
+      const parent = `${record.fields.parentType ?? ''}:${record.fields.parentGeoid ?? ''}:`;
+      const longName = longNames.get(record);
+      const name =
+        longName && !taken.has(parent + longName)
+          ? longName
+          : `${record.fields.name ?? ''} (${record.fields.geoid ?? ''})`;
+      record.fields.name = name.slice(0, 150);
+      taken.add(parent + record.fields.name);
+    }
+  }
 }
 
 export function tigerManifest(files: { id: string; sha256: string; bytes: number }[]): Uint8Array {
   return new TextEncoder().encode(JSON.stringify({ files }));
 }
 
-function parentOf(layer: TigerLayerId, props: Record<string, unknown>, fips: string): { type: string; geoid: string } | undefined {
+function parentOf(
+  layer: TigerLayerId,
+  props: Record<string, unknown>,
+  fips: string,
+): { type: string; geoid: string } | undefined {
   if (layer === 'STATE') return undefined;
   const county = fipsPart(stringOf(props.COUNTYFP), 3);
-  if ((layer === 'PLACE' || layer === 'COUSUB') && county) return { type: 'COUNTY', geoid: `${fips}${county}` };
+  if ((layer === 'PLACE' || layer === 'COUSUB') && county)
+    return { type: 'COUNTY', geoid: `${fips}${county}` };
   return { type: 'STATE', geoid: fips };
 }
 
@@ -182,7 +340,11 @@ function rank(type: string | null | undefined): number {
 const LONG_NAME_LAYERS = new Set<TigerLayerId>(['CD', 'SLDU', 'SLDL', 'COUSUB']);
 
 /** District layers publish a short code in NAME and the label residents expect in NAMELSAD. */
-function jurisdictionName(layerId: TigerLayerId, props: Record<string, unknown>, geoid: string): string {
+function jurisdictionName(
+  layerId: TigerLayerId,
+  props: Record<string, unknown>,
+  geoid: string,
+): string {
   const name = stringOf(props.NAME) ?? stringOf(props.name);
   const longName = stringOf(props.NAMELSAD);
   if (LONG_NAME_LAYERS.has(layerId)) return longName ?? name ?? geoid;
@@ -190,7 +352,12 @@ function jurisdictionName(layerId: TigerLayerId, props: Record<string, unknown>,
 }
 
 function geoidOf(props: Record<string, unknown>): string | null {
-  return stringOf(props.GEOID) ?? stringOf(props.GEOID20) ?? stringOf(props.ZCTA5CE20) ?? stringOf(props.geoid);
+  return (
+    stringOf(props.GEOID) ??
+    stringOf(props.GEOID20) ??
+    stringOf(props.ZCTA5CE20) ??
+    stringOf(props.geoid)
+  );
 }
 
 function fipsPart(value: string | null, width: number): string | null {
