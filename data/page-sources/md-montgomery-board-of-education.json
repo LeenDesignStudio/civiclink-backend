@@ -1,0 +1,45 @@
+{
+  "name": "Montgomery County Board of Education",
+  "publisher": "Montgomery County Public Schools",
+  "url": "https://www.montgomeryschoolsmd.org/boe/members/",
+  "termsUrl": "https://www.montgomeryschoolsmd.org/",
+  "method": "PAGE_COLLECTION",
+  "schedule": "WEEKLY",
+  "freshnessDays": 30,
+  "levels": [
+    "EDUCATION"
+  ],
+  "collectorKey": "page.directory",
+  "config": {
+    "state": "MD",
+    "county": "Montgomery",
+    "pageUrl": "https://www.montgomeryschoolsmd.org/boe/members/",
+    "jurisdictionGeoid": "2400480",
+    "item": {
+      "tag": "div",
+      "className": "testimonial-card"
+    },
+    "officePrefix": "Board of Education Member",
+    "selectors": {
+      "name": {
+        "tag": "h4",
+        "className": "card-title"
+      },
+      "title": {
+        "tag": "p"
+      },
+      "email": {
+        "tag": "a",
+        "attr": "href"
+      },
+      "photo": {
+        "tag": "img",
+        "attr": "src"
+      }
+    },
+    "allowedHosts": [
+      "www.montgomeryschoolsmd.org"
+    ],
+    "titleMatch": "^(District \\d+|At-Large|Student Member of the Board)$"
+  }
+}

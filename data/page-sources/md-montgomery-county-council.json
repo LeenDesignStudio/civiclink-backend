@@ -1,0 +1,44 @@
+{
+  "name": "Montgomery County Council",
+  "publisher": "Montgomery County, Maryland",
+  "url": "https://www.montgomerycountymd.gov/government/legislative-branch/county-council/councilmembers",
+  "termsUrl": "https://www.montgomerycountymd.gov/",
+  "method": "PAGE_COLLECTION",
+  "schedule": "WEEKLY",
+  "freshnessDays": 30,
+  "levels": [
+    "COUNTY"
+  ],
+  "collectorKey": "page.directory",
+  "config": {
+    "state": "MD",
+    "county": "Montgomery",
+    "pageUrl": "https://www.montgomerycountymd.gov/government/legislative-branch/county-council/councilmembers",
+    "jurisdictionGeoid": "24031",
+    "item": {
+      "tag": "article",
+      "className": "media"
+    },
+    "itemSpan": "untilNext",
+    "officePrefix": "Councilmember",
+    "selectors": {
+      "name": {
+        "tag": "h2"
+      },
+      "title": {
+        "tag": "h3"
+      },
+      "email": {
+        "tag": "a",
+        "attr": "href"
+      },
+      "photo": {
+        "tag": "img",
+        "attr": "src"
+      }
+    },
+    "allowedHosts": [
+      "www.montgomerycountymd.gov"
+    ]
+  }
+}
