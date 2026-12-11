@@ -952,6 +952,21 @@ enum Confidence {
   UNRESOLVED
 }
 
+enum CongressChamber {
+  HOUSE
+  SENATE
+}
+
+type CongressLeader {
+  chamber: CongressChamber
+
+  """The leader's own seat; currentHolder is the leader."""
+  office: Office
+
+  """Leadership title, e.g. "Speaker of the House"."""
+  role: String
+}
+
 type ContactMessage {
   createdAt: DateTime
   id: ID
@@ -1152,6 +1167,34 @@ enum GovLevel {
   MUNICIPAL
   SPECIAL
   STATE
+}
+
+"""
+Counts of active records CivicLink holds. They grow as coverage grows; they are not official Census totals.
+"""
+type GovernmentCounts {
+  counties: Int
+  electedOffices: Int
+
+  """State Governor offices on record."""
+  governors: Int
+
+  """
+  Voting House seats: one per congressional district, vacant seats included.
+  """
+  houseSeats: Int
+  municipalities: Int
+
+  """Every active office, elected or appointed."""
+  offices: Int
+  officials: Int
+  schoolDistricts: Int
+  senateSeats: Int
+  stateHouseDistricts: Int
+  stateSenateDistricts: Int
+
+  """States, not counting the District of Columbia."""
+  states: Int
 }
 
 type IntegrationSetting {
@@ -1713,6 +1756,11 @@ type Query {
   ): [Office!]!
   subscription: Subscription
   unreadNotificationCount: Int
+
+  """
+  National overview for the "USA at a Glance" page: federal executive, congressional leadership and coverage counts.
+  """
+  usaAtAGlance: UsaAtAGlance
 }
 
 enum RecordStatus {
@@ -2251,6 +2299,18 @@ input UpsertSourceInput {
   schedule: SourceSchedule!
   termsUrl: String!
   url: String!
+}
+
+type UsaAtAGlance {
+  """
+  Congressional leaders in a fixed order (Speaker, floor leaders, President pro tempore, whips). Titles nobody holds on record are left out. Leaders are chosen by members, not by voters.
+  """
+  congressLeaders: [CongressLeader!]
+  counts: GovernmentCounts
+
+  """Elected national offices: President, then Vice President."""
+  executive: [Office!]
+  generatedAt: DateTime
 }
 
 type ValidatedService {

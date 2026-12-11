@@ -270,12 +270,27 @@ export const congressCollector: Collector = {
           state,
           ...seat,
           ...(past ? { termsJson: past } : {}),
+          // Always set, so a member who loses a title has it cleared on the next run.
+          leadershipRoles: JSON.stringify(currentLeadershipRoles(item.leadership_roles)),
         },
       });
     }
     return records;
   },
 };
+
+/** Titles with no end date are held now. The source lists each role once per Congress. */
+export function currentLeadershipRoles(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const titles: string[] = [];
+  for (const entry of value) {
+    const role = objectOf(entry);
+    const title = stringOf(role.title)?.trim();
+    if (!title || stringOf(role.end)) continue;
+    if (!titles.includes(title)) titles.push(title.slice(0, 120));
+  }
+  return titles;
+}
 
 const OPENSTATES_YAML_CAP = 500;
 const OPENSTATES_YAML_BYTES = 200_000;

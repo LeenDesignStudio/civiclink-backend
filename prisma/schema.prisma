@@ -690,6 +690,8 @@ model Official {
   /// Schools and degrees, in display order.
   education         String[]          @default([])
   birthState        String?           @map("birth_state") @db.VarChar(40)
+  /// Current congressional leadership titles ("Speaker of the House"), from the congress-legislators source. Empty for everyone else.
+  leadershipRoles   String[]          @default([]) @map("leadership_roles")
   /// The official's own contact, when it differs from the office's.
   phone             String?           @db.VarChar(20)
   email             String?           @db.Citext

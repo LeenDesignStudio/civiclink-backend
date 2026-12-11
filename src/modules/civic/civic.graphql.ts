@@ -20,6 +20,9 @@ import {
   type ServiceCategoryDto,
   type ServiceDto,
   type SourceRef,
+  type CongressLeader,
+  type GovernmentCounts,
+  type UsaAtAGlance,
 } from './civic.dto.js';
 import { CivicService } from './civic.service.js';
 
@@ -275,6 +278,66 @@ builder.queryField('stateDelegation', (t) =>
   }),
 );
 rememberScope('Query', 'stateDelegation', publicScope);
+
+const CongressChamberEnum = builder.enumType('CongressChamber', { values: ['HOUSE', 'SENATE'] as const });
+
+const GovernmentCountsRef = builder.objectRef<GovernmentCounts>('GovernmentCounts').implement({
+  description: 'Counts of active records CivicLink holds. They grow as coverage grows; they are not official Census totals.',
+  fields: (t) => ({
+    states: t.exposeInt('states', { description: 'States, not counting the District of Columbia.' }),
+    governors: t.exposeInt('governors', { description: 'State Governor offices on record.' }),
+    senateSeats: t.exposeInt('senateSeats'),
+    houseSeats: t.exposeInt('houseSeats', { description: 'Voting House seats: one per congressional district, vacant seats included.' }),
+    stateSenateDistricts: t.exposeInt('stateSenateDistricts'),
+    stateHouseDistricts: t.exposeInt('stateHouseDistricts'),
+    counties: t.exposeInt('counties'),
+    municipalities: t.exposeInt('municipalities'),
+    schoolDistricts: t.exposeInt('schoolDistricts'),
+    offices: t.exposeInt('offices', { description: 'Every active office, elected or appointed.' }),
+    electedOffices: t.exposeInt('electedOffices'),
+    officials: t.exposeInt('officials'),
+  }),
+});
+
+const CongressLeaderRef = builder.objectRef<CongressLeader>('CongressLeader').implement({
+  fields: (t) => ({
+    role: t.exposeString('role', { description: 'Leadership title, e.g. "Speaker of the House".' }),
+    chamber: t.field({ type: CongressChamberEnum, resolve: (leader) => leader.chamber }),
+    office: t.field({
+      type: OfficeRef,
+      description: "The leader's own seat; currentHolder is the leader.",
+      resolve: (leader) => leader.office,
+    }),
+  }),
+});
+
+const UsaAtAGlanceRef = builder.objectRef<UsaAtAGlance>('UsaAtAGlance').implement({
+  fields: (t) => ({
+    executive: t.field({
+      type: [OfficeRef],
+      description: 'Elected national offices: President, then Vice President.',
+      resolve: (glance) => glance.executive,
+    }),
+    congressLeaders: t.field({
+      type: [CongressLeaderRef],
+      description:
+        'Congressional leaders in a fixed order (Speaker, floor leaders, President pro tempore, whips). Titles nobody holds on record are left out. Leaders are chosen by members, not by voters.',
+      resolve: (glance) => glance.congressLeaders,
+    }),
+    counts: t.field({ type: GovernmentCountsRef, resolve: (glance) => glance.counts }),
+    generatedAt: t.field({ type: 'DateTime', resolve: (glance) => glance.generatedAt }),
+  }),
+});
+
+builder.queryField('usaAtAGlance', (t) =>
+  t.field({
+    type: UsaAtAGlanceRef,
+    authScopes: publicScope,
+    description: 'National overview for the "USA at a Glance" page: federal executive, congressional leadership and coverage counts.',
+    resolve: (_root, _args, ctx) => civic(ctx).usaAtAGlance(ctx),
+  }),
+);
+rememberScope('Query', 'usaAtAGlance', publicScope);
 
 builder.queryField('office', (t) =>
   t.field({

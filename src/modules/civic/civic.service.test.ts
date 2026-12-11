@@ -607,3 +607,57 @@ describe('CivicService public reads', () => {
     ).rejects.toBeInstanceOf(OfficeHasActiveOfficialError);
   });
 });
+
+describe('CivicService.usaAtAGlance', () => {
+  const counts = {
+    states: 50,
+    governors: 49,
+    senateSeats: 100,
+    houseSeats: 435,
+    stateSenateDistricts: 1955,
+    stateHouseDistricts: 4838,
+    counties: 3144,
+    municipalities: 19489,
+    schoolDistricts: 13311,
+    offices: 4400,
+    electedOffices: 4300,
+    officials: 4200,
+  };
+
+  function glanceService(calls: { counts: number }) {
+    const store = {
+      nationalElectedOffices: () =>
+        Promise.resolve([office({ id: 'pres', slug: 'president', name: 'President of the United States' })]),
+      congressLeaderOffices: () =>
+        Promise.resolve([
+          { roles: ['House Democratic Caucus Chair'], office: office({ id: 'caucus', slug: 'caucus' }) },
+          { roles: ['Senate Majority Leader'], office: office({ id: 'senate-leader', slug: 'senate-leader' }) },
+          { roles: ['Speaker of the House'], office: office({ id: 'speaker', slug: 'speaker' }) },
+        ]),
+      governmentCounts: () => {
+        calls.counts += 1;
+        return Promise.resolve(counts);
+      },
+    } as unknown as CivicStore;
+    return new CivicService({ repo: store, lookups: { findActive: () => Promise.resolve(null) }, clock: new FakeClock(NOW) });
+  }
+
+  it('orders congressional leaders by rank and leaves out caucus titles', async () => {
+    const glance = await glanceService({ counts: 0 }).usaAtAGlance(context());
+    expect(glance.executive.map((row) => row.slug)).toEqual(['president']);
+    expect(glance.congressLeaders.map((row) => [row.role, row.chamber, row.office.slug])).toEqual([
+      ['Speaker of the House', 'HOUSE', 'speaker'],
+      ['Senate Majority Leader', 'SENATE', 'senate-leader'],
+    ]);
+    expect(glance.counts).toEqual(counts);
+    expect(glance.generatedAt).toEqual(NOW);
+  });
+
+  it('reuses the coverage counts between calls', async () => {
+    const calls = { counts: 0 };
+    const service = glanceService(calls);
+    await service.usaAtAGlance(context());
+    await service.usaAtAGlance(residentContext());
+    expect(calls.counts).toBe(1);
+  });
+});

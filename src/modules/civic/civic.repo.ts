@@ -25,6 +25,8 @@ import type {
   ServiceCategoryRecord,
   ServiceRecord,
   TermStatus,
+  CongressLeaderRecord,
+  GovernmentCounts,
 } from './civic.dto.js';
 import type {
   OfficeAddressInput,
@@ -128,6 +130,11 @@ export interface CivicStore {
   jurisdictionBriefs(ids: string[]): Promise<JurisdictionBrief[]>;
   officesForJurisdictions(ids: string[]): Promise<OfficeRecord[]>;
   governorOffices(): Promise<OfficeRecord[]>;
+  /** Elected offices of the nation itself: President and Vice President. */
+  nationalElectedOffices(): Promise<OfficeRecord[]>;
+  /** Current seats of officials holding a congressional leadership title, with their titles. */
+  congressLeaderOffices(): Promise<CongressLeaderRecord[]>;
+  governmentCounts(): Promise<GovernmentCounts>;
   stateDelegationOffices(state: string): Promise<OfficeRecord[]>;
   servicesForLinks(jurisdictionIds: string[], officeIds: string[], limit: number): Promise<ServiceRecord[]>;
   findJurisdiction(id: string): Promise<JurisdictionRecord | null>;
@@ -639,6 +646,107 @@ export class CivicRepo implements CivicStore {
         select: officeSelect,
       });
       return rows.map(mapOffice);
+    });
+  }
+
+  nationalElectedOffices(): Promise<OfficeRecord[]> {
+    return this.run(async () => {
+      const rows = await this.db.office.findMany({
+        where: {
+          status: 'ACTIVE',
+          selectionMethod: 'ELECTED',
+          jurisdiction: { type: 'NATION', status: 'ACTIVE' },
+        },
+        orderBy: [{ displayOrder: 'asc' }, { name: 'asc' }, { id: 'asc' }],
+        select: officeSelect,
+      });
+      return rows.map(mapOffice);
+    });
+  }
+
+  congressLeaderOffices(): Promise<CongressLeaderRecord[]> {
+    return this.run(async () => {
+      const leaders = await this.db.official.findMany({
+        where: { status: 'ACTIVE', NOT: { leadershipRoles: { isEmpty: true } } },
+        select: {
+          leadershipRoles: true,
+          terms: { where: { isCurrent: true }, select: { officeId: true } },
+        },
+        take: 100,
+      });
+      const rolesByOffice = new Map<string, string[]>();
+      for (const leader of leaders) {
+        for (const term of leader.terms) rolesByOffice.set(term.officeId, leader.leadershipRoles);
+      }
+      if (rolesByOffice.size === 0) return [];
+      const rows = await this.db.office.findMany({
+        where: { status: 'ACTIVE', id: { in: [...rolesByOffice.keys()] } },
+        select: officeSelect,
+      });
+      return rows.map((row) => ({ roles: rolesByOffice.get(row.id) ?? [], office: mapOffice(row) }));
+    });
+  }
+
+  governmentCounts(): Promise<GovernmentCounts> {
+    return this.run(async () => {
+      const [row] = await this.db.$queryRaw<
+        Array<{
+          states: number;
+          state_senate_districts: number;
+          state_house_districts: number;
+          counties: number;
+          municipalities: number;
+          school_districts: number;
+          governors: number;
+          senate_seats: number;
+          house_seats: number;
+          offices: number;
+          elected_offices: number;
+          officials: number;
+        }>
+      >`
+        WITH j AS (
+          SELECT
+            count(*) FILTER (WHERE type = 'STATE' AND state IS DISTINCT FROM 'DC')::int AS states,
+            count(*) FILTER (WHERE type = 'STATE_SENATE_DISTRICT')::int AS state_senate_districts,
+            count(*) FILTER (WHERE type = 'STATE_HOUSE_DISTRICT')::int AS state_house_districts,
+            count(*) FILTER (WHERE type = 'COUNTY')::int AS counties,
+            count(*) FILTER (WHERE type = 'MUNICIPALITY')::int AS municipalities,
+            count(*) FILTER (WHERE type = 'SCHOOL_DISTRICT')::int AS school_districts,
+            -- A seat counts while vacant. Census "ZZ" placeholders and the DC delegate district are not voting seats.
+            count(*) FILTER (
+              WHERE type = 'CONGRESSIONAL_DISTRICT' AND state IS DISTINCT FROM 'DC' AND geoid NOT LIKE '%ZZ'
+            )::int AS house_seats
+          FROM jurisdictions
+          WHERE status = 'ACTIVE'
+        ), o AS (
+          SELECT
+            count(*) FILTER (WHERE jr.type = 'STATE' AND lower(o.name) = 'governor')::int AS governors,
+            count(*) FILTER (WHERE jr.type = 'STATE' AND o.name ILIKE 'United States Senator%')::int AS senate_seats,
+            count(*)::int AS offices,
+            count(*) FILTER (WHERE o.selection_method = 'ELECTED')::int AS elected_offices
+          FROM offices o
+          JOIN jurisdictions jr ON jr.id = o.jurisdiction_id AND jr.status = 'ACTIVE'
+          WHERE o.status = 'ACTIVE'
+        ), p AS (
+          SELECT count(*)::int AS officials FROM officials WHERE status = 'ACTIVE'
+        )
+        SELECT * FROM j, o, p
+      `;
+      return {
+        states: row?.states ?? 0,
+        governors: row?.governors ?? 0,
+        senateSeats: row?.senate_seats ?? 0,
+        houseSeats: row?.house_seats ?? 0,
+        stateSenateDistricts: row?.state_senate_districts ?? 0,
+        stateHouseDistricts: row?.state_house_districts ?? 0,
+        counties: row?.counties ?? 0,
+        municipalities: row?.municipalities ?? 0,
+        schoolDistricts: row?.school_districts ?? 0,
+        offices: row?.offices ?? 0,
+        electedOffices: row?.elected_offices ?? 0,
+        officials: row?.officials ?? 0,
+      };
     });
   }
 

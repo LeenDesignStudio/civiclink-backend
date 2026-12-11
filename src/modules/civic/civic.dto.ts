@@ -409,3 +409,39 @@ export interface ServiceCategoryRecord {
 export interface CardOffice extends OfficeProfile {
   isFollowed: boolean | null;
 }
+
+/** Live structure counts behind the national overview. Every number is a count of ACTIVE records CivicLink holds. */
+export interface GovernmentCounts {
+  states: number;
+  governors: number;
+  senateSeats: number;
+  houseSeats: number;
+  stateSenateDistricts: number;
+  stateHouseDistricts: number;
+  counties: number;
+  municipalities: number;
+  schoolDistricts: number;
+  offices: number;
+  electedOffices: number;
+  officials: number;
+}
+
+export type CongressChamber = 'HOUSE' | 'SENATE';
+
+export interface CongressLeaderRecord {
+  roles: string[];
+  office: OfficeRecord;
+}
+
+export interface CongressLeader {
+  role: string;
+  chamber: CongressChamber;
+  office: OfficeProfile;
+}
+
+export interface UsaAtAGlance {
+  executive: OfficeProfile[];
+  congressLeaders: CongressLeader[];
+  counts: GovernmentCounts;
+  generatedAt: Date;
+}

@@ -39,6 +39,10 @@ import type {
   ServicePreview,
   ServiceRecord,
   TermStatus,
+  CongressChamber,
+  CongressLeader,
+  GovernmentCounts,
+  UsaAtAGlance,
 } from './civic.dto.js';
 import type { AdminCursor, AdminSort, CivicStore, ListServicesArgs } from './civic.repo.js';
 import {
@@ -269,12 +273,30 @@ export function toServicePreview(record: ServiceRecord): ServicePreview {
   };
 }
 
+/** The leadership titles the national overview shows, in display order. Other titles (caucus chairs) are left out. */
+export const CONGRESS_LEADER_ROLES: ReadonlyArray<{ role: string; chamber: CongressChamber }> = [
+  { role: 'Speaker of the House', chamber: 'HOUSE' },
+  { role: 'Senate Majority Leader', chamber: 'SENATE' },
+  { role: 'House Majority Leader', chamber: 'HOUSE' },
+  { role: 'Senate Minority Leader', chamber: 'SENATE' },
+  { role: 'House Minority Leader', chamber: 'HOUSE' },
+  { role: 'President Pro Tempore of the Senate', chamber: 'SENATE' },
+  { role: 'Senate Majority Whip', chamber: 'SENATE' },
+  { role: 'House Majority Whip', chamber: 'HOUSE' },
+  { role: 'Senate Minority Whip', chamber: 'SENATE' },
+  { role: 'House Minority Whip', chamber: 'HOUSE' },
+];
+
+const COUNTS_TTL_MS = 10 * 60 * 1000;
+
 export class CivicService {
   private readonly repo: CivicStore;
   private readonly lookups: LookupReader;
   private readonly clock: Clock;
   private readonly auditLog: AuditRecorder;
   private readonly enqueue?: (job: string, payload: Record<string, unknown>, singletonKey?: string) => Promise<void>;
+
+  private countsCache: { at: number; value: GovernmentCounts } | null = null;
 
   constructor(deps: CivicServiceDeps) {
     this.repo = deps.repo;
@@ -313,6 +335,36 @@ export class CivicService {
       result.push(toPublicOffice(office, now, null));
     }
     return result;
+  }
+
+  /** The national overview: who holds the elected federal executive, who leads Congress, and how much CivicLink covers. */
+  async usaAtAGlance(ctx: ServiceContext): Promise<UsaAtAGlance> {
+    ctx.authz.require('public.civic:read');
+    const now = this.clock.now();
+    const [executive, leaders, counts] = await Promise.all([
+      this.repo.nationalElectedOffices(),
+      this.repo.congressLeaderOffices(),
+      this.governmentCounts(now),
+    ]);
+    const congressLeaders: CongressLeader[] = [];
+    for (const { role, chamber } of CONGRESS_LEADER_ROLES) {
+      const match = leaders.find((leader) => leader.roles.includes(role));
+      if (match) congressLeaders.push({ role, chamber, office: toPublicOffice(match.office, now, null) });
+    }
+    return {
+      executive: executive.map((office) => toPublicOffice(office, now, null)),
+      congressLeaders,
+      counts,
+      generatedAt: now,
+    };
+  }
+
+  private async governmentCounts(now: Date): Promise<GovernmentCounts> {
+    const cached = this.countsCache;
+    if (cached && now.getTime() - cached.at < COUNTS_TTL_MS) return cached.value;
+    const value = await this.repo.governmentCounts();
+    this.countsCache = { at: now.getTime(), value };
+    return value;
   }
 
   async getOffice(ctx: ServiceContext, input: unknown): Promise<OfficeProfile> {

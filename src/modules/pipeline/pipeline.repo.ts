@@ -839,7 +839,9 @@ export class PipelineRepo implements PipelineStore {
   private async upsertOfficial(sourceId: string, record: NormalisedRecord, now: Date): Promise<'added' | 'changed' | 'unchanged'> {
     const existing = await dbCall(() => this.db.official.findFirst({ where: { sourceRecordUrl: record.matchKey } }));
     const photo = photoWrite(record.fields);
+    const roles = leadershipWrite(record.fields.leadershipRoles);
     const data = {
+      ...(roles ? { leadershipRoles: roles } : {}),
       fullName: (record.fields.fullName ?? 'Unknown').slice(0, 120),
       ...(record.fields.title ? { displayName: record.fields.title.slice(0, 120) } : {}),
       party: record.fields.party?.slice(0, 60) ?? null,
@@ -876,7 +878,8 @@ export class PipelineRepo implements PipelineStore {
       const photoChanged =
         (photo.photoUrl !== undefined && (photo.photoUrl ?? null) !== (existing.photoUrl ?? null)) ||
         (photo.photoStatus !== undefined && photo.photoStatus !== existing.photoStatus);
-      if (sameAttributes(stored, comparable) && !photoChanged) {
+      const rolesChanged = roles !== undefined && roles.join('\n') !== existing.leadershipRoles.join('\n');
+      if (sameAttributes(stored, comparable) && !photoChanged && !rolesChanged) {
         outcome = 'unchanged';
       } else {
         const write = refreshWrite(existing, data);
@@ -1357,6 +1360,21 @@ function sameDay(left: Date | null, right: Date | null): boolean {
   if (!left && !right) return true;
   if (!left || !right) return false;
   return dateOnly(left).getTime() === dateOnly(right).getTime();
+}
+
+/** The congress collector sends a JSON list of titles; other sources leave the field out and the stored titles stay. */
+function leadershipWrite(value: string | null | undefined): string[] | undefined {
+  if (value === undefined || value === null) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!Array.isArray(parsed)) return undefined;
+    return parsed
+      .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+      .map((item) => item.trim().slice(0, 120))
+      .slice(0, 20);
+  } catch {
+    return undefined;
+  }
 }
 
 function slugFor(matchKey: string): string {

@@ -51,6 +51,49 @@ describe('congress and open states fixtures', () => {
     expect(records[0]?.fields.termStart).toBeUndefined();
   });
 
+  it('keeps only the leadership titles that have no end date', async () => {
+    const yaml = `---
+- id:
+    bioguide: L000001
+  name:
+    official_full: Lee Leader
+  terms:
+  - type: rep
+    state: MD
+    district: 8
+    party: Republican
+    start: '2025-01-03'
+  leadership_roles:
+  - title: House Majority Whip
+    chamber: house
+    start: '2019-01-03'
+    end: '2021-01-03'
+  - title: Speaker of the House
+    chamber: house
+    start: '2025-01-03'
+- id:
+    bioguide: M000002
+  name:
+    official_full: Max Member
+  terms:
+  - type: rep
+    state: MD
+    district: 6
+    party: Democratic
+    start: '2025-01-03'
+`;
+    const snap = await congressCollector.fetch({
+      source: source({ config: { state: 'MD' }, url: 'https://example.com/legislators.yaml' }),
+      maxBytes: 100_000,
+      fetch: {
+        get: () => Promise.resolve({ status: 200, body: new TextEncoder().encode(yaml), contentType: 'text/yaml' }),
+      },
+    });
+    const [leader, member] = congressCollector.normalise(snap);
+    expect(leader?.fields.leadershipRoles).toBe('["Speaker of the House"]');
+    expect(member?.fields.leadershipRoles).toBe('[]');
+  });
+
   it('places a representative on the Census congressional district', async () => {
     const yaml = `---
 - id:
