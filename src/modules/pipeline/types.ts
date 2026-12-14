@@ -27,6 +27,11 @@ export interface SourceConfig {
   selectors?: PageSelectors;
   /** "mdManualCouncil": the page is a Maryland Manual On-Line municipal page; read its council list. */
   format?: 'mdManualCouncil';
+  /**
+   * Another page that shows the same people's portraits, such as the city's own council page. Each
+   * `item` holds one `photo` and a `caption` naming the person ("Councilmember Kate Fulton").
+   */
+  photoPage?: { url: string; item: Selector; caption: Selector; photo: Selector };
 }
 
 export interface PageSelectors {

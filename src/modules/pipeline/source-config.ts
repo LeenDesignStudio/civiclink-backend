@@ -15,6 +15,14 @@ export function sourceConfigFromJson(value: unknown): SourceConfig {
   if (item) config.item = item;
   if (record.itemSpan === 'untilNext') config.itemSpan = 'untilNext';
   if (record.format === 'mdManualCouncil') config.format = 'mdManualCouncil';
+  const photoPage = objectValue(record.photoPage);
+  const photoPageUrl = text(photoPage.url);
+  const photoItem = selectorOf(photoPage.item);
+  const photoCaption = selectorOf(photoPage.caption);
+  const photoImage = selectorOf(photoPage.photo);
+  if (photoPageUrl && photoItem && photoCaption && photoImage) {
+    config.photoPage = { url: photoPageUrl, item: photoItem, caption: photoCaption, photo: photoImage };
+  }
   const officePrefix = text(record.officePrefix);
   if (officePrefix) config.officePrefix = officePrefix;
   const titleMatch = text(record.titleMatch);

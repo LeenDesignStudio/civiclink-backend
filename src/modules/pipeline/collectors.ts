@@ -39,6 +39,7 @@ import {
 import { executivesCollector } from './executives.js';
 import { legislatorPhotos } from './legislature-photos.js';
 import { mdManualMembers } from './md-manual.js';
+import { matchPagePhotos, type CaptionedPhoto } from './page-photos.js';
 import { chamberKind, seatFields, splitSharedSeats } from './seats.js';
 import { historyJson, type HistoryTerm } from './term-years.js';
 
@@ -513,19 +514,25 @@ export const pageCollector: Collector = {
     const response = await load(ctx, pageUrl.toString());
     if (response.body.byteLength <= ctx.maxBytes) assertPage(response.contentType);
     const snap = snapshotFrom(response.body, response.contentType || 'text/html');
-    // The checksum covers the page and the source settings, so a new selector (such as a photo)
-    // re-reads an unchanged page once instead of being skipped.
+    const photos = await captionedPhotos(ctx, allowed);
+    // The checksum covers the page, the source settings, and any photo page, so a new selector or a
+    // new portrait re-reads an unchanged page once instead of being skipped.
     snap.sha256 = sha256Bytes(
-      new TextEncoder().encode(`${snap.sha256}:${JSON.stringify(ctx.source.config)}`),
+      new TextEncoder().encode(
+        `${snap.sha256}:${JSON.stringify(ctx.source.config)}:${JSON.stringify(photos)}`,
+      ),
     );
     snapshotConfigs.set(snap, ctx.source.config);
+    if (photos.length > 0) photoPages.set(snap, photos);
     return snap;
   },
   normalise(raw) {
     if (raw.skipped === 'robots') return [];
     const config = snapshotConfigs.get(raw);
     const html = decoder.decode(raw.body);
-    if (config?.format === 'mdManualCouncil') return mdManualRecords(html, config);
+    if (config?.format === 'mdManualCouncil') {
+      return mdManualRecords(html, config, photoPages.get(raw) ?? []);
+    }
     const item = config?.item ?? (config?.selectors ? { tag: 'article' } : DEFAULT_ITEM);
     const fields = pageFields(config);
     const blocks =
@@ -749,9 +756,51 @@ function pageOfficeName(
  * An office is one seat. When a page lists several people for the same seat name, such as four
  * "At-Large" councilmembers, they get "(Seat 1)", "(Seat 2)" ... in page order, so none replaces another.
  */
+const photoPages = new WeakMap<RawSnapshot, CaptionedPhoto[]>();
+
+/**
+ * The portraits on the source's photo page. Best effort: a photo page that is not allowed, blocked
+ * by robots.txt, or not answering leaves the roster without photos instead of failing the run.
+ */
+async function captionedPhotos(
+  ctx: CollectorContext,
+  allowed: string[] | undefined,
+): Promise<CaptionedPhoto[]> {
+  const photoPage = ctx.source.config.photoPage;
+  if (!photoPage) return [];
+  try {
+    const url = new URL(photoPage.url);
+    if (url.protocol !== 'https:') return [];
+    if (allowed && allowed.length > 0 && !allowed.includes(url.host)) return [];
+    await ctx.pace?.wait();
+    const robots = await load(ctx, new URL('/robots.txt', url.origin).toString());
+    if (robots.status === 200 && robotsDisallows(decoder.decode(robots.body), url.pathname)) return [];
+    await ctx.pace?.wait();
+    const response = await load(ctx, url.toString());
+    if (response.status !== 200) return [];
+    const html = decoder.decode(response.body);
+    return extractElements(html, photoPage.item).flatMap((block) => {
+      const caption = cleanValue(extractField(block, photoPage.caption), 'text');
+      const photoUrl = pagePhotoUrl(extractField(block, photoPage.photo), url.toString());
+      return caption && photoUrl ? [{ caption, photoUrl }] : [];
+    });
+  } catch (err) {
+    if (isAppError(err)) return [];
+    throw err;
+  }
+}
+
 /** A Maryland Manual municipal page as page records, reviewed like any other page source. */
-function mdManualRecords(html: string, config: SourceConfig): NormalisedRecord[] {
+function mdManualRecords(
+  html: string,
+  config: SourceConfig,
+  photos: CaptionedPhoto[],
+): NormalisedRecord[] {
   const members = mdManualMembers(html);
+  const portraits = matchPagePhotos(
+    members.map((member) => member.fullName),
+    photos,
+  );
   const seats = new SeatNamer(members.map((member) => member.officeName));
   return members.map((member) => ({
     matchKey: `page:${config.jurisdictionGeoid ?? ''}:${member.fullName.toLowerCase()}`,
@@ -766,6 +815,7 @@ function mdManualRecords(html: string, config: SourceConfig): NormalisedRecord[]
         phone: null,
         email: null,
         address: null,
+        ...(portraits.get(member.fullName) ? { photoUrl: portraits.get(member.fullName) } : {}),
       }),
     },
   }));

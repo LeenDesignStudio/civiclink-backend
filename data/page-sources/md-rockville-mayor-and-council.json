@@ -17,7 +17,22 @@
     "jurisdictionGeoid": "2467675",
     "format": "mdManualCouncil",
     "allowedHosts": [
-      "msa.maryland.gov"
-    ]
+      "msa.maryland.gov",
+      "www.rockvillemd.gov"
+    ],
+    "photoPage": {
+      "url": "https://www.rockvillemd.gov/government/mayor-and-council/",
+      "item": {
+        "tag": "div",
+        "className": "img_block"
+      },
+      "caption": {
+        "tag": "h3"
+      },
+      "photo": {
+        "tag": "img",
+        "attr": "src"
+      }
+    }
   }
 }

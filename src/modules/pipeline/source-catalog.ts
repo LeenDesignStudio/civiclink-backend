@@ -66,6 +66,10 @@ const pageFileSchema = z
           .strict()
           .optional(),
         format: z.literal('mdManualCouncil').optional(),
+        photoPage: z
+          .object({ url: https, item: selectorSchema, caption: selectorSchema, photo: selectorSchema })
+          .strict()
+          .optional(),
         allowedHosts: z.array(z.string().trim().min(1).max(253)).max(20).optional(),
       })
       .strict()
@@ -156,6 +160,15 @@ export function parsePageSourceFile(text: string, filename: string): SourceSeed 
     };
   }
   if (row.config.format) config.format = row.config.format;
+  const photoPage = row.config.photoPage;
+  if (photoPage) {
+    config.photoPage = {
+      url: photoPage.url,
+      item: selectorFrom(photoPage.item),
+      caption: selectorFrom(photoPage.caption),
+      photo: selectorFrom(photoPage.photo),
+    };
+  }
   if (row.config.officeId) config.officeId = row.config.officeId;
   if (row.config.item) config.item = selectorFrom(row.config.item);
   if (row.config.itemSpan) config.itemSpan = row.config.itemSpan;
