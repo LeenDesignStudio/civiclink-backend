@@ -701,7 +701,9 @@ function pageTitle(block: string, selector: Selector, pattern: string | undefine
   }
   for (const value of extractElements(block, selector)) {
     const text = tidyHyphens(cleanValue(value, 'text'));
-    if (text && match.test(text)) return text;
+    const found = text ? match.exec(text) : null;
+    // A capture group picks the seat out of a longer line ("PresidentAt-Large" to "At-Large").
+    if (found) return found[1]?.trim() || text;
   }
   return null;
 }

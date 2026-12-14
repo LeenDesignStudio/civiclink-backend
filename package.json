@@ -26,6 +26,7 @@
     "pipeline:run": "tsx scripts/pipeline-run.ts",
     "pipeline:pilot": "tsx scripts/pipeline-pilot.ts",
     "sources:decide": "tsx scripts/sources-decide.ts",
+    "sources:publish": "tsx scripts/sources-publish.ts",
     "data:export": "tsx scripts/export-civic-data.ts",
     "db:studio": "prisma studio",
     "db:up": "docker compose up -d db",

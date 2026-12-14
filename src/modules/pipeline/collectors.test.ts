@@ -164,4 +164,23 @@ describe('page directory collector', () => {
       ['District 3', 'Sally McCarthy'],
     ]);
   });
+
+  it('takes the seat from the capture group when an officer role runs into it', async () => {
+    const html = `<div class="card"><h4>Rita Montoya</h4><p>PresidentAt-Large</p></div>
+      <div class="card"><h4>Omar Lazo</h4><p>At-Large</p></div>`;
+    const rows = await page(
+      {
+        pageUrl: 'https://example.gov/p',
+        item: { tag: 'div', className: 'card' },
+        officePrefix: 'Board of Education Member',
+        titleMatch: '^(?:(?:Vice )?President\\s*)?(District \\d+|At-Large)$',
+        selectors: { name: { tag: 'h4' }, title: { tag: 'p' } },
+      },
+      html,
+    );
+    expect(rows.map((row) => [row.title, row.officeName])).toEqual([
+      ['At-Large', 'Board of Education Member, At-Large (Seat 1)'],
+      ['At-Large', 'Board of Education Member, At-Large (Seat 2)'],
+    ]);
+  });
 });

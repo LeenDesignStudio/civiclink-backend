@@ -40,6 +40,6 @@
     "allowedHosts": [
       "www.montgomeryschoolsmd.org"
     ],
-    "titleMatch": "^(District \\d+|At-Large|Student Member of the Board)$"
+    "titleMatch": "^(?:(?:Vice )?President\\s*)?(District \\d+|At-Large|Student Member of the Board)$"
   }
 }
