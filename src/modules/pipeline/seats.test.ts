@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { splitSharedSeats } from './seats.js';
+import { lowerChamberTitle, seatFields, splitSharedSeats } from './seats.js';
 import type { NormalisedRecord } from './types.js';
 
 function member(id: string, officeKey: string, termStart: string | null): NormalisedRecord {
@@ -45,5 +45,19 @@ describe('splitSharedSeats', () => {
       'seat:cd:2404',
       'seat:cd:2404',
     ]);
+  });
+});
+
+describe('lower chamber titles', () => {
+  it('calls Maryland, Virginia and West Virginia members State Delegate', () => {
+    expect(lowerChamberTitle('MD')).toBe('State Delegate');
+    expect(lowerChamberTitle('va')).toBe('State Delegate');
+    expect(lowerChamberTitle('WV')).toBe('State Delegate');
+    expect(lowerChamberTitle('PA')).toBe('State Representative');
+    const seat = seatFields({
+      state: 'MD', kind: 'lower', district: '17', senateClass: null, stateRank: null, personKey: 'p',
+      start: null, end: null, email: null, photoUrl: null, website: null,
+    });
+    expect(seat).toMatchObject({ officeName: 'State Delegate', title: 'State Delegate', officeKey: 'seat:sldl:24017' });
   });
 });

@@ -59,6 +59,26 @@ describe('executive roster', () => {
     expect(records.filter((row) => row.fields.officeName === 'Governor')).toHaveLength(50);
   });
 
+  it('adds the Montgomery County Executive as an elected county office with its own key', () => {
+    const records = executiveRecords({
+      governors: STATES.map((state) => ({ state, name: `Governor ${state}` })),
+      cabinet: Array.from({ length: 15 }, (_, index) => ({ name: `M ${index}`, office: `S ${index}` })),
+    });
+    const executive = records.find((row) => row.fields.officeKey === 'seat:county-executive:24031');
+    expect(executive?.fields).toMatchObject({
+      fullName: 'Will Jawando',
+      officeName: 'County Executive',
+      jurisdictionType: 'COUNTY',
+      jurisdictionGeoid: '24031',
+      selectionMethod: 'ELECTED',
+      termStart: '2026-12-07',
+      phone: '240-777-2550',
+    });
+    // The council page import keys its offices "page:24031:<name>", so it never matches this one.
+    expect(executive?.fields.officeKey?.startsWith('page:')).toBe(false);
+    expect(records.filter((row) => row.fields.fullName === 'Marc Elrich')).toHaveLength(0);
+  });
+
   it('uses the saved roster when the governors and Cabinet pages cannot be reached', async () => {
     const snap = await executivesCollector.fetch({
       source: source(),

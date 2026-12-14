@@ -161,7 +161,16 @@ interface Located {
   type: JurisdictionType;
   name: string;
   near: boolean;
+  /** Area lookups: the share of the area inside this place, 0 to 1. */
+  share?: number;
 }
+
+/**
+ * Places a postal area can spill out of into unincorporated land. Below this share of the ZIP code
+ * or city area, the card asks the resident to confirm with a street address.
+ */
+const PARTIAL_PLACE_TYPES: ReadonlySet<JurisdictionType> = new Set(['MUNICIPALITY', 'WARD']);
+const FULL_SHARE = 0.95;
 
 interface ResolvedMatch {
   levelDetail: LevelDetail;
@@ -476,6 +485,7 @@ export class LookupService {
       type: hit.type,
       name: '',
       near: false,
+      share: hit.id === areaId ? 1 : hit.share,
     }));
     return this.summarize(located, areaConfidence, zip, null);
   }
@@ -514,11 +524,13 @@ export class LookupService {
       return {
         level,
         confidence: members.length === 0 ? 'UNRESOLVED' : confidenceFor(members),
-        members: members.map((member) =>
-          precise === null
-            ? { id: member.id, name: member.name, type: member.type }
-            : { id: member.id, name: member.name, type: member.type, near: member.near },
-        ),
+        members: members.map((member) => {
+          const base = { id: member.id, name: member.name, type: member.type };
+          if (precise !== null) return { ...base, near: member.near };
+          const partial =
+            PARTIAL_PLACE_TYPES.has(member.type) && member.share !== undefined && member.share < FULL_SHARE;
+          return partial ? { ...base, partial: true } : base;
+        }),
       };
     });
     const jurisdictionIds = located.map((item) => item.id);
@@ -663,6 +675,8 @@ export class LookupService {
       }
       cards.push({ ...profile, isFollowed });
     }
+    // Stable: offices of equal rank keep their stored display order.
+    cards.sort((a, b) => cardRank(a) - cardRank(b));
     return {
       level,
       confidence,
@@ -852,6 +866,33 @@ function sharedPlaceLabel(levels: CivicCardLevel[], briefs: Map<string, Jurisdic
   return [city?.name, county?.name, stateName].filter((part): part is string => Boolean(part)).join(', ');
 }
 
+const REPRESENTATION_RANK: Record<string, number> = {
+  NATIONAL_LEADERSHIP: 0,
+  STATEWIDE: 1,
+  DIRECT: 2,
+  JUDICIAL: 3,
+};
+const BRANCH_RANK: Record<string, number> = { EXECUTIVE: 0, LEGISLATIVE: 1, JUDICIAL: 2, OTHER: 3 };
+
+/**
+ * Order on a card level: elected offices before appointed ones (the Cabinet, then the courts), then
+ * national leaders, statewide, and the resident's own district; executives before legislators; and
+ * the state senator before the delegates. President, Vice President, both U.S. Senators, then the
+ * U.S. Representative. Governor, then State Senator, then State Delegates.
+ */
+export function cardRank(office: {
+  selectionMethod: string;
+  representation: string;
+  branch: string;
+  jurisdiction: { type: string };
+}): number {
+  const elected = office.selectionMethod === 'ELECTED' ? 0 : 1;
+  const reach = REPRESENTATION_RANK[office.representation] ?? 4;
+  const branch = BRANCH_RANK[office.branch] ?? 4;
+  const chamber = office.jurisdiction.type === 'STATE_HOUSE_DISTRICT' ? 1 : 0;
+  return elected * 1000 + reach * 100 + branch * 10 + chamber;
+}
+
 /** The nationwide jurisdiction matches every point, so it alone does not mean the place was found. */
 function isLocal(jurisdiction: { type: string }): boolean {
   return jurisdiction.type !== 'NATION';
@@ -986,6 +1027,10 @@ function levelNotice(
     }
     const names = [...groups.values()].filter((list) => list.length > 1).flat();
     if (names.length > 1) return `Your ZIP code overlaps ${formatOverlap(names)}.`;
+  }
+  const partial = members.filter((member) => member.partial === true).map((member) => member.name);
+  if (partial.length > 0) {
+    return `Part of this area is outside ${formatOverlap(partial)}. Enter your street address to confirm.`;
   }
   if (coverage === 'NONE') return 'We do not have records for this level yet.';
   if (coverage === 'PARTIAL') return 'Coverage at this level is incomplete.';

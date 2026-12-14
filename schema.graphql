@@ -1731,6 +1731,10 @@ type Office {
 
   """When the record was last confirmed against its source."""
   lastVerifiedAt: DateTime
+
+  """
+  Unique office name. May carry a seat number CivicLink added ("(Seat 2)"); show title instead.
+  """
   name: String
 
   """
@@ -1764,6 +1768,11 @@ type Office {
   """
   termStart: DateTime
   termStatus: TermStatus
+
+  """
+  Official title for display, without seat numbers CivicLink adds to keep names unique: "Councilmember, At-Large", "State Delegate". Real designations such as "District 3" stay.
+  """
+  title: String
   vacant: Boolean
   website: URL
   whyItApplies: String

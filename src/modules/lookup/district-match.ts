@@ -67,6 +67,8 @@ function sameTypeCount(members: readonly LevelMember[], type: JurisdictionType):
 export function placeMatchStatus(member: LevelMember, level: LevelSnapshot, input: MatchInput): MatchStatus {
   if (member.type === 'NATION') return 'CONFIRMED';
   if (sameTypeCount(level.members, member.type) > 1) return 'NEEDS_CONFIRMATION';
+  // A ZIP code that is only partly inside a city: the resident may live outside it.
+  if (member.partial === true) return 'NEEDS_CONFIRMATION';
   if (isArea(input.method)) return 'ESTIMATED';
   if (input.precise === null) return fromLevelConfidence(level.confidence);
   if (!input.precise || member.near === true) return 'ESTIMATED';

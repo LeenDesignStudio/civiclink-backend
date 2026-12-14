@@ -92,3 +92,13 @@ export function seatStatus(input: {
   if (input.termStart && input.termStart.getTime() > input.now.getTime()) return 'ELECT';
   return 'ACTIVE';
 }
+
+/**
+ * The title residents should see. Importers number seats that share a title so each office name is
+ * unique ("Councilmember, At-Large (Seat 2)", "State Delegate (Seat 3)", "Associate Justice of the
+ * Supreme Court, Seat 4"). Those numbers are not official, so the title leaves them out. Real
+ * designations stay: "Councilmember, District 3", "United States Senator, Class 1".
+ */
+export function officeTitle(name: string): string {
+  return name.replace(/\s*\(Seat \d+\)$/i, '').replace(/,\s*Seat \d+$/i, '').trim() || name;
+}

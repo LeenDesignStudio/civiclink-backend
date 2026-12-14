@@ -207,6 +207,39 @@ const NATIONAL: NamedOffice[] = [
   },
 ];
 
+/**
+ * Elected county executives, checked by hand against each county's own website. The county council
+ * page imports cannot reach these offices: their keys differ, and a council import only updates
+ * offices it created itself.
+ */
+export interface CountyExecutive {
+  state: string;
+  /** Census county GEOID: state FIPS + county FIPS. */
+  countyGeoid: string;
+  fullName: string;
+  party: string | null;
+  termStart: string | null;
+  termEnd: string | null;
+  phone: string | null;
+  website: string;
+}
+
+export const COUNTY_EXECUTIVES: CountyExecutive[] = [
+  {
+    // Took office December 7, 2026, per https://www.montgomerycountymd.gov/exec/ (checked
+    // December 15, 2026). Marc Elrich, the previous County Executive, now sits on the County
+    // Council at large.
+    state: 'MD',
+    countyGeoid: '24031',
+    fullName: 'Will Jawando',
+    party: 'Democratic',
+    termStart: '2026-12-07',
+    termEnd: null,
+    phone: '240-777-2550',
+    website: 'https://www.montgomerycountymd.gov/exec/',
+  },
+];
+
 export function parseGovernors(text: string): { state: string; name: string }[] {
   const found = new Map<string, string>();
   const pattern =
@@ -320,6 +353,26 @@ export function executiveRecords(input: {
         website: 'https://www.nga.org/governors/',
       }),
     );
+  }
+  for (const executive of COUNTY_EXECUTIVES) {
+    const record = personRecord({
+      matchKey: `executive:county:${executive.countyGeoid}`,
+      fullName: executive.fullName,
+      officeName: 'County Executive',
+      officeKey: `seat:county-executive:${executive.countyGeoid}`,
+      jurisdictionType: 'COUNTY',
+      jurisdictionGeoid: executive.countyGeoid,
+      appointed: false,
+      // Ahead of the council (100) on the county level.
+      displayOrder: 1,
+      party: executive.party,
+      termStart: executive.termStart,
+      termEnd: executive.termEnd,
+      state: executive.state,
+      website: executive.website,
+    });
+    if (executive.phone) record.fields.phone = executive.phone;
+    records.push(record);
   }
   return records;
 }

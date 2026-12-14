@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GovLevel, JurisdictionType } from './civic.dto.js';
-import { classifyOffice, seatStatus } from './office-classification.js';
+import { classifyOffice, officeTitle, seatStatus } from './office-classification.js';
 
 function classify(name: string, type: JurisdictionType, level: GovLevel, officeType: 'ELECTED' | 'APPOINTED' = 'ELECTED') {
   return classifyOffice({ name, officeType, jurisdiction: { type, level } });
@@ -54,5 +54,16 @@ describe('seatStatus', () => {
     expect(seatStatus({ vacant: false, termStatus: 'ELECTED', termStart: new Date('2027-01-03T00:00:00Z'), now })).toBe('ELECT');
     expect(seatStatus({ vacant: false, termStatus: 'ELECTED', termStart: new Date('2025-01-03T00:00:00Z'), now })).toBe('ACTIVE');
     expect(seatStatus({ vacant: false, termStatus: null, termStart: null, now })).toBe('ACTIVE');
+  });
+});
+
+describe('officeTitle', () => {
+  it('drops the seat numbers CivicLink adds and keeps real designations', () => {
+    expect(officeTitle('Councilmember, At-Large (Seat 2)')).toBe('Councilmember, At-Large');
+    expect(officeTitle('State Delegate (Seat 3)')).toBe('State Delegate');
+    expect(officeTitle('Associate Justice of the Supreme Court, Seat 4')).toBe('Associate Justice of the Supreme Court');
+    expect(officeTitle('Councilmember, District 3')).toBe('Councilmember, District 3');
+    expect(officeTitle('United States Senator, Class 1')).toBe('United States Senator, Class 1');
+    expect(officeTitle('Mayor')).toBe('Mayor');
   });
 });

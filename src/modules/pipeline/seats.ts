@@ -80,15 +80,24 @@ export function seatFields(input: SeatInput): Record<string, string | null> {
   }
   const geoid = `${fips}${padDistrict(district, 3)}`;
   const upper = input.kind === 'upper';
+  const title = upper ? 'State Senator' : lowerChamberTitle(input.state);
   return {
-    title: upper ? 'State Senator' : 'State Representative',
-    officeName: upper ? 'State Senator' : 'State Representative',
+    title,
+    officeName: title,
     seatLabel: district,
     officeKey: `seat:${upper ? 'sldu' : 'sldl'}:${geoid}`,
     jurisdictionType: upper ? 'STATE_SENATE_DISTRICT' : 'STATE_HOUSE_DISTRICT',
     jurisdictionGeoid: geoid,
     ...extras,
   };
+}
+
+/** States whose lower chamber is a House of Delegates, so its members are delegates. */
+const DELEGATE_STATES = new Set(['MD', 'VA', 'WV']);
+
+/** The official title of a lower-chamber member: "State Delegate" in Maryland, Virginia and West Virginia. */
+export function lowerChamberTitle(state: string): string {
+  return DELEGATE_STATES.has(state.toUpperCase()) ? 'State Delegate' : 'State Representative';
 }
 
 /**

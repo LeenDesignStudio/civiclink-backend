@@ -90,4 +90,12 @@ describe('kindStatus', () => {
     expect(districtKindOf('COMMUNITY_COLLEGE_DISTRICT')).toBe('SCHOOL');
     expect(districtKindOf('COUNTY')).toBeNull();
   });
+
+  it('asks to confirm a city that covers only part of a ZIP code', () => {
+    const member = { id: 'r', name: 'Rockville', type: 'MUNICIPALITY' as const, partial: true };
+    const level = { level: 'MUNICIPAL' as const, confidence: 'EXACT' as const, members: [member] };
+    expect(placeMatchStatus(member, level, { method: 'ZIP', precise: null })).toBe('NEEDS_CONFIRMATION');
+    const whole = { ...member, partial: undefined };
+    expect(placeMatchStatus(whole, { ...level, members: [whole] }, { method: 'ZIP', precise: null })).toBe('ESTIMATED');
+  });
 });

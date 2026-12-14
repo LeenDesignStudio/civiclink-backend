@@ -166,7 +166,13 @@ export const OfficeRef = builder.objectRef<OfficeProfile>('Office').implement({
   fields: (t) => ({
     id: t.exposeID('id'),
     slug: t.exposeString('slug'),
-    name: t.exposeString('name'),
+    name: t.exposeString('name', {
+      description: 'Unique office name. May carry a seat number CivicLink added ("(Seat 2)"); show title instead.',
+    }),
+    title: t.exposeString('title', {
+      description:
+        'Official title for display, without seat numbers CivicLink adds to keep names unique: "Councilmember, At-Large", "State Delegate". Real designations such as "District 3" stay.',
+    }),
     seatLabel: t.exposeString('seatLabel', { nullable: true }),
     selectionMethod: t.field({ type: SelectionMethodEnum, resolve: (office) => office.selectionMethod }),
     displayOrder: t.exposeInt('displayOrder'),

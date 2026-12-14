@@ -66,7 +66,7 @@ import {
   parseUpsertServiceCategory,
 } from './civic.inputs.js';
 import type { LookupContext } from '../lookup/lookup.dto.js';
-import { classifyOffice, seatStatus } from './office-classification.js';
+import { classifyOffice, officeTitle, seatStatus } from './office-classification.js';
 import { stateCode } from '../../lib/states.js';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -260,6 +260,7 @@ export function toPublicOffice(record: OfficeRecord, now: Date, lookup: LookupCo
       branch: record.branch ?? null,
       representation: record.representation ?? null,
     }),
+    title: officeTitle(record.name),
     seatStatus: seatStatus({
       vacant,
       termStatus,

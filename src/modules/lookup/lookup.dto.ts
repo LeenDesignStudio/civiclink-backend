@@ -22,6 +22,11 @@ export interface LevelMember {
   type: JurisdictionType;
   /** Point lookups only: the point lies within a few meters of this place's boundary. */
   near?: boolean | undefined;
+  /**
+   * ZIP and city lookups only: a city or ward that covers only part of the area, so the resident
+   * may live outside it (a Rockville mailing address in unincorporated North Bethesda).
+   */
+  partial?: boolean | undefined;
 }
 
 export interface LevelSnapshot {
@@ -50,6 +55,7 @@ export const levelDetailSchema = z
                 name: z.string().min(1),
                 type: z.enum(JURISDICTION_TYPES),
                 near: z.boolean().optional(),
+                partial: z.boolean().optional(),
               })
               .strict(),
           ),

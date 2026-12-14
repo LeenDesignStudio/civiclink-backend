@@ -123,6 +123,8 @@ export interface OfficeProfile {
   branch: OfficeBranch;
   representation: OfficeRepresentation;
   seatStatus: OfficeSeatStatus;
+  /** The official title, without the seat numbers CivicLink adds to keep names unique. */
+  title: string;
   /** Current term of the holder on record. Null when vacant or unknown. */
   termStart: Date | null;
   termEnd: Date | null;

@@ -41,7 +41,8 @@ const lookupSelect = {
   expiresAt: true,
 } as const;
 
-function toJson(detail: LevelDetail): Prisma.InputJsonValue {
+/** Keeps what the match status needs: near and partial per place, and whether the point was precise. */
+export function toJson(detail: LevelDetail): Prisma.InputJsonValue {
   return {
     levels: detail.levels.map((level) => ({
       level: level.level,
@@ -50,8 +51,11 @@ function toJson(detail: LevelDetail): Prisma.InputJsonValue {
         id: member.id,
         name: member.name,
         type: member.type,
+        ...(member.near !== undefined ? { near: member.near } : {}),
+        ...(member.partial !== undefined ? { partial: member.partial } : {}),
       })),
     })),
+    ...(detail.precise !== undefined ? { precise: detail.precise } : {}),
   };
 }
 
