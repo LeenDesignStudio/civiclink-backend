@@ -48,6 +48,7 @@ import {
 } from './lookup.inputs.js';
 import type { CreateLookupInput, LookupStore } from './lookup.repo.js';
 import { LOOKUP_METHODS } from './lookup.dto.js';
+import { POSTAL_NAMES } from '../../lib/states.js';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const CANDIDATE_TTL_MS = 10 * 60 * 1000;
@@ -776,61 +777,6 @@ function pickMember(level: GovLevel, members: LevelMember[]): LevelMember | unde
   if (level === 'SPECIAL') return members.find((member) => member.type !== 'ZCTA');
   return members[0];
 }
-
-const POSTAL_NAMES: Record<string, string> = {
-  AL: 'Alabama',
-  AK: 'Alaska',
-  AZ: 'Arizona',
-  AR: 'Arkansas',
-  CA: 'California',
-  CO: 'Colorado',
-  CT: 'Connecticut',
-  DE: 'Delaware',
-  DC: 'District of Columbia',
-  FL: 'Florida',
-  GA: 'Georgia',
-  HI: 'Hawaii',
-  ID: 'Idaho',
-  IL: 'Illinois',
-  IN: 'Indiana',
-  IA: 'Iowa',
-  KS: 'Kansas',
-  KY: 'Kentucky',
-  LA: 'Louisiana',
-  ME: 'Maine',
-  MD: 'Maryland',
-  MA: 'Massachusetts',
-  MI: 'Michigan',
-  MN: 'Minnesota',
-  MS: 'Mississippi',
-  MO: 'Missouri',
-  MT: 'Montana',
-  NE: 'Nebraska',
-  NV: 'Nevada',
-  NH: 'New Hampshire',
-  NJ: 'New Jersey',
-  NM: 'New Mexico',
-  NY: 'New York',
-  NC: 'North Carolina',
-  ND: 'North Dakota',
-  OH: 'Ohio',
-  OK: 'Oklahoma',
-  OR: 'Oregon',
-  PA: 'Pennsylvania',
-  RI: 'Rhode Island',
-  SC: 'South Carolina',
-  SD: 'South Dakota',
-  TN: 'Tennessee',
-  TX: 'Texas',
-  UT: 'Utah',
-  VT: 'Vermont',
-  VA: 'Virginia',
-  WA: 'Washington',
-  WV: 'West Virginia',
-  WI: 'Wisconsin',
-  WY: 'Wyoming',
-  PR: 'Puerto Rico',
-};
 
 function fiveDigitZip(zip: string | null | undefined): string | null {
   if (!zip) return null;

@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { isAppError, UpstreamError, ValidationError } from '../../lib/errors.js';
-import { officePhotos, type OfficeHolder } from './office-photos.js';
+import { officeLookups, sameName, type OfficeHolder, type OfficeLookups } from './office-photos.js';
 import { stateFips } from './tiger.js';
 import {
   snapshotFrom,
@@ -243,8 +243,15 @@ export function parseCabinet(text: string): { name: string; office: string }[] {
   return rows;
 }
 
+interface GovernorRow {
+  state: string;
+  name: string;
+  /** Checked by hand in the saved roster; holds only while the name still matches. */
+  party?: string | null;
+}
+
 export function executiveRecords(input: {
-  governors: { state: string; name: string }[];
+  governors: GovernorRow[];
   cabinet: { name: string; office: string }[];
 }): NormalisedRecord[] {
   if (input.governors.length < 50) {
@@ -306,7 +313,7 @@ export function executiveRecords(input: {
         jurisdictionGeoid: fips,
         appointed: false,
         displayOrder: 1,
-        party: null,
+        party: governor.party ?? null,
         termStart: null,
         termEnd: null,
         state: governor.state,
@@ -320,8 +327,8 @@ export function executiveRecords(input: {
 const SAVED_ROSTER = fileURLToPath(new URL('../../../data/executives.json', import.meta.url));
 const SAVED_NOTICE = 'The governors and Cabinet pages could not be read. Used the saved roster.';
 
-const photosBySnapshot = new WeakMap<RawSnapshot, Map<string, string>>();
-const PHOTO_NOTICE = 'Official portraits could not be read from Wikidata.';
+const lookupsBySnapshot = new WeakMap<RawSnapshot, OfficeLookups>();
+const PHOTO_NOTICE = 'Official portraits and parties could not be read from Wikidata.';
 
 export const executivesCollector: Collector = {
   key: 'civic.executives',
@@ -329,8 +336,8 @@ export const executivesCollector: Collector = {
     const snap = await rosterSnapshot(ctx);
     try {
       const holders = officeHolders(recordsOf(snap));
-      const photos = await officePhotos(ctx.fetch, holders, ctx.userAgent ?? USER_AGENT);
-      photosBySnapshot.set(snap, photos);
+      const lookups = await officeLookups(ctx.fetch, holders, ctx.userAgent ?? USER_AGENT);
+      lookupsBySnapshot.set(snap, lookups);
     } catch (err) {
       if (!isAppError(err) && !(err instanceof SyntaxError)) throw err;
       snap.notice = [snap.notice, PHOTO_NOTICE].filter(Boolean).join(' ');
@@ -339,11 +346,16 @@ export const executivesCollector: Collector = {
   },
   normalise(raw) {
     const records = recordsOf(raw);
-    const photos = photosBySnapshot.get(raw);
-    if (photos) {
+    const lookups = lookupsBySnapshot.get(raw);
+    if (lookups) {
       for (const record of records) {
-        const photo = photos.get(record.matchKey);
+        const photo = lookups.photos.get(record.matchKey);
         if (photo) record.fields.photoUrl = photo;
+        // Only governors: their checked party wins, and Wikidata fills in a governor not yet checked.
+        if (record.matchKey.startsWith('executive:governor:') && !record.fields.party) {
+          const party = lookups.parties.get(record.matchKey);
+          if (party) record.fields.party = party;
+        }
       }
     }
     return records;
@@ -354,7 +366,7 @@ async function rosterSnapshot(ctx: CollectorContext): Promise<RawSnapshot> {
   const governorsUrl = ctx.source.config.urls?.[0] ?? ctx.source.url ?? GOVERNOR_URL;
   const cabinetUrl = ctx.source.config.urls?.[1] ?? CABINET_URL;
   try {
-    const governors = parseGovernors(await readPage(ctx, governorsUrl));
+    const governors = withSavedParties(parseGovernors(await readPage(ctx, governorsUrl)), await savedGovernors());
     const cabinet = parseCabinet(await readPage(ctx, cabinetUrl));
     if (governors.length >= 50 && cabinet.length >= 15) {
       return snapshotFrom(
@@ -369,6 +381,23 @@ async function rosterSnapshot(ctx: CollectorContext): Promise<RawSnapshot> {
   const snap = snapshotFrom(saved, 'application/json');
   snap.notice = SAVED_NOTICE;
   return snap;
+}
+
+async function savedGovernors(): Promise<GovernorRow[]> {
+  try {
+    const parsed = JSON.parse(await readFile(SAVED_ROSTER, 'utf8')) as { governors?: unknown };
+    return asGovernors(parsed.governors);
+  } catch {
+    return [];
+  }
+}
+
+/** The governors page names no party: take the saved one when the same person is still in office. */
+export function withSavedParties(live: GovernorRow[], saved: GovernorRow[]): GovernorRow[] {
+  return live.map((governor) => {
+    const known = saved.find((row) => row.state === governor.state && sameName(row.name, governor.name));
+    return known?.party ? { ...governor, party: known.party } : governor;
+  });
 }
 
 function recordsOf(raw: RawSnapshot): NormalisedRecord[] {
@@ -493,14 +522,15 @@ function personRecord(input: {
   };
 }
 
-function asGovernors(value: unknown): { state: string; name: string }[] {
+function asGovernors(value: unknown): GovernorRow[] {
   if (typeof value === 'string') return parseGovernors(value);
   if (!Array.isArray(value)) return [];
   return value.flatMap((row) => {
     if (!row || typeof row !== 'object') return [];
     const record = row as Record<string, unknown>;
     if (typeof record.state !== 'string' || typeof record.name !== 'string') return [];
-    return [{ state: record.state, name: record.name }];
+    const party = typeof record.party === 'string' && record.party.trim() ? record.party.trim() : null;
+    return [{ state: record.state, name: record.name, ...(party ? { party } : {}) }];
   });
 }
 

@@ -1,4 +1,5 @@
 import { stateFips } from './tiger.js';
+import type { NormalisedRecord } from './types.js';
 
 export interface SeatInput {
   state: string | null;
@@ -88,6 +89,39 @@ export function seatFields(input: SeatInput): Record<string, string | null> {
     jurisdictionGeoid: geoid,
     ...extras,
   };
+}
+
+/**
+ * Many state legislative districts elect more than one member (Maryland House District 4 elects
+ * three delegates). The loader keeps one current holder per office, so members sharing a district
+ * key would replace one another and only the last would remain. Give each member of a shared
+ * district its own seat: the longest serving keeps the district's key, so the office already on
+ * record stays with them, and the others get ":2", ":3", and so on. Changes the records in place.
+ */
+export function splitSharedSeats(records: NormalisedRecord[]): NormalisedRecord[] {
+  const byKey = new Map<string, NormalisedRecord[]>();
+  for (const record of records) {
+    const key = record.fields.officeKey;
+    if (record.entityType !== 'OFFICIAL' || !key || !/^seat:sld[ul]:/.test(key)) continue;
+    const group = byKey.get(key);
+    if (group) group.push(record);
+    else byKey.set(key, [record]);
+  }
+  for (const [key, group] of byKey) {
+    if (group.length < 2) continue;
+    group.sort(
+      (a, b) =>
+        (a.fields.termStart ?? '9999').localeCompare(b.fields.termStart ?? '9999') ||
+        a.matchKey.localeCompare(b.matchKey),
+    );
+    group.forEach((record, index) => {
+      if (index > 0) record.fields.officeKey = `${key}:${index + 1}`;
+      // Office names are unique within a district, as with "Councilmember, At-Large (Seat 1)".
+      const name = record.fields.officeName;
+      if (name) record.fields.officeName = `${name} (Seat ${index + 1})`;
+    });
+  }
+  return records;
 }
 
 /** The nationwide jurisdiction that holds the President and Vice President. It has no boundary: every lookup includes it. */

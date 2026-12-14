@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { commonsThumb, matchPhotos, sameName } from './office-photos.js';
+import { commonsThumb, matchParties, matchPhotos, partyName, sameName } from './office-photos.js';
 
 describe('office photos', () => {
   it('matches names on first name and surname, ignoring initials and suffixes', () => {
@@ -85,5 +85,40 @@ describe('office photos', () => {
       'https://upload.wikimedia.org/wikipedia/commons/thumb/4/43/Official_roberts_CJ.jpg/500px-Official_roberts_CJ.jpg',
     );
     expect(commonsThumb('https://example.org/x.jpg')).toBeNull();
+  });
+
+  it('folds Wikidata party labels into the short names', () => {
+    expect(partyName('Republican Party')).toBe('Republican');
+    expect(partyName('Democratic Party')).toBe('Democratic');
+    expect(partyName('Alaska Democratic Party')).toBe('Democratic');
+    expect(partyName('Minnesota Democratic–Farmer–Labor Party')).toBe('Democratic');
+    expect(partyName('Democratic-Republican Party')).toBe('Democratic-Republican');
+    expect(partyName('independent politician')).toBe('Independent');
+  });
+
+  it('gives the current party of the matched holder, preferring the preferred statement', () => {
+    const row = (person: string, name: string, party: string | null, partyPreferred = false) => ({
+      person,
+      position: 'Governor of Alaska',
+      name,
+      image: null,
+      party,
+      partyPreferred,
+    });
+    const holders = [{ key: 'gov:AK', fullName: 'Jonathan Kreiss-Tomkins', positionLabels: ['Governor of Alaska'] }];
+    expect(
+      matchParties(holders, [
+        row('Q1', 'John Green Brady', 'Republican Party'),
+        row('Q2', 'Jonathan Kreiss-Tomkins', 'Alaska Democratic Party', true),
+        row('Q2', 'Jonathan Kreiss-Tomkins', 'Democratic Party'),
+      ]).get('gov:AK'),
+    ).toBe('Democratic');
+    // Two different current parties and none preferred: no way to tell, so none.
+    expect(
+      matchParties(holders, [
+        row('Q2', 'Jonathan Kreiss-Tomkins', 'Republican Party'),
+        row('Q2', 'Jonathan Kreiss-Tomkins', 'Democratic Party'),
+      ]).has('gov:AK'),
+    ).toBe(false);
   });
 });

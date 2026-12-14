@@ -38,7 +38,7 @@ import {
 } from './openstates-yaml.js';
 import { executivesCollector } from './executives.js';
 import { legislatorPhotos } from './legislature-photos.js';
-import { chamberKind, seatFields } from './seats.js';
+import { chamberKind, seatFields, splitSharedSeats } from './seats.js';
 import { historyJson, type HistoryTerm } from './term-years.js';
 
 const snapshotConfigs = new WeakMap<RawSnapshot, SourceConfig>();
@@ -390,7 +390,7 @@ function openStatesRecords(raw: RawSnapshot): NormalisedRecord[] {
       },
     });
   }
-  return records;
+  return splitSharedSeats(records);
 }
 
 function openStatesHistory(

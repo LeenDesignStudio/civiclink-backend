@@ -1748,10 +1748,10 @@ type Query {
   siteDeploy: SiteDeploy
 
   """
-  A state's congressional delegation: its two U.S. Senator offices, then one U.S. Representative office per congressional district, sorted by district number (at-large seats are district 0). currentHolder is null when the seat is vacant or unknown. Returns an empty list for an unknown state code.
+  A state's congressional delegation: its two U.S. Senator offices, then one U.S. Representative office per congressional district, sorted by district number (at-large seats are district 0). currentHolder is null when the seat is vacant or unknown. Returns an empty list for an unknown state.
   """
   stateDelegation(
-    """Two-letter state code, e.g. "TX"."""
+    """Two-letter state code or state name, e.g. "TX" or "Texas"."""
     state: String!
   ): [Office!]!
   subscription: Subscription

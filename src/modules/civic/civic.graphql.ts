@@ -270,9 +270,9 @@ builder.queryField('stateDelegation', (t) =>
     nullable: { list: false, items: false },
     authScopes: publicScope,
     description:
-      "A state's congressional delegation: its two U.S. Senator offices, then one U.S. Representative office per congressional district, sorted by district number (at-large seats are district 0). currentHolder is null when the seat is vacant or unknown. Returns an empty list for an unknown state code.",
+      "A state's congressional delegation: its two U.S. Senator offices, then one U.S. Representative office per congressional district, sorted by district number (at-large seats are district 0). currentHolder is null when the seat is vacant or unknown. Returns an empty list for an unknown state.",
     args: {
-      state: t.arg.string({ required: true, description: 'Two-letter state code, e.g. "TX".' }),
+      state: t.arg.string({ required: true, description: 'Two-letter state code or state name, e.g. "TX" or "Texas".' }),
     },
     resolve: (_root, args, ctx) => civic(ctx).stateDelegation(ctx, { state: args.state }),
   }),

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { UpstreamError } from '../../lib/errors.js';
-import { executivesCollector, executiveRecords, parseCabinet, parseGovernors } from './executives.js';
+import { executivesCollector, executiveRecords, parseCabinet, parseGovernors, withSavedParties } from './executives.js';
 import type { SourceRow } from './records.js';
 
 const STATES = [
@@ -79,6 +79,36 @@ describe('executive roster', () => {
     const records = executiveRecords(saved);
     expect(records.filter((row) => row.fields.officeName === 'Governor')).toHaveLength(50);
     expect(records.some((row) => row.fields.fullName === 'Donald J. Trump')).toBe(true);
+  });
+
+  it('gives every saved governor a party', () => {
+    const saved = JSON.parse(readFileSync(new URL('../../../data/executives.json', import.meta.url), 'utf8')) as {
+      governors: { state: string; name: string }[];
+      cabinet: { name: string; office: string }[];
+    };
+    const governors = executiveRecords(saved).filter((row) => row.fields.officeName === 'Governor');
+    expect(governors.every((row) => row.fields.party === 'Republican' || row.fields.party === 'Democratic')).toBe(true);
+    expect(governors.find((row) => row.fields.state === 'AL')?.fields.party).toBe('Republican');
+    expect(governors.find((row) => row.fields.state === 'NJ')?.fields.party).toBe('Democratic');
+  });
+
+  it('keeps a saved party only while the same person is governor', () => {
+    const saved = [
+      { state: 'VA', name: 'Abigail Spanberger', party: 'Democratic' },
+      { state: 'OH', name: 'Mike DeWine', party: 'Republican' },
+    ];
+    expect(
+      withSavedParties(
+        [
+          { state: 'VA', name: 'Abigail D. Spanberger' },
+          { state: 'OH', name: 'Somebody Else' },
+        ],
+        saved,
+      ),
+    ).toEqual([
+      { state: 'VA', name: 'Abigail D. Spanberger', party: 'Democratic' },
+      { state: 'OH', name: 'Somebody Else' },
+    ]);
   });
 });
 

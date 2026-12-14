@@ -971,8 +971,16 @@ export class PipelineRepo implements PipelineStore {
     const displayOrder = orderOf(record.fields.displayOrder);
     let office = await dbCall(() => this.db.office.findFirst({ where: { sourceRecordUrl: officeKey } }));
     if (!office) {
+      // Adopt an office entered by hand or by another source, but never another seat's office:
+      // members of a multi-member district share a jurisdiction and an office name.
       office = await dbCall(() =>
-        this.db.office.findFirst({ where: { jurisdictionId: jurisdiction.id, name } }),
+        this.db.office.findFirst({
+          where: {
+            jurisdictionId: jurisdiction.id,
+            name,
+            OR: [{ sourceRecordUrl: null }, { NOT: { sourceRecordUrl: { startsWith: 'seat:' } } }],
+          },
+        }),
       );
     }
     let wrote = false;

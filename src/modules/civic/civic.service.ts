@@ -64,6 +64,7 @@ import {
   parseUpsertServiceCategory,
 } from './civic.inputs.js';
 import type { LookupContext } from '../lookup/lookup.dto.js';
+import { stateCode } from '../../lib/states.js';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -311,11 +312,11 @@ export class CivicService {
     if (ctx.principal.kind !== 'admin' || ctx.principal.role !== 'SUPER_ADMIN') throw new ForbiddenError();
   }
 
-  /** A state's U.S. Senators, then its U.S. Representatives by district. Unknown state codes give []. */
+  /** A state's U.S. Senators, then its U.S. Representatives by district. Takes "MD" or "Maryland"; unknown states give []. */
   async stateDelegation(ctx: ServiceContext, input: { state: string }): Promise<OfficeProfile[]> {
     ctx.authz.require('public.civic:read');
-    const state = input.state.trim().toUpperCase();
-    if (!/^[A-Z]{2}$/.test(state)) return [];
+    const state = stateCode(input.state);
+    if (!state) return [];
     const now = this.clock.now();
     const offices = await this.repo.stateDelegationOffices(state);
     return offices.map((office) => toPublicOffice(office, now, null));
