@@ -3,6 +3,7 @@ import { dbCall, prisma, withTx, type Db } from '../../db/prisma.js';
 import { NotFoundError, PreconditionError, RecordRetiredError, ValidationError } from '../../lib/errors.js';
 import { boundaryStatus, freshnessLabel } from './record-rules.js';
 import { electedYearByTerm, firstElectedYear } from '../pipeline/term-years.js';
+import type { OfficeBranch, OfficeRepresentation } from './office-classification.js';
 import type {
   AdminJurisdictionNode,
   GovLevel,
@@ -27,6 +28,8 @@ import type {
   TermStatus,
   CongressLeaderRecord,
   GovernmentCounts,
+  DistrictBoundaryRecord,
+  JurisdictionType,
 } from './civic.dto.js';
 import type {
   OfficeAddressInput,
@@ -135,6 +138,8 @@ export interface CivicStore {
   /** Current seats of officials holding a congressional leadership title, with their titles. */
   congressLeaderOffices(): Promise<CongressLeaderRecord[]>;
   governmentCounts(): Promise<GovernmentCounts>;
+  /** The boundary in force on asOf (default: the current one). Null when there is none. */
+  districtBoundary(placeId: string, asOf: Date | null): Promise<DistrictBoundaryRecord | null>;
   stateDelegationOffices(state: string): Promise<OfficeRecord[]>;
   servicesForLinks(jurisdictionIds: string[], officeIds: string[], limit: number): Promise<ServiceRecord[]>;
   findJurisdiction(id: string): Promise<JurisdictionRecord | null>;
@@ -343,6 +348,11 @@ function mapBio(row: OfficialBioRow): OfficialBioDto {
   };
 }
 
+/** Inhabited U.S. territories. They are stored as STATE rows but are not states. */
+const TERRITORY_CODES = ['PR', 'GU', 'VI', 'AS', 'MP'];
+/** STATE rows that are not one of the 50 states. */
+const NON_STATE_CODES = ['DC', ...TERRITORY_CODES];
+
 const officeSelect = {
   id: true,
   slug: true,
@@ -359,6 +369,12 @@ const officeSelect = {
   status: true,
   lastUpdatedAt: true,
   freshnessOverride: true,
+  officeType: true,
+  branch: true,
+  representation: true,
+  nextElection: true,
+  lastVerifiedAt: true,
+  sourceRecordUrl: true,
   source: { select: { name: true, url: true, freshnessDays: true } },
   jurisdiction: { select: jurisdictionRefSelect },
   addresses: {
@@ -436,6 +452,12 @@ function mapOffice(row: {
   status: 'ACTIVE' | 'RETIRED';
   lastUpdatedAt: Date;
   freshnessOverride: 'NONE' | 'FORCE_CURRENT' | 'FORCE_OUTDATED';
+  officeType: 'ELECTED' | 'APPOINTED' | 'DEPARTMENT' | 'COMMISSION';
+  branch: OfficeBranch | null;
+  representation: OfficeRepresentation | null;
+  nextElection: Date | null;
+  lastVerifiedAt: Date | null;
+  sourceRecordUrl: string | null;
   source: { name: string; url: string; freshnessDays: number };
   jurisdiction: Omit<JurisdictionRef, 'website'> & { website: string | null };
   addresses: OfficeAddressDto[];
@@ -472,6 +494,12 @@ function mapOffice(row: {
     status: row.status,
     lastUpdatedAt: row.lastUpdatedAt,
     freshnessOverride: row.freshnessOverride,
+    officeType: row.officeType,
+    branch: row.branch,
+    representation: row.representation,
+    nextElection: row.nextElection,
+    lastVerifiedAt: row.lastVerifiedAt,
+    sourceRecordUrl: row.sourceRecordUrl,
     source: {
       name: row.source.name,
       url: row.source.url,
@@ -692,6 +720,9 @@ export class CivicRepo implements CivicStore {
       const [row] = await this.db.$queryRaw<
         Array<{
           states: number;
+          territories: number;
+          federal_district: number;
+          tribal_nations: number;
           state_senate_districts: number;
           state_house_districts: number;
           counties: number;
@@ -707,21 +738,30 @@ export class CivicRepo implements CivicStore {
       >`
         WITH j AS (
           SELECT
-            count(*) FILTER (WHERE type = 'STATE' AND state IS DISTINCT FROM 'DC')::int AS states,
+            -- STATE rows also hold DC and the territories; each gets its own count.
+            count(*) FILTER (WHERE type = 'STATE' AND COALESCE(state, '') NOT IN (${Prisma.join(NON_STATE_CODES)}))::int AS states,
+            count(*) FILTER (WHERE type = 'STATE' AND state IN (${Prisma.join(TERRITORY_CODES)}))::int AS territories,
+            count(*) FILTER (WHERE type = 'STATE' AND state = 'DC')::int AS federal_district,
+            count(*) FILTER (WHERE type = 'TRIBAL_NATION')::int AS tribal_nations,
             count(*) FILTER (WHERE type = 'STATE_SENATE_DISTRICT')::int AS state_senate_districts,
             count(*) FILTER (WHERE type = 'STATE_HOUSE_DISTRICT')::int AS state_house_districts,
             count(*) FILTER (WHERE type = 'COUNTY')::int AS counties,
             count(*) FILTER (WHERE type = 'MUNICIPALITY')::int AS municipalities,
             count(*) FILTER (WHERE type = 'SCHOOL_DISTRICT')::int AS school_districts,
-            -- A seat counts while vacant. Census "ZZ" placeholders and the DC delegate district are not voting seats.
+            -- A seat counts while vacant. Census "ZZ" placeholders are not seats, and DC and the
+            -- territories send non-voting delegates. A district with no GEOID still counts.
             count(*) FILTER (
-              WHERE type = 'CONGRESSIONAL_DISTRICT' AND state IS DISTINCT FROM 'DC' AND geoid NOT LIKE '%ZZ'
+              WHERE type = 'CONGRESSIONAL_DISTRICT'
+                AND COALESCE(state, '') NOT IN (${Prisma.join(NON_STATE_CODES)})
+                AND COALESCE(geoid, '') NOT LIKE '%ZZ'
             )::int AS house_seats
           FROM jurisdictions
           WHERE status = 'ACTIVE'
         ), o AS (
           SELECT
-            count(*) FILTER (WHERE jr.type = 'STATE' AND lower(o.name) = 'governor')::int AS governors,
+            count(*) FILTER (
+              WHERE jr.type = 'STATE' AND COALESCE(jr.state, '') NOT IN (${Prisma.join(NON_STATE_CODES)}) AND lower(o.name) = 'governor'
+            )::int AS governors,
             count(*) FILTER (WHERE jr.type = 'STATE' AND o.name ILIKE 'United States Senator%')::int AS senate_seats,
             count(*)::int AS offices,
             count(*) FILTER (WHERE o.selection_method = 'ELECTED')::int AS elected_offices
@@ -735,6 +775,9 @@ export class CivicRepo implements CivicStore {
       `;
       return {
         states: row?.states ?? 0,
+        territories: row?.territories ?? 0,
+        federalDistrict: row?.federal_district ?? 0,
+        tribalNations: row?.tribal_nations ?? 0,
         governors: row?.governors ?? 0,
         senateSeats: row?.senate_seats ?? 0,
         houseSeats: row?.house_seats ?? 0,
@@ -746,6 +789,67 @@ export class CivicRepo implements CivicStore {
         offices: row?.offices ?? 0,
         electedOffices: row?.elected_offices ?? 0,
         officials: row?.officials ?? 0,
+      };
+    });
+  }
+
+  districtBoundary(placeId: string, asOf: Date | null): Promise<DistrictBoundaryRecord | null> {
+    return this.run(async () => {
+      // The current boundary lives on the jurisdiction; earlier ones in the history table. A date
+      // before the current boundary took effect reads the latest earlier boundary instead.
+      const rows = await this.db.$queryRaw<
+        Array<{
+          type: JurisdictionType;
+          geojson: unknown;
+          xmin: number;
+          ymin: number;
+          xmax: number;
+          ymax: number;
+          source_name: string;
+          source_url: string;
+          vintage: string | null;
+          effective_date: Date | null;
+        }>
+      >`
+        WITH candidates AS (
+          SELECT j.type, j.boundary AS geom, j.source_id, j.boundary_vintage AS vintage,
+                 boundary_effective_date(j.boundary_vintage) AS effective_date, 0 AS rank
+          FROM jurisdictions j
+          WHERE j.id = ${placeId}::uuid AND j.status = 'ACTIVE' AND j.boundary IS NOT NULL
+            AND (${asOf}::date IS NULL OR boundary_effective_date(j.boundary_vintage) IS NULL
+                 OR boundary_effective_date(j.boundary_vintage) <= ${asOf}::date)
+          UNION ALL
+          SELECT j.type, h.geom, h.source_id, h.vintage, h.effective_date, 1 AS rank
+          FROM jurisdiction_boundary_history h
+          JOIN jurisdictions j ON j.id = h.jurisdiction_id AND j.status = 'ACTIVE'
+          WHERE h.jurisdiction_id = ${placeId}::uuid AND ${asOf}::date IS NOT NULL
+            AND h.effective_date <= ${asOf}::date
+        ), picked AS (
+          SELECT * FROM candidates ORDER BY rank, effective_date DESC NULLS LAST LIMIT 1
+        )
+        SELECT p.type::text AS type,
+               ST_AsGeoJSON(
+                 ST_SimplifyPreserveTopology(
+                   p.geom,
+                   GREATEST(ST_XMax(p.geom) - ST_XMin(p.geom), ST_YMax(p.geom) - ST_YMin(p.geom)) / 2000
+                 ),
+                 5
+               )::json AS geojson,
+               ST_XMin(p.geom)::float8 AS xmin, ST_YMin(p.geom)::float8 AS ymin,
+               ST_XMax(p.geom)::float8 AS xmax, ST_YMax(p.geom)::float8 AS ymax,
+               s.name AS source_name, s.url AS source_url, p.vintage, p.effective_date
+        FROM picked p JOIN sources s ON s.id = p.source_id
+      `;
+      const row = rows[0];
+      if (!row) return null;
+      return {
+        placeId,
+        type: row.type,
+        geojson: row.geojson,
+        bbox: [row.xmin, row.ymin, row.xmax, row.ymax],
+        source: { name: row.source_name, url: row.source_url },
+        vintage: row.vintage,
+        effectiveDate: row.effective_date,
       };
     });
   }
@@ -1151,7 +1255,11 @@ export class CivicRepo implements CivicStore {
             select: { id: true, label: true, street: true, city: true, state: true, zip: true, phone: true, hours: true },
           },
           _count: { select: { follows: true } },
-          jurisdiction: { select: { id: true, name: true, level: true } },
+          branch: true,
+          representation: true,
+          nextElection: true,
+          lastVerifiedAt: true,
+          jurisdiction: { select: { id: true, name: true, level: true, type: true } },
           terms: {
             where: { isCurrent: true },
             take: 1,
@@ -1191,6 +1299,10 @@ export class CivicRepo implements CivicStore {
           freshnessNote: row.freshnessNote,
           status: row.status,
           followerCount: row._count.follows,
+          branch: row.branch,
+          representation: row.representation,
+          nextElection: row.nextElection,
+          lastVerifiedAt: row.lastVerifiedAt,
           addresses: row.addresses.map(mapAddress),
           jurisdiction: row.jurisdiction,
           currentOfficial: row.terms[0]?.official ?? null,
@@ -1360,6 +1472,7 @@ export class CivicRepo implements CivicStore {
         slug: true,
         jurisdictionId: true,
         name: true,
+        officeType: true,
         seatLabel: true,
         selectionMethod: true,
         displayOrder: true,
@@ -1389,7 +1502,11 @@ export class CivicRepo implements CivicStore {
           },
         },
         _count: { select: { follows: true } },
-        jurisdiction: { select: { id: true, name: true, level: true } },
+        branch: true,
+        representation: true,
+        nextElection: true,
+        lastVerifiedAt: true,
+        jurisdiction: { select: { id: true, name: true, level: true, type: true } },
         terms: {
           where: { isCurrent: true },
           take: 1,
@@ -1403,6 +1520,7 @@ export class CivicRepo implements CivicStore {
       slug: row.slug,
       jurisdictionId: row.jurisdictionId,
       name: row.name,
+      officeType: row.officeType,
       seatLabel: row.seatLabel,
       selectionMethod: row.selectionMethod,
       displayOrder: row.displayOrder,
@@ -1419,6 +1537,10 @@ export class CivicRepo implements CivicStore {
       freshnessNote: row.freshnessNote,
       status: row.status,
       followerCount: row._count.follows,
+      branch: row.branch,
+      representation: row.representation,
+      nextElection: row.nextElection,
+      lastVerifiedAt: row.lastVerifiedAt,
       addresses: row.addresses.map(mapAddress),
       jurisdiction: row.jurisdiction,
       currentOfficial: row.terms[0]?.official ?? null,
@@ -2195,6 +2317,11 @@ function officeData(input: UpsertOfficeInput) {
     lastUpdatedAt: input.lastUpdatedAt,
     freshnessOverride: input.freshnessOverride,
     freshnessNote: input.freshnessNote,
+    // Omitted classification fields keep their stored value.
+    ...(input.branch !== undefined ? { branch: input.branch } : {}),
+    ...(input.representation !== undefined ? { representation: input.representation } : {}),
+    ...(input.nextElection !== undefined ? { nextElection: input.nextElection } : {}),
+    ...(input.lastVerifiedAt !== undefined ? { lastVerifiedAt: input.lastVerifiedAt } : {}),
   };
 }
 

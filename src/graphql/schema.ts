@@ -18,6 +18,8 @@ import '../modules/alerts/alerts.graphql.js';
 import '../modules/sources/sources.graphql.js';
 import '../modules/integrations/integrations.graphql.js';
 import '../modules/cms/cms.graphql.js';
+import '../modules/resident-settings/resident-settings.graphql.js';
+import '../modules/help/help.graphql.js';
 
 const publicScope = { public: true };
 

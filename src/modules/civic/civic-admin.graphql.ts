@@ -3,8 +3,18 @@ import type { Connection } from '../../lib/pagination.js';
 import { PageInfoRef } from '../audit/audit.graphql.js';
 import { withoutNulls } from '../follows/relay.graphql.js';
 import { CivicService } from './civic.service.js';
+import { classifyOffice } from './office-classification.js';
 import type { AdminJurisdictionNode, AdminOfficeRecord, AdminOfficialRecord, AdminOfficialTerm, AdminServiceLink, AdminServiceRecord, JurisdictionRecord, OfficeAddressDto, OfficeTermPayload, OfficeTermRecord, ServiceCategoryRecord } from './civic.dto.js';
-import { FreshnessEnum, FreshnessOverrideEnum, JurisdictionTypeEnum, officialBioFields, SelectionMethodEnum, TermStatusEnum } from './civic.graphql.js';
+import {
+  FreshnessEnum,
+  FreshnessOverrideEnum,
+  JurisdictionTypeEnum,
+  OfficeBranchEnum,
+  OfficeRepresentationEnum,
+  officialBioFields,
+  SelectionMethodEnum,
+  TermStatusEnum,
+} from './civic.graphql.js';
 import { GovLevelEnum } from '../follows/relay.graphql.js';
 
 const readScope = { permission: 'admin.civic:read' as const };
@@ -145,8 +155,44 @@ const OfficeAdmin = builder.objectRef<AdminOfficeRecord>('AdminOffice').implemen
     status: t.field({ type: RecordStatusEnum, resolve: (row) => row.status }),
     followerCount: t.exposeInt('followerCount'),
     addresses: t.field({ type: [AdminAddress], resolve: (row) => row.addresses }),
+    branch: t.field({
+      type: OfficeBranchEnum,
+      nullable: true,
+      description: 'Effective branch: the stored value, else the derived one. See branchSet.',
+      resolve: (row) => effectiveClassification(row)?.branch ?? null,
+    }),
+    representation: t.field({
+      type: OfficeRepresentationEnum,
+      nullable: true,
+      description: 'Effective representation: the stored value, else the derived one. See representationSet.',
+      resolve: (row) => effectiveClassification(row)?.representation ?? null,
+    }),
+    branchSet: t.boolean({
+      description: 'True when staff stored the branch; false when it is derived.',
+      resolve: (row) => Boolean(row.branch),
+    }),
+    representationSet: t.boolean({
+      description: 'True when staff stored the representation; false when it is derived.',
+      resolve: (row) => Boolean(row.representation),
+    }),
+    nextElection: t.field({ type: 'DateTime', nullable: true, resolve: (row) => row.nextElection ?? null }),
+    lastVerifiedAt: t.field({ type: 'DateTime', nullable: true, resolve: (row) => row.lastVerifiedAt ?? null }),
   }),
 });
+
+function effectiveClassification(row: AdminOfficeRecord) {
+  const jurisdiction = row.jurisdiction;
+  if (!jurisdiction?.type) {
+    return row.branch && row.representation ? { branch: row.branch, representation: row.representation } : null;
+  }
+  return classifyOffice({
+    name: row.name,
+    officeType: row.officeType ?? null,
+    jurisdiction: { type: jurisdiction.type, level: jurisdiction.level },
+    branch: row.branch ?? null,
+    representation: row.representation ?? null,
+  });
+}
 
 const AdminTermOffice = builder.objectRef<AdminOfficialTerm['office']>('AdminOfficialTermOffice').implement({
   fields: (t) => ({
@@ -395,6 +441,18 @@ builder.mutationField('upsertOffice', (t) =>
             freshnessOverride: i.field({ type: FreshnessOverrideEnum, required: false }),
             freshnessNote: i.string({ required: false }),
             notifyFollowers: i.boolean({ required: false }),
+            branch: i.field({
+              type: OfficeBranchEnum,
+              required: false,
+              description: 'Omit to keep the stored value (or the derived one when none is stored).',
+            }),
+            representation: i.field({
+              type: OfficeRepresentationEnum,
+              required: false,
+              description: 'Omit to keep the stored value (or the derived one when none is stored).',
+            }),
+            nextElection: i.field({ type: 'DateTime', required: false, description: 'Omit to keep the stored value.' }),
+            lastVerifiedAt: i.field({ type: 'DateTime', required: false, description: 'Omit to keep the stored value.' }),
           }),
         }),
         required: true,

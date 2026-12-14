@@ -53,6 +53,10 @@ import { IntegrationSettingsService } from '../modules/integrations/integrations
 import { DashboardRepo } from '../modules/sources/dashboard.repo.js';
 import { DashboardService } from '../modules/sources/dashboard.js';
 import { PipelineRepo } from '../modules/pipeline/pipeline.repo.js';
+import { ResidentSettingsRepo } from '../modules/resident-settings/resident-settings.repo.js';
+import { ResidentSettingsService } from '../modules/resident-settings/resident-settings.service.js';
+import { HelpRepo } from '../modules/help/help.repo.js';
+import { HelpService } from '../modules/help/help.service.js';
 import { SessionRepo } from '../auth/sessions.repo.js';
 import { SessionService } from '../auth/sessions.js';
 import { AdminAuthRepo } from '../auth/admin-auth.repo.js';
@@ -194,6 +198,26 @@ export function buildContainer(): AppContainer {
     random: systemRandom,
     signingSecret: env.LINK_SIGNING_SECRET,
     anonTtlDays: env.ANON_LOOKUP_TTL_DAYS,
+    cardOwners: async (userId) => {
+      const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          displayName: true,
+          status: true,
+          shareShowName: true,
+          shareShowPlace: true,
+          shareShowDistricts: true,
+        },
+      });
+      if (!user) return null;
+      return {
+        // A resident leaving CivicLink is not named on cards they shared earlier.
+        displayName: user.status === 'ACTIVE' ? user.displayName : '',
+        showName: user.status === 'ACTIVE' && user.shareShowName,
+        showPlace: user.shareShowPlace,
+        showDistricts: user.shareShowDistricts,
+      };
+    },
   });
   const residents = new ResidentsService({
     store: new ResidentsRepo(prisma),
@@ -409,6 +433,14 @@ export function buildContainer(): AppContainer {
       adminRead,
       integrations,
       cms,
+      residentSettings: new ResidentSettingsService({ store: new ResidentSettingsRepo(prisma) }),
+      help: new HelpService({
+        store: new HelpRepo(prisma),
+        lookups: { findActive: (token, now) => new LookupRepo(prisma).findActive(token, now) },
+        offices: civicRepo,
+        nationId: async () => (await new SpatialRepo(prisma).nation())?.id ?? null,
+        clock: systemClock,
+      }),
     },
     stopJobs: () => jobs.stop(),
   };

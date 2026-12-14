@@ -14,6 +14,8 @@ import type { ResidentsService } from '../modules/residents/residents.service.js
 import type { CmsService } from '../modules/cms/cms.service.js';
 import type { IntegrationSettingsService } from '../modules/integrations/integrations.service.js';
 import type { SourcesService } from '../modules/sources/sources.service.js';
+import type { ResidentSettingsService } from '../modules/resident-settings/resident-settings.service.js';
+import type { HelpService } from '../modules/help/help.service.js';
 
 export interface AppServices {
   civic: CivicService;
@@ -32,4 +34,6 @@ export interface AppServices {
   adminRead: AdminReadService;
   integrations: IntegrationSettingsService;
   cms: CmsService;
+  residentSettings: ResidentSettingsService;
+  help: HelpService;
 }

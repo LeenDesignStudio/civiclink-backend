@@ -82,6 +82,8 @@ enum JurisdictionType {
   COMMUNITY_COLLEGE_DISTRICT
   SPECIAL_DISTRICT
   ZCTA
+  /// Federally recognized tribal nation (government, not the Census statistical area).
+  TRIBAL_NATION
 }
 
 enum RecordStatus {
@@ -130,6 +132,53 @@ enum FreshnessOverride {
 enum SelectionMethod {
   ELECTED
   APPOINTED
+}
+
+/// Branch of government an office belongs to. Null in the table means "derive from the office".
+enum OfficeBranch {
+  EXECUTIVE
+  LEGISLATIVE
+  JUDICIAL
+  OTHER
+}
+
+/// Whom an office answers to, from the resident's point of view.
+enum OfficeRepresentation {
+  DIRECT
+  STATEWIDE
+  NATIONAL_LEADERSHIP
+  JUDICIAL
+}
+
+enum AlertTopic {
+  EMERGENCY
+  GOVERNMENT
+  WEATHER
+  TRANSPORTATION
+  SCHOOLS
+  PUBLIC_WORKS
+  PUBLIC_HEALTH
+  ELECTIONS
+  COMMUNITY
+}
+
+enum AlertTopicChannel {
+  IN_APP
+  EMAIL
+  PUSH
+  SMS
+}
+
+enum HelpTopic {
+  IMMIGRATION
+  HOUSING
+  EDUCATION
+  HEALTH
+  BUSINESS
+  ROADS
+  SAFETY
+  TAXES
+  COMMUNITY_ASSISTANCE
 }
 
 enum TermStatus {
@@ -324,6 +373,10 @@ model User {
   state           String?    @db.VarChar(100)
   country         String?    @db.VarChar(60)
   zipCode         String?    @map("zip_code") @db.VarChar(10)
+  /// What a shared Civic Card shows. Street address, email and phone are never shown.
+  shareShowName      Boolean @default(false) @map("share_show_name")
+  shareShowPlace     Boolean @default(true) @map("share_show_place")
+  shareShowDistricts Boolean @default(true) @map("share_show_districts")
   lastLoginAt     DateTime?  @map("last_login_at") @db.Timestamptz(3)
   createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -336,6 +389,7 @@ model User {
   corrections             Correction[]
   notifications           Notification[]
   notificationPreferences NotificationPreference[]
+  alertTopicPreferences   AlertTopicPreference[]
   pushSubscriptions       PushSubscription[]
   subscriptions           Subscription[]
   deletionRequests        DeletionRequest[]
@@ -599,6 +653,8 @@ model Jurisdiction {
   source       Source         @relation(fields: [sourceId], references: [id], onDelete: Restrict)
   offices      Office[]
   serviceLinks ServiceLink[]
+  boundaryHistory JurisdictionBoundaryHistory[]
+  helpTopics   HelpTopicOffice[]
 
   @@unique([type, geoid])
   @@index([level, status])
@@ -617,6 +673,13 @@ model Office {
   seatLabel         String?           @map("seat_label") @db.VarChar(60)
   selectionMethod   SelectionMethod   @map("selection_method")
   officeType        OfficeType        @default(ELECTED) @map("office_type")
+  /// Null: derived from the office name and jurisdiction (src/modules/civic/office-classification.ts).
+  branch            OfficeBranch?
+  /// Null: derived from the office name and jurisdiction.
+  representation    OfficeRepresentation?
+  nextElection      DateTime?         @map("next_election") @db.Date
+  /// When someone last confirmed the record against its source. Null: never confirmed separately.
+  lastVerifiedAt    DateTime?         @map("last_verified_at") @db.Timestamptz(3)
   parentRetired     Boolean           @default(false) @map("parent_retired")
   displayOrder      Int               @default(100) @map("display_order")
   whyTemplate       String?           @map("why_template") @db.VarChar(300)
@@ -646,11 +709,50 @@ model Office {
   follows      Follow[]
   serviceLinks ServiceLink[]
   alerts       Alert[]
+  helpTopics   HelpTopicOffice[]
 
   @@unique([jurisdictionId, name])
   @@index([jurisdictionId, status])
   @@index([status, lastUpdatedAt], map: "offices_status_last_updated_at_idx")
   @@map("offices")
+}
+
+/// Boundaries a jurisdiction had before its current one (jurisdictions.boundary). A trigger
+/// archives the old shape whenever the pipeline loads a new vintage, so the map can show the
+/// boundary in force on an earlier date. Effective dates come from the vintage ("TIGER2025" is 2025-01-01).
+model JurisdictionBoundaryHistory {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  jurisdictionId String   @map("jurisdiction_id") @db.Uuid
+  effectiveDate  DateTime @map("effective_date") @db.Date
+  /// First day the next boundary applied.
+  supersededOn   DateTime @map("superseded_on") @db.Date
+  vintage        String?  @db.VarChar(20)
+  sourceId       String   @map("source_id") @db.Uuid
+  /// geometry(MultiPolygon, 4326) — raw SQL only
+  geom           Unsupported("geometry(MultiPolygon, 4326)")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  jurisdiction Jurisdiction @relation(fields: [jurisdictionId], references: [id], onDelete: Cascade)
+
+  @@unique([jurisdictionId, effectiveDate])
+  @@map("jurisdiction_boundary_history")
+}
+
+/// "Who can help me?": which office handles a topic in a jurisdiction.
+model HelpTopicOffice {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  topic          HelpTopic
+  jurisdictionId String    @map("jurisdiction_id") @db.Uuid
+  officeId       String    @map("office_id") @db.Uuid
+  sortOrder      Int       @default(100) @map("sort_order")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  jurisdiction Jurisdiction @relation(fields: [jurisdictionId], references: [id], onDelete: Cascade)
+  office       Office       @relation(fields: [officeId], references: [id], onDelete: Cascade)
+
+  @@unique([topic, officeId])
+  @@index([jurisdictionId, topic])
+  @@map("help_topic_offices")
 }
 
 model OfficeAddress {
@@ -980,6 +1082,22 @@ model NotificationPreference {
 
   @@unique([userId, category, channel])
   @@map("notification_preferences")
+}
+
+/// Community Alerts: one row per topic and channel the resident has set. Missing rows use the defaults.
+model AlertTopicPreference {
+  id        String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String            @map("user_id") @db.Uuid
+  topic     AlertTopic
+  channel   AlertTopicChannel
+  enabled   Boolean
+  createdAt DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, topic, channel])
+  @@map("alert_topic_preferences")
 }
 
 model PushSubscription {

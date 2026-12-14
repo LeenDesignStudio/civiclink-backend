@@ -13,6 +13,9 @@ import { systemRandom } from '../lib/random.js';
 import type { UserStatus } from '../generated/prisma/enums.js';
 import { REFRESH_TTL_MS, type NewSession, type SessionStore } from './sessions.types.js';
 
+/** How long after a rotation the old refresh token may still be used once more by a racing request. */
+export const REFRESH_REUSE_GRACE_MS = 60 * 1000;
+
 export interface IssuedSession {
   refreshToken: string;
   sessionId: string;
@@ -62,7 +65,14 @@ export class SessionService {
     const now = this.clock.now();
     const current = await this.deps.store.findByHash(sha256Hex(refreshToken));
     if (!current) throw new SessionExpiredError();
-    if (current.rotatedAt) {
+    // Two tabs (or two requests in one page) can send the same refresh token at once: the first
+    // rotates it, the second arrives moments later. Within the grace window that is a race, not a
+    // stolen token, so the second gets its own session in the same family instead of a logout.
+    const racing =
+      current.rotatedAt !== null &&
+      !current.revokedAt &&
+      now.getTime() - current.rotatedAt.getTime() <= REFRESH_REUSE_GRACE_MS;
+    if (current.rotatedAt && !racing) {
       await this.deps.store.revokeFamily(current.familyId, now);
       logger.warn({ familyId: current.familyId }, 'refresh token reuse revoked session family');
       throw new SessionRevokedError();
@@ -86,7 +96,9 @@ export class SessionService {
       createdAt: now,
       userStatus: current.userStatus,
     };
-    const created = await this.deps.store.rotate(current.id, now, next);
+    const created = racing
+      ? await this.deps.store.insert(next)
+      : await this.deps.store.rotate(current.id, now, next);
     return this.issued(nextToken, created);
   }
 

@@ -16,6 +16,20 @@ import {
   type ResolveLocationResult,
 } from './lookup.dto.js';
 import { LookupService } from './lookup.service.js';
+import { DISTRICT_KINDS, MATCH_STATUSES } from './district-match.js';
+import type { CivicCardDistrict, CivicCardSharing } from './lookup.dto.js';
+
+export const MatchStatusEnum = builder.enumType('MatchStatus', {
+  description:
+    'How sure CivicLink is that the resident is in a place. CONFIRMED: a precise address or device point inside it, not near its edge. ESTIMATED: from a ZIP code, a mailing city, an imprecise point or a point near the edge; a ZIP code or city alone is never CONFIRMED. NEEDS_CONFIRMATION: more than one place of the kind matched; ask for the street address. DATA_UNAVAILABLE: CivicLink holds no records of this kind for the state. NOT_APPLICABLE: the kind does not exist here (Nebraska has no state house; an unincorporated area has no municipality).',
+  values: MATCH_STATUSES,
+});
+
+export const DistrictKindEnum = builder.enumType('DistrictKind', {
+  description:
+    'District questions on the Civic Card. MUNICIPALITY includes wards; SCHOOL includes school, school board and community college districts.',
+  values: DISTRICT_KINDS,
+});
 
 const publicScope = { public: true };
 
@@ -72,6 +86,48 @@ const CivicCardPlaceRef = builder.objectRef<CivicCardPlace>('CivicCardPlace').im
     name: t.exposeString('name'),
     type: t.field({ type: JurisdictionTypeEnum, resolve: (place) => place.type }),
     state: t.exposeString('state', { nullable: true }),
+    matchStatus: t.field({
+      type: MatchStatusEnum,
+      description: 'How sure CivicLink is that the resident is in this place.',
+      resolve: (place) => place.matchStatus,
+    }),
+  }),
+});
+
+const CivicCardDistrictRef = builder.objectRef<CivicCardDistrict>('CivicCardDistrict').implement({
+  description: 'One district question on the card. Every kind is listed, matched or not.',
+  fields: (t) => ({
+    kind: t.field({ type: DistrictKindEnum, resolve: (district) => district.kind }),
+    matchStatus: t.field({
+      type: MatchStatusEnum,
+      description:
+        'Status of this district for the resident. With no place matched it is DATA_UNAVAILABLE or NOT_APPLICABLE, never missing.',
+      resolve: (district) => district.matchStatus,
+    }),
+    places: t.field({
+      type: [CivicCardPlaceRef],
+      description: 'Matched places of this kind. More than one means NEEDS_CONFIRMATION.',
+      resolve: (district) => district.places,
+    }),
+  }),
+});
+
+const CivicCardSharingRef = builder.objectRef<CivicCardSharing>('CivicCardSharing').implement({
+  description: 'How the card is shown: to its owner, or through a shared link with the owner\'s privacy choices applied.',
+  fields: (t) => ({
+    shared: t.exposeBoolean('shared', {
+      description: 'True when the viewer is not the signed-in resident who owns the card (or the card has no owner).',
+    }),
+    ownerName: t.exposeString('ownerName', {
+      nullable: true,
+      description: "The owner's display name, only when shared and the owner chose to show it.",
+    }),
+    showsPlace: t.exposeBoolean('showsPlace', {
+      description: 'False when the owner hid city, county and state: displayLabel is empty and place labels are null.',
+    }),
+    showsDistricts: t.exposeBoolean('showsDistricts', {
+      description: 'False when the owner hid districts: districts is empty and district offices are left out.',
+    }),
   }),
 });
 
@@ -110,7 +166,10 @@ const ServicePreviewRef = builder.objectRef<ServicePreview>('ServicePreview').im
 const CivicCardRef = builder.objectRef<CivicCard>('CivicCard').implement({
   fields: (t) => ({
     token: t.exposeString('token'),
-    displayLabel: t.exposeString('displayLabel'),
+    displayLabel: t.exposeString('displayLabel', {
+      description:
+        "The searched place. Only the signed-in owner sees a street address; through a shared link (and for cards with no owner) it is the city, county and state, or empty when the owner hides the place.",
+    }),
     method: t.field({ type: LookupMethodEnum, resolve: (card) => card.method }),
     confidence: t.field({ type: ConfidenceEnum, resolve: (card) => card.confidence }),
     levels: t.field({ type: [CivicCardLevelRef], resolve: (card) => card.levels }),
@@ -118,6 +177,13 @@ const CivicCardRef = builder.objectRef<CivicCard>('CivicCard').implement({
       type: [ServicePreviewRef],
       resolve: (card) => card.servicesPreview,
     }),
+    districts: t.field({
+      type: [CivicCardDistrictRef],
+      description:
+        'One entry per DistrictKind (CONGRESSIONAL, STATE_SENATE, STATE_HOUSE, COUNTY_COUNCIL, MUNICIPALITY, SCHOOL, SPECIAL), each with its own matchStatus. Empty only on a shared card whose owner hides districts.',
+      resolve: (card) => card.districts,
+    }),
+    sharing: t.field({ type: CivicCardSharingRef, resolve: (card) => card.sharing }),
   }),
 });
 

@@ -46,7 +46,7 @@ describe('oauth', () => {
 
   it('sends the Google client id with the secret', () => {
     const body = new URLSearchParams();
-    googleClientAuth(() => 'secret-value')({} as never, { client_id: 'client-id' } as never, body, new Headers());
+    googleClientAuth(() => 'secret-value')({} as never, { client_id: 'client-id' }, body, new Headers());
     expect(body.get('client_id')).toBe('client-id');
     expect(body.get('client_secret')).toBe('secret-value');
   });

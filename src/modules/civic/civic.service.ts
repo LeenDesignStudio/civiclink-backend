@@ -43,7 +43,9 @@ import type {
   CongressLeader,
   GovernmentCounts,
   UsaAtAGlance,
+  DistrictBoundary,
 } from './civic.dto.js';
+import { MAP_LAYER_BY_TYPE } from './civic.dto.js';
 import type { AdminCursor, AdminSort, CivicStore, ListServicesArgs } from './civic.repo.js';
 import {
   adminJurisdictionListSchema,
@@ -64,6 +66,7 @@ import {
   parseUpsertServiceCategory,
 } from './civic.inputs.js';
 import type { LookupContext } from '../lookup/lookup.dto.js';
+import { classifyOffice, seatStatus } from './office-classification.js';
 import { stateCode } from '../../lib/states.js';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -89,6 +92,7 @@ const DEFAULT_WHY: Record<JurisdictionType, string> = {
   COMMUNITY_COLLEGE_DISTRICT: '{office} serves {jurisdiction} ({district}).',
   SPECIAL_DISTRICT: '{office} serves the {jurisdiction} district ({district}).',
   ZCTA: '{office} applies within {jurisdiction} ({district}).',
+  TRIBAL_NATION: '{office} serves {jurisdiction} ({district}).',
 };
 
 export interface AuditEntry {
@@ -249,6 +253,28 @@ export function toPublicOffice(record: OfficeRecord, now: Date, lookup: LookupCo
       record.source.freshnessDays,
       now,
     ),
+    ...classifyOffice({
+      name: record.name,
+      officeType: record.officeType,
+      jurisdiction: record.jurisdiction,
+      branch: record.branch ?? null,
+      representation: record.representation ?? null,
+    }),
+    seatStatus: seatStatus({
+      vacant,
+      termStatus,
+      termStart: currentHolder?.termStart ?? null,
+      now,
+    }),
+    termStart: currentHolder?.termStart ?? null,
+    termEnd: currentHolder?.termEnd ?? null,
+    nextElection: record.nextElection ?? null,
+    // The pipeline keeps record keys ("seat:president") in sourceRecordUrl, so only a web address
+    // is used; otherwise the source's own page.
+    sourceUrl: record.sourceRecordUrl && /^https?:\/\//i.test(record.sourceRecordUrl)
+      ? record.sourceRecordUrl
+      : record.source.url,
+    lastVerifiedAt: record.lastVerifiedAt ?? record.lastUpdatedAt,
     whyItApplies: renderWhyItApplies({
       officeName: record.name,
       whyTemplate: record.whyTemplate,
@@ -358,6 +384,22 @@ export class CivicService {
       counts,
       generatedAt: now,
     };
+  }
+
+  /** A place's boundary for the "My Districts" map. Null when the place has no boundary on record. */
+  async districtBoundary(
+    ctx: ServiceContext,
+    input: { placeId: string; asOf?: Date | null | undefined },
+  ): Promise<DistrictBoundary | null> {
+    ctx.authz.require('public.civic:read');
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.placeId)) {
+      throw new ValidationError('That place id is not valid.', [
+        { path: 'placeId', code: 'custom', message: 'That place id is not valid.' },
+      ]);
+    }
+    const record = await this.repo.districtBoundary(input.placeId, input.asOf ?? null);
+    if (!record) return null;
+    return { ...record, layer: MAP_LAYER_BY_TYPE[record.type] ?? null };
   }
 
   private async governmentCounts(now: Date): Promise<GovernmentCounts> {

@@ -3,6 +3,12 @@ import { z } from 'zod';
 import { fromZod, ValidationError } from '../../lib/errors.js';
 import { hasAsciiControls } from '../../lib/text.js';
 import {
+  OFFICE_BRANCHES,
+  OFFICE_REPRESENTATIONS,
+  type OfficeBranch,
+  type OfficeRepresentation,
+} from './office-classification.js';
+import {
   FRESHNESS_OVERRIDES,
   GOV_LEVELS,
   JURISDICTION_TYPES,
@@ -309,6 +315,10 @@ export const upsertOfficeSchema = z
     ),
     ...freshnessFields,
     notifyFollowers: z.boolean().optional(),
+    branch: z.enum(OFFICE_BRANCHES).optional(),
+    representation: z.enum(OFFICE_REPRESENTATIONS).optional(),
+    nextElection: z.union([z.date(), z.string().refine((value) => !Number.isNaN(Date.parse(value)))]).transform((value) => (value instanceof Date ? value : new Date(value))).optional(),
+    lastVerifiedAt: z.union([z.date(), z.string().refine((value) => !Number.isNaN(Date.parse(value)))]).transform((value) => (value instanceof Date ? value : new Date(value))).optional(),
   })
   .strict()
   .superRefine(requireFreshnessNote);
@@ -335,6 +345,11 @@ export interface UpsertOfficeInput {
   freshnessNote: string | null;
   notifyFollowers: boolean;
   correctionId?: string;
+  /** Omitted: keep the stored value. */
+  branch?: OfficeBranch;
+  representation?: OfficeRepresentation;
+  nextElection?: Date;
+  lastVerifiedAt?: Date;
 }
 
 export function parseUpsertOffice(input: unknown): UpsertOfficeInput {
@@ -365,6 +380,10 @@ export function parseUpsertOffice(input: unknown): UpsertOfficeInput {
   };
   if (value.id !== undefined) result.id = value.id;
   if (value.correctionId !== undefined) result.correctionId = value.correctionId;
+  if (value.branch !== undefined) result.branch = value.branch;
+  if (value.representation !== undefined) result.representation = value.representation;
+  if (value.nextElection !== undefined) result.nextElection = value.nextElection;
+  if (value.lastVerifiedAt !== undefined) result.lastVerifiedAt = value.lastVerifiedAt;
   return result;
 }
 

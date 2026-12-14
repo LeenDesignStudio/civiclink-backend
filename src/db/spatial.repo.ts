@@ -114,6 +114,18 @@ export class SpatialRepo {
     return rows[0] ?? null;
   }
 
+  /** Jurisdiction types with at least one active, mapped record in the state. */
+  async typesInState(state: string): Promise<JurisdictionType[]> {
+    const rows = await dbCall(() =>
+      this.db.$queryRaw<Array<{ type: JurisdictionType }>>`
+        SELECT DISTINCT j.type::text AS type
+        FROM jurisdictions j
+        WHERE j.status = 'ACTIVE' AND j.state = ${state} AND j.boundary IS NOT NULL
+      `,
+    );
+    return rows.map((row) => row.type);
+  }
+
   setSavedLocationPoint(id: string, lng: number, lat: number): Promise<number> {
     return dbCall(() =>
       this.db.$executeRaw`

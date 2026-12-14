@@ -72,6 +72,8 @@ export const OPERATION_RATES: Record<string, RateClass> = {
   markNotificationsRead: 'mutation',
   deleteNotification: 'mutation',
   updateNotificationPreference: 'mutation',
+  updateCommunityAlertPreferences: 'mutation',
+  updateCardSharingSettings: 'mutation',
   registerPushSubscription: 'mutation',
   removePushSubscription: 'mutation',
   sendTestNotification: 'test_notification',

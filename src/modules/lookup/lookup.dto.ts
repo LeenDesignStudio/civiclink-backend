@@ -8,6 +8,7 @@ import {
   type JurisdictionType,
   type ServicePreview,
 } from '../civic/civic.dto.js';
+import type { DistrictKind, MatchStatus } from './district-match.js';
 
 export const CONFIDENCE_VALUES = ['EXACT', 'LIKELY', 'MULTIPLE', 'UNRESOLVED'] as const;
 export type Confidence = (typeof CONFIDENCE_VALUES)[number];
@@ -19,6 +20,8 @@ export interface LevelMember {
   id: string;
   name: string;
   type: JurisdictionType;
+  /** Point lookups only: the point lies within a few meters of this place's boundary. */
+  near?: boolean | undefined;
 }
 
 export interface LevelSnapshot {
@@ -29,6 +32,8 @@ export interface LevelSnapshot {
 
 export interface LevelDetail {
   levels: LevelSnapshot[];
+  /** Point lookups only: the geocoder was rooftop or street-range precise. Absent on older rows. */
+  precise?: boolean | undefined;
 }
 
 export const levelDetailSchema = z
@@ -44,12 +49,14 @@ export const levelDetailSchema = z
                 id: z.string().min(1),
                 name: z.string().min(1),
                 type: z.enum(JURISDICTION_TYPES),
+                near: z.boolean().optional(),
               })
               .strict(),
           ),
         })
         .strict(),
     ),
+    precise: z.boolean().optional(),
   })
   .strict();
 
@@ -107,6 +114,24 @@ export interface CivicCardPlace {
   name: string;
   type: JurisdictionType;
   state: string | null;
+  matchStatus: MatchStatus;
+}
+
+/** One district question on the card, always present, matched or not. */
+export interface CivicCardDistrict {
+  kind: DistrictKind;
+  matchStatus: MatchStatus;
+  places: CivicCardPlace[];
+}
+
+/** How a card is being shown: to its owner, or through a shared link. */
+export interface CivicCardSharing {
+  /** True when the viewer is not the resident who owns the card. */
+  shared: boolean;
+  /** The owner's display name, only when they chose to show it. */
+  ownerName: string | null;
+  showsPlace: boolean;
+  showsDistricts: boolean;
 }
 
 export interface CivicCardLevel {
@@ -127,6 +152,9 @@ export interface CivicCard {
   confidence: Confidence;
   levels: CivicCardLevel[];
   servicesPreview: ServicePreview[];
+  /** One entry per DistrictKind, in DISTRICT_KINDS order. Empty only when the owner hides districts. */
+  districts: CivicCardDistrict[];
+  sharing: CivicCardSharing;
 }
 
 export interface AnalyticsEventProps {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { UserStatus } from '../generated/prisma/enums.js';
 import { SessionExpiredError } from '../lib/errors.js';
 import type { AdminPrincipal } from './admin-principal-cache.js';
-import { COOKIE_ACCESS, COOKIE_ADMIN } from './cookies.js';
+import { COOKIE_ACCESS, COOKIE_ADMIN, COOKIE_REFRESH } from './cookies.js';
 import { createRequestPrincipal, type ResidentAccessLookup } from './request-principal.js';
 import { signAccessToken } from './tokens.js';
 
@@ -79,6 +79,19 @@ describe('createRequestPrincipal', () => {
       residents: residents({ status: 'ACTIVE', termsAccepted: false }, false),
     });
     await expect(resolve({ cookies: { [COOKIE_ACCESS]: token } })).resolves.toEqual({ kind: 'anonymous' });
+  });
+
+  it('asks for a refresh when the access cookie is gone or outdated but a refresh cookie is present', async () => {
+    const token = await signAccessToken({ sub: 'user-1', typ: 'resident', sid: 'sess-1', ver: 1 }, { now });
+    const resolve = createRequestPrincipal({
+      clock: { now: () => now },
+      adminAuth: { resolveAdminPrincipal: () => Promise.resolve(null) },
+      residents: residents({ status: 'ACTIVE', termsAccepted: true }, false),
+    });
+    await expect(resolve({ cookies: { [COOKIE_REFRESH]: 'rt' } })).rejects.toBeInstanceOf(SessionExpiredError);
+    await expect(resolve({ cookies: { [COOKIE_ACCESS]: token, [COOKIE_REFRESH]: 'rt' } })).rejects.toBeInstanceOf(
+      SessionExpiredError,
+    );
   });
 
   it('throws when the access cookie is expired so the browser can refresh it', async () => {

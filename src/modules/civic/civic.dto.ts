@@ -16,6 +16,7 @@ export const JURISDICTION_TYPES = [
   'COMMUNITY_COLLEGE_DISTRICT',
   'SPECIAL_DISTRICT',
   'ZCTA',
+  'TRIBAL_NATION',
 ] as const;
 export type JurisdictionType = (typeof JURISDICTION_TYPES)[number];
 
@@ -36,6 +37,8 @@ export type TermStatus = (typeof TERM_STATUSES)[number];
 
 export const COVERAGE_VALUES = ['COVERED', 'PARTIAL', 'NONE'] as const;
 export type Coverage = (typeof COVERAGE_VALUES)[number];
+
+import type { OfficeBranch, OfficeRepresentation, OfficeSeatStatus } from './office-classification.js';
 
 export interface SourceRef {
   name: string;
@@ -117,6 +120,16 @@ export interface OfficeProfile {
   freshness: Freshness;
   whyItApplies: string | null;
   isFollowed: boolean | null;
+  branch: OfficeBranch;
+  representation: OfficeRepresentation;
+  seatStatus: OfficeSeatStatus;
+  /** Current term of the holder on record. Null when vacant or unknown. */
+  termStart: Date | null;
+  termEnd: Date | null;
+  nextElection: Date | null;
+  /** The record's own page at the source, else the source's home page. */
+  sourceUrl: string;
+  lastVerifiedAt: Date;
 }
 
 export interface OfficialProfile extends OfficialBioDto {
@@ -204,6 +217,13 @@ export interface OfficeRecord {
   source: SourceRef & { freshnessDays: number };
   jurisdiction: JurisdictionRef;
   addresses: OfficeAddressDto[];
+  officeType?: 'ELECTED' | 'APPOINTED' | 'DEPARTMENT' | 'COMMISSION';
+  /** Set by an admin; null means derive it. */
+  branch?: OfficeBranch | null;
+  representation?: OfficeRepresentation | null;
+  nextElection?: Date | null;
+  lastVerifiedAt?: Date | null;
+  sourceRecordUrl?: string | null;
   currentTerm: {
     status: TermStatus;
     termStart: Date | null;
@@ -315,7 +335,12 @@ export interface AdminOfficeRecord {
   status: RecordStatus;
   followerCount: number;
   addresses: OfficeAddressDto[];
-  jurisdiction?: { id: string; name: string; level: GovLevel } | null;
+  /** Stored by an admin; null means the API derives it. */
+  branch?: OfficeBranch | null;
+  representation?: OfficeRepresentation | null;
+  nextElection?: Date | null;
+  lastVerifiedAt?: Date | null;
+  jurisdiction?: { id: string; name: string; level: GovLevel; type?: JurisdictionType } | null;
   currentOfficial?: { id: string; fullName: string } | null;
 }
 
@@ -413,6 +438,11 @@ export interface CardOffice extends OfficeProfile {
 /** Live structure counts behind the national overview. Every number is a count of ACTIVE records CivicLink holds. */
 export interface GovernmentCounts {
   states: number;
+  /** Inhabited U.S. territories on record (PR, GU, VI, AS, MP). */
+  territories: number;
+  /** District of Columbia on record: 0 or 1. */
+  federalDistrict: number;
+  tribalNations: number;
   governors: number;
   senateSeats: number;
   houseSeats: number;
@@ -427,6 +457,51 @@ export interface GovernmentCounts {
 }
 
 export type CongressChamber = 'HOUSE' | 'SENATE';
+
+/** "My Districts" map layers. */
+export const MAP_LAYERS = [
+  'STATE',
+  'COUNTY',
+  'CONGRESSIONAL',
+  'STATE_LEGISLATIVE',
+  'COUNTY_COUNCIL',
+  'MUNICIPAL',
+  'SCHOOL',
+  'SPECIAL',
+] as const;
+export type MapLayer = (typeof MAP_LAYERS)[number];
+
+export const MAP_LAYER_BY_TYPE: Readonly<Partial<Record<JurisdictionType, MapLayer>>> = {
+  STATE: 'STATE',
+  COUNTY: 'COUNTY',
+  CONGRESSIONAL_DISTRICT: 'CONGRESSIONAL',
+  STATE_SENATE_DISTRICT: 'STATE_LEGISLATIVE',
+  STATE_HOUSE_DISTRICT: 'STATE_LEGISLATIVE',
+  COUNTY_COUNCIL_DISTRICT: 'COUNTY_COUNCIL',
+  MUNICIPALITY: 'MUNICIPAL',
+  WARD: 'MUNICIPAL',
+  SCHOOL_DISTRICT: 'SCHOOL',
+  SCHOOL_BOARD_DISTRICT: 'SCHOOL',
+  COMMUNITY_COLLEGE_DISTRICT: 'SCHOOL',
+  SPECIAL_DISTRICT: 'SPECIAL',
+};
+
+export interface DistrictBoundaryRecord {
+  placeId: string;
+  type: JurisdictionType;
+  /** Simplified GeoJSON MultiPolygon, coordinates rounded to 5 decimals (about 1 m). */
+  geojson: unknown;
+  /** [minLng, minLat, maxLng, maxLat] of the full-resolution boundary. */
+  bbox: [number, number, number, number];
+  source: SourceRef;
+  vintage: string | null;
+  /** First day this boundary applied. Null when the vintage does not say. */
+  effectiveDate: Date | null;
+}
+
+export interface DistrictBoundary extends DistrictBoundaryRecord {
+  layer: MapLayer | null;
+}
 
 export interface CongressLeaderRecord {
   roles: string[];

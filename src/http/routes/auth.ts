@@ -3,7 +3,12 @@ import '@fastify/cookie';
 import { z } from 'zod';
 import { hashIp } from '../../lib/crypto.js';
 import { logger } from '../../lib/logger.js';
-import { isAppError, SessionExpiredError, ValidationError } from '../../lib/errors.js';
+import {
+  isAppError,
+  SessionExpiredError,
+  UnauthenticatedError,
+  ValidationError,
+} from '../../lib/errors.js';
 import type { Clock } from '../../lib/clock.js';
 import { systemClock } from '../../lib/clock.js';
 import type { AppleOAuth } from '../../auth/oauth/apple.js';
@@ -179,7 +184,9 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
       setRefreshCookie(reply, next.refreshToken);
       return await reply.status(204).send();
     } catch (err) {
-      clearResidentAuthCookies(reply);
+      // Only a refresh token the server rejected ends the session. A database or network failure
+      // keeps the cookies, so the browser can try again instead of signing the resident out.
+      if (err instanceof UnauthenticatedError) clearResidentAuthCookies(reply);
       return sendAuthError(reply, err, request.id);
     }
   });

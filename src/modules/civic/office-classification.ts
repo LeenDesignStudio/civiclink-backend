@@ -1,0 +1,94 @@
+import type { GovLevel, JurisdictionType, TermStatus } from './civic.dto.js';
+
+export const OFFICE_BRANCHES = ['EXECUTIVE', 'LEGISLATIVE', 'JUDICIAL', 'OTHER'] as const;
+export type OfficeBranch = (typeof OFFICE_BRANCHES)[number];
+
+export const OFFICE_REPRESENTATIONS = ['DIRECT', 'STATEWIDE', 'NATIONAL_LEADERSHIP', 'JUDICIAL'] as const;
+export type OfficeRepresentation = (typeof OFFICE_REPRESENTATIONS)[number];
+
+export const OFFICE_SEAT_STATUSES = ['ACTIVE', 'VACANT', 'ACTING', 'ELECT'] as const;
+export type OfficeSeatStatus = (typeof OFFICE_SEAT_STATUSES)[number];
+
+export interface ClassifiableOffice {
+  name: string;
+  officeType?: 'ELECTED' | 'APPOINTED' | 'DEPARTMENT' | 'COMMISSION' | null | undefined;
+  jurisdiction: { type: JurisdictionType; level: GovLevel };
+}
+
+const JUDICIAL_NAME = /\b(judge|justice|court|magistrate)\b/i;
+const LEGISLATIVE_NAME =
+  /\b(senator|representative|delegate|assembly(?:member|man|woman)?|legislat\w*|council\w*|alder\w*|selectm[ae]n|supervisor|freeholder|speaker|whip|pro tempore)\b/i;
+/** County and city commissioners sit on the governing board; "Commissioner of Revenue" runs an office. */
+const BOARD_COMMISSIONER = /\bcommissioners?\b(?!\s+of\b)/i;
+const BOARD_TYPES: ReadonlySet<JurisdictionType> = new Set(['COUNTY', 'MUNICIPALITY']);
+const EXECUTIVE_NAME =
+  /\b(president|governor|mayor|executive|secretary|attorney general|comptroller|treasurer|auditor|sheriff|administrator|manager|director|commissioner of|clerk|assessor|surveyor|coroner|register|recorder|superintendent)\b/i;
+/** "United States Trade Representative" heads an executive office; it is not a legislator. */
+const EXECUTIVE_EXCEPTION = /\btrade representative\b/i;
+
+const LEGISLATIVE_TYPES: ReadonlySet<JurisdictionType> = new Set([
+  'CONGRESSIONAL_DISTRICT',
+  'STATE_SENATE_DISTRICT',
+  'STATE_HOUSE_DISTRICT',
+  'COUNTY_COUNCIL_DISTRICT',
+  'WARD',
+]);
+
+/**
+ * The branch an office belongs to, when no admin has set one. Courts are judicial; seats elected
+ * by district and named councils and chambers are legislative; named executives and appointed
+ * department heads are executive. School boards and special-district boards are OTHER.
+ */
+export function deriveBranch(office: ClassifiableOffice): OfficeBranch {
+  const name = office.name;
+  if (JUDICIAL_NAME.test(name) && !/\battorney general\b/i.test(name)) {
+    // "Clerk of the Circuit Court" serves the court.
+    return 'JUDICIAL';
+  }
+  if (EXECUTIVE_EXCEPTION.test(name)) return 'EXECUTIVE';
+  if (office.jurisdiction.level === 'EDUCATION' || office.jurisdiction.level === 'SPECIAL') return 'OTHER';
+  if (LEGISLATIVE_TYPES.has(office.jurisdiction.type)) return 'LEGISLATIVE';
+  if (LEGISLATIVE_NAME.test(name)) return 'LEGISLATIVE';
+  if (BOARD_COMMISSIONER.test(name) && BOARD_TYPES.has(office.jurisdiction.type)) return 'LEGISLATIVE';
+  if (EXECUTIVE_NAME.test(name)) return 'EXECUTIVE';
+  if (office.officeType === 'DEPARTMENT' || office.officeType === 'APPOINTED') return 'EXECUTIVE';
+  return 'OTHER';
+}
+
+/**
+ * Whom the office answers to, seen from a resident. National offices other than members of Congress
+ * are national leadership (President, Vice President, Cabinet). State-level offices, U.S. Senators
+ * included, are statewide. Everything elected or run for the resident's own district, county, city,
+ * school district or special district is DIRECT. Courts are JUDICIAL at every level.
+ */
+export function deriveRepresentation(office: ClassifiableOffice, branch: OfficeBranch): OfficeRepresentation {
+  if (branch === 'JUDICIAL') return 'JUDICIAL';
+  if (office.jurisdiction.type === 'NATION') return 'NATIONAL_LEADERSHIP';
+  if (office.jurisdiction.type === 'STATE') return 'STATEWIDE';
+  return 'DIRECT';
+}
+
+export function classifyOffice(
+  office: ClassifiableOffice & { branch?: OfficeBranch | null; representation?: OfficeRepresentation | null },
+): { branch: OfficeBranch; representation: OfficeRepresentation } {
+  const branch = office.branch ?? deriveBranch(office);
+  const representation = office.representation ?? deriveRepresentation(office, branch);
+  return { branch, representation };
+}
+
+/**
+ * Seat status for the card. VACANT: nobody holds it. ACTING: an acting holder. ELECT: the holder on
+ * record has won or been named but the term has not started. Otherwise ACTIVE, which includes a seat
+ * whose holder CivicLink does not know (see holderUnknown).
+ */
+export function seatStatus(input: {
+  vacant: boolean;
+  termStatus: TermStatus | null;
+  termStart: Date | null;
+  now: Date;
+}): OfficeSeatStatus {
+  if (input.vacant) return 'VACANT';
+  if (input.termStatus === 'ACTING') return 'ACTING';
+  if (input.termStart && input.termStart.getTime() > input.now.getTime()) return 'ELECT';
+  return 'ACTIVE';
+}

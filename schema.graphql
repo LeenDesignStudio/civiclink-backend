@@ -390,6 +390,14 @@ type AdminMe {
 
 type AdminOffice {
   addresses: [AdminOfficeAddress!]
+
+  """
+  Effective branch: the stored value, else the derived one. See branchSet.
+  """
+  branch: OfficeBranch
+
+  """True when staff stored the branch; false when it is derived."""
+  branchSet: Boolean
   contactUrl: String
   currentOfficial: AdminCurrentOfficial
   displayId: String
@@ -404,9 +412,19 @@ type AdminOffice {
   jurisdiction: AdminOfficePlace
   jurisdictionId: ID
   lastUpdatedAt: DateTime
+  lastVerifiedAt: DateTime
   name: String
+  nextElection: DateTime
   officeType: OfficeType
   phone: String
+
+  """
+  Effective representation: the stored value, else the derived one. See representationSet.
+  """
+  representation: OfficeRepresentation
+
+  """True when staff stored the representation; false when it is derived."""
+  representationSet: Boolean
   seatLabel: String
   selectionMethod: SelectionMethod
   slug: String
@@ -864,6 +882,22 @@ enum BoundaryStatus {
   OK
 }
 
+"""
+What a shared Civic Card (/card/{token} opened by anyone but its owner) shows. Street address, email and phone are never shown, whatever these say.
+"""
+type CardSharingSettings {
+  """
+  District list and district offices (congressional, legislative, council, ward, school board). Default on.
+  """
+  showDistricts: Boolean
+
+  """The owner's display name. Default off."""
+  showName: Boolean
+
+  """City, county and state. Default on."""
+  showPlace: Boolean
+}
+
 enum ChangeDecision {
   ACCEPTED
   PENDING
@@ -909,11 +943,36 @@ type CheckoutSessionPayload {
 
 type CivicCard {
   confidence: Confidence
+
+  """
+  The searched place. Only the signed-in owner sees a street address; through a shared link (and for cards with no owner) it is the city, county and state, or empty when the owner hides the place.
+  """
   displayLabel: String
+
+  """
+  One entry per DistrictKind (CONGRESSIONAL, STATE_SENATE, STATE_HOUSE, COUNTY_COUNCIL, MUNICIPALITY, SCHOOL, SPECIAL), each with its own matchStatus. Empty only on a shared card whose owner hides districts.
+  """
+  districts: [CivicCardDistrict!]
   levels: [CivicCardLevel!]
   method: LookupMethod
   servicesPreview: [ServicePreview!]
+  sharing: CivicCardSharing
   token: String
+}
+
+"""
+One district question on the card. Every kind is listed, matched or not.
+"""
+type CivicCardDistrict {
+  kind: DistrictKind
+
+  """
+  Status of this district for the resident. With no place matched it is DATA_UNAVAILABLE or NOT_APPLICABLE, never missing.
+  """
+  matchStatus: MatchStatus
+
+  """Matched places of this kind. More than one means NEEDS_CONFIRMATION."""
+  places: [CivicCardPlace!]
 }
 
 type CivicCardLevel {
@@ -928,9 +987,37 @@ type CivicCardLevel {
 
 type CivicCardPlace {
   id: ID
+
+  """How sure CivicLink is that the resident is in this place."""
+  matchStatus: MatchStatus
   name: String
   state: String
   type: JurisdictionType
+}
+
+"""
+How the card is shown: to its owner, or through a shared link with the owner's privacy choices applied.
+"""
+type CivicCardSharing {
+  """
+  The owner's display name, only when shared and the owner chose to show it.
+  """
+  ownerName: String
+
+  """
+  True when the viewer is not the signed-in resident who owns the card (or the card has no owner).
+  """
+  shared: Boolean
+
+  """
+  False when the owner hid districts: districts is empty and district offices are left out.
+  """
+  showsDistricts: Boolean
+
+  """
+  False when the owner hid city, county and state: displayLabel is empty and place labels are null.
+  """
+  showsPlace: Boolean
 }
 
 enum CivicEntityType {
@@ -943,6 +1030,38 @@ enum CivicEntityType {
 type CivicSource {
   name: String
   url: URL
+}
+
+"""SMS is saved as a choice; CivicLink does not send text messages yet."""
+enum CommunityAlertChannel {
+  EMAIL
+  IN_APP
+  PUSH
+  SMS
+}
+
+type CommunityAlertPreference {
+  channel: CommunityAlertChannel
+  enabled: Boolean
+  topic: CommunityAlertTopic
+}
+
+input CommunityAlertPreferenceInput {
+  channel: CommunityAlertChannel!
+  enabled: Boolean!
+  topic: CommunityAlertTopic!
+}
+
+enum CommunityAlertTopic {
+  COMMUNITY
+  ELECTIONS
+  EMERGENCY
+  GOVERNMENT
+  PUBLIC_HEALTH
+  PUBLIC_WORKS
+  SCHOOLS
+  TRANSPORTATION
+  WEATHER
 }
 
 enum Confidence {
@@ -1103,6 +1222,49 @@ enum DismissReason {
   SOURCE_CORRECT
 }
 
+type DistrictBoundary {
+  """
+  [minLng, minLat, maxLng, maxLat] of the full boundary, for fitting the map.
+  """
+  bbox: [Float!]
+
+  """
+  First day this boundary applied (midnight UTC). TIGER/Line vintages apply from January 1.
+  """
+  effectiveDate: DateTime
+
+  """
+  GeoJSON MultiPolygon in WGS 84 (lng, lat), simplified for display (tolerance about 1/2000 of the place's width) and rounded to 5 decimals. Not for point-in-polygon checks.
+  """
+  geojson: Json
+
+  """
+  The map layer that shows this place. Null for ZIP areas and other places with no layer.
+  """
+  layer: MapLayer
+
+  """The CivicCardPlace id the boundary belongs to."""
+  placeId: ID
+  source: CivicSource
+  type: JurisdictionType
+
+  """Source edition, e.g. "TIGER2025"."""
+  vintage: String
+}
+
+"""
+District questions on the Civic Card. MUNICIPALITY includes wards; SCHOOL includes school, school board and community college districts.
+"""
+enum DistrictKind {
+  CONGRESSIONAL
+  COUNTY_COUNCIL
+  MUNICIPALITY
+  SCHOOL
+  SPECIAL
+  STATE_HOUSE
+  STATE_SENATE
+}
+
 input EndOfficeTermInput {
   termEnd: DateTime
   termId: ID!
@@ -1170,17 +1332,22 @@ enum GovLevel {
 }
 
 """
-Counts of active records CivicLink holds. They grow as coverage grows; they are not official Census totals.
+CivicLink coverage: counts of active records CivicLink holds. They grow as coverage grows; they are not official totals. Show official totals next to them, not in place of them.
 """
 type GovernmentCounts {
   counties: Int
   electedOffices: Int
 
-  """State Governor offices on record."""
+  """The District of Columbia on record: 0 or 1. Official total: 1."""
+  federalDistrict: Int
+
+  """
+  Governor offices of the 50 states on record (territorial governors excluded).
+  """
   governors: Int
 
   """
-  Voting House seats: one per congressional district, vacant seats included.
+  Voting House seats on record: one per congressional district of the 50 states, vacant seats included. DC and territorial delegates are not counted.
   """
   houseSeats: Int
   municipalities: Int
@@ -1193,8 +1360,43 @@ type GovernmentCounts {
   stateHouseDistricts: Int
   stateSenateDistricts: Int
 
-  """States, not counting the District of Columbia."""
+  """
+  States on record, not counting DC or the territories. Official total: 50.
+  """
   states: Int
+
+  """
+  Inhabited U.S. territories on record (PR, GU, VI, AS, MP). Official total: 5.
+  """
+  territories: Int
+
+  """
+  Federally recognized tribal nations on record. Official total: 574. CivicLink does not load them yet, so this is 0.
+  """
+  tribalNations: Int
+}
+
+enum HelpTopic {
+  BUSINESS
+  COMMUNITY_ASSISTANCE
+  EDUCATION
+  HEALTH
+  HOUSING
+  IMMIGRATION
+  ROADS
+  SAFETY
+  TAXES
+}
+
+type HelpTopicMatch {
+  """
+  Offices that handle the topic for this place, in display order. Empty when none is mapped yet.
+  """
+  officeIds: [ID!]
+
+  """The same offices, in the same order, with contact details."""
+  offices: [Office!]
+  topic: HelpTopic
 }
 
 type IntegrationSetting {
@@ -1274,6 +1476,7 @@ enum JurisdictionType {
   STATE
   STATE_HOUSE_DISTRICT
   STATE_SENATE_DISTRICT
+  TRIBAL_NATION
   WARD
   ZCTA
 }
@@ -1307,6 +1510,20 @@ enum LookupMethod {
   ZIP
 }
 
+"""
+"My Districts" layer toggles. STATE_LEGISLATIVE covers both state senate and state house districts.
+"""
+enum MapLayer {
+  CONGRESSIONAL
+  COUNTY
+  COUNTY_COUNCIL
+  MUNICIPAL
+  SCHOOL
+  SPECIAL
+  STATE
+  STATE_LEGISLATIVE
+}
+
 input MarkAdminActivityReadInput {
   all: Boolean
   ids: [UUID!]
@@ -1323,6 +1540,17 @@ input MarkNotificationsReadInput {
 
 type MarkNotificationsReadPayload {
   updatedCount: Int
+}
+
+"""
+How sure CivicLink is that the resident is in a place. CONFIRMED: a precise address or device point inside it, not near its edge. ESTIMATED: from a ZIP code, a mailing city, an imprecise point or a point near the edge; a ZIP code or city alone is never CONFIRMED. NEEDS_CONFIRMATION: more than one place of the kind matched; ask for the street address. DATA_UNAVAILABLE: CivicLink holds no records of this kind for the state. NOT_APPLICABLE: the kind does not exist here (Nebraska has no state house; an unincorporated area has no municipality).
+"""
+enum MatchStatus {
+  CONFIRMED
+  DATA_UNAVAILABLE
+  ESTIMATED
+  NEEDS_CONFIRMATION
+  NOT_APPLICABLE
 }
 
 type Me {
@@ -1404,6 +1632,12 @@ type Mutation {
   unfollow(input: UnfollowInput!): UnfollowPayload
   updateAdminRole(input: UpdateAdminRoleInput!): AdminUserPayload
   updateAdminUser(input: UpdateAdminUserInput!): AdminUserPayload
+
+  """
+  Changes what a shared Civic Card shows. Fields left out keep their value.
+  """
+  updateCardSharingSettings(input: UpdateCardSharingSettingsInput!): UpdateCardSharingSettingsPayload
+  updateCommunityAlertPreferences(input: UpdateCommunityAlertPreferencesInput!): UpdateCommunityAlertPreferencesPayload
   updateIntegrationSettings(settings: [IntegrationSettingInput!]!): [IntegrationSetting!]
   updateMyProfile(input: UpdateMyProfileInput!): AdminUserPayload
   updateNotificationPreference(input: UpdateNotificationPreferenceInput!): UpdateNotificationPreferencePayload
@@ -1479,6 +1713,11 @@ enum NotificationType {
 
 type Office {
   addresses: [OfficeAddress!]
+
+  """
+  Set by CivicLink staff, or derived from the office and its jurisdiction when they have not set it. Never null.
+  """
+  branch: OfficeBranch
   contactUrl: URL
   currentHolder: OfficeHolder
   displayOrder: Int
@@ -1489,12 +1728,41 @@ type Office {
   isFollowed: Boolean
   jurisdiction: JurisdictionRef
   lastUpdatedAt: DateTime
+
+  """When the record was last confirmed against its source."""
+  lastVerifiedAt: DateTime
   name: String
+
+  """
+  Day of the next general election for this seat (midnight UTC), when on record.
+  """
+  nextElection: DateTime
   phone: String
+
+  """Use DIRECT to pick "your representatives". Never null."""
+  representation: OfficeRepresentation
   seatLabel: String
   selectionMethod: SelectionMethod
   slug: String
   source: CivicSource
+
+  """The record's page at its source, or the source's home page."""
+  sourceUrl: URL
+
+  """
+  Seat status. Replaces reading vacant, holderUnknown and termStatus together.
+  """
+  status: OfficeSeatStatus
+
+  """
+  End of the current holder's term. Null when vacant, unknown, open-ended or not on record.
+  """
+  termEnd: DateTime
+
+  """
+  Start of the current holder's term. Null when vacant, unknown or not on record.
+  """
+  termStart: DateTime
   termStatus: TermStatus
   vacant: Boolean
   website: URL
@@ -1520,6 +1788,16 @@ input OfficeAddressInput {
   state: String!
   street: String!
   zip: String!
+}
+
+"""
+Branch of government. OTHER covers school boards and special-district boards.
+"""
+enum OfficeBranch {
+  EXECUTIVE
+  JUDICIAL
+  LEGISLATIVE
+  OTHER
 }
 
 type OfficeHolder {
@@ -1553,6 +1831,26 @@ type OfficeHolder {
 
   """Start date of the current term."""
   termStart: DateTime
+}
+
+"""
+DIRECT: represents or serves the resident's own district or area (U.S. Representative, state legislators, county, city, school and special districts). STATEWIDE: answers to the whole state (Governor, U.S. Senators, statewide officers). NATIONAL_LEADERSHIP: President, Vice President and Cabinet. JUDICIAL: courts at any level.
+"""
+enum OfficeRepresentation {
+  DIRECT
+  JUDICIAL
+  NATIONAL_LEADERSHIP
+  STATEWIDE
+}
+
+"""
+ACTIVE: held (or held by someone CivicLink does not know yet, see holderUnknown). VACANT: nobody holds it. ACTING: an acting holder. ELECT: the holder on record has not started the term yet.
+"""
+enum OfficeSeatStatus {
+  ACTING
+  ACTIVE
+  ELECT
+  VACANT
 }
 
 type OfficeTerm {
@@ -1715,9 +2013,20 @@ type Query {
   adminUnreadActivityCount: Int
   adminUserTiles: AdminUserTiles
   adminUsers(after: String, filter: AdminUserFilter, first: Int): AdminUserConnection
+  cardSharingSettings: CardSharingSettings
   changeLog(after: String, entityId: UUID!, entityType: String!, first: Int): ChangeLogConnection
   civicCard(token: String!): CivicCard
+
+  """
+  Community Alerts choices: every topic with every channel (9 x 4 rows, topic by topic). Unset rows show the defaults: in-app on for every topic, email and push on for EMERGENCY only, SMS off.
+  """
+  communityAlertPreferences: [CommunityAlertPreference!]
   confirmLocationCandidate(candidateToken: String!): ResolveLocationResult
+
+  """
+  Boundary of a Civic Card place for the "My Districts" map, from Census TIGER/Line in PostGIS. Null when CivicLink holds no boundary for the place. asOf (default today) picks the boundary in force on that day.
+  """
+  districtBoundary(asOf: DateTime, placeId: ID!): DistrictBoundary
   follows(after: String, first: Int): FollowConnection
 
   """
@@ -1761,6 +2070,11 @@ type Query {
   National overview for the "USA at a Glance" page: federal executive, congressional leadership and coverage counts.
   """
   usaAtAGlance: UsaAtAGlance
+
+  """
+  "Who can help me?": for each topic (or only `topic`), the offices of the lookup's places that handle it, from the per-jurisdiction topic mapping. Every requested topic is listed, with empty officeIds when nothing is mapped.
+  """
+  whoCanHelp(lookupToken: String!, topic: HelpTopic): [HelpTopicMatch!]
 }
 
 enum RecordStatus {
@@ -2152,6 +2466,28 @@ input UpdateAdminUserInput {
   role: AdminRole
 }
 
+input UpdateCardSharingSettingsInput {
+  showDistricts: Boolean
+  showName: Boolean
+  showPlace: Boolean
+}
+
+type UpdateCardSharingSettingsPayload {
+  settings: CardSharingSettings
+}
+
+input UpdateCommunityAlertPreferencesInput {
+  """
+  The choices to save (1 to 36). Topics and channels left out keep their current value.
+  """
+  preferences: [CommunityAlertPreferenceInput!]!
+}
+
+type UpdateCommunityAlertPreferencesPayload {
+  """Every topic and channel after the save."""
+  preferences: [CommunityAlertPreference!]
+}
+
 input UpdateMyProfileInput {
   name: String!
 }
@@ -2200,6 +2536,11 @@ input UpsertJurisdictionInput {
 
 input UpsertOfficeInput {
   addresses: [OfficeAddressInput!]
+
+  """
+  Omit to keep the stored value (or the derived one when none is stored).
+  """
+  branch: OfficeBranch
   contactUrl: String
   correctionId: ID
   displayOrder: Int
@@ -2210,10 +2551,21 @@ input UpsertOfficeInput {
   id: ID
   jurisdictionId: ID!
   lastUpdatedAt: DateTime!
+
+  """Omit to keep the stored value."""
+  lastVerifiedAt: DateTime
   name: String!
+
+  """Omit to keep the stored value."""
+  nextElection: DateTime
   notifyFollowers: Boolean
   officeType: OfficeType
   phone: String
+
+  """
+  Omit to keep the stored value (or the derived one when none is stored).
+  """
+  representation: OfficeRepresentation
   seatLabel: String
   selectionMethod: SelectionMethod!
   sourceId: ID!

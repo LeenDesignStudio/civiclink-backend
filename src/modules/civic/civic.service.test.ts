@@ -7,7 +7,7 @@ import type { AdminJurisdictionNode, AdminOfficeRecord, AdminOfficialRecord, Adm
 import type { LookupContext } from '../lookup/lookup.dto.js';
 import type { OfficeRecord, OfficialRecord, OfficialTermLink } from './civic.dto.js';
 import type { AdminCursor, CivicStore, OfficeAdminQuery, OfficialAdminQuery, ServiceAdminQuery } from './civic.repo.js';
-import { CivicService, renderWhyItApplies, type LookupReader } from './civic.service.js';
+import { CivicService, renderWhyItApplies, toPublicOffice, type LookupReader } from './civic.service.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = new Date('2026-06-01T00:00:00.000Z');
@@ -611,6 +611,9 @@ describe('CivicService public reads', () => {
 describe('CivicService.usaAtAGlance', () => {
   const counts = {
     states: 50,
+    territories: 0,
+    federalDistrict: 1,
+    tribalNations: 0,
     governors: 49,
     senateSeats: 100,
     houseSeats: 435,
@@ -659,5 +662,68 @@ describe('CivicService.usaAtAGlance', () => {
     await service.usaAtAGlance(context());
     await service.usaAtAGlance(residentContext());
     expect(calls.counts).toBe(1);
+  });
+});
+
+describe('toPublicOffice classification and seat fields', () => {
+  it('derives branch and representation, reports a vacant seat, and falls back to the source home page', () => {
+    const profile = toPublicOffice(office({ sourceRecordUrl: 'seat:president' }), NOW, null);
+    expect(profile).toMatchObject({
+      branch: 'LEGISLATIVE',
+      representation: 'DIRECT',
+      seatStatus: 'VACANT',
+      termStart: null,
+      termEnd: null,
+      nextElection: null,
+      sourceUrl: 'https://example.test/source',
+      lastVerifiedAt: office().lastUpdatedAt,
+    });
+  });
+
+  it('keeps stored values and reads the holder-elect term', () => {
+    const verified = new Date(NOW.getTime() - DAY);
+    const election = new Date('2028-11-07T00:00:00.000Z');
+    const start = new Date(NOW.getTime() + 20 * DAY);
+    const profile = toPublicOffice(
+      office({
+        branch: 'EXECUTIVE',
+        representation: 'STATEWIDE',
+        nextElection: election,
+        lastVerifiedAt: verified,
+        sourceRecordUrl: 'https://example.test/record/1',
+        currentTerm: {
+          status: 'ELECTED',
+          termStart: start,
+          termEnd: null,
+          electedYear: 2026,
+          official: {
+            id: 'official-1',
+            slug: 'pat',
+            fullName: 'Pat Example',
+            displayName: null,
+            party: null,
+            photoUrl: null,
+            status: 'ACTIVE',
+            bio: null,
+            education: null,
+            birthState: null,
+            phone: null,
+            email: null,
+            positions: null,
+          },
+        },
+      }),
+      NOW,
+      null,
+    );
+    expect(profile).toMatchObject({
+      branch: 'EXECUTIVE',
+      representation: 'STATEWIDE',
+      seatStatus: 'ELECT',
+      termStart: start,
+      nextElection: election,
+      lastVerifiedAt: verified,
+      sourceUrl: 'https://example.test/record/1',
+    });
   });
 });

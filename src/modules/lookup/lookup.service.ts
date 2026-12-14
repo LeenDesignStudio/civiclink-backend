@@ -27,7 +27,10 @@ import type {
   Analytics,
   AnalyticsEventProps,
   CivicCard,
+  CivicCardDistrict,
   CivicCardLevel,
+  CivicCardPlace,
+  CivicCardSharing,
   Confidence,
   LevelDetail,
   LevelMember,
@@ -49,6 +52,14 @@ import {
 import type { CreateLookupInput, LookupStore } from './lookup.repo.js';
 import { LOOKUP_METHODS } from './lookup.dto.js';
 import { POSTAL_NAMES } from '../../lib/states.js';
+import {
+  DISTRICT_KIND_TYPES,
+  DISTRICT_KINDS,
+  emptyKindStatus,
+  kindStatus,
+  placeMatchStatus,
+  type MatchInput,
+} from './district-match.js';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const CANDIDATE_TTL_MS = 10 * 60 * 1000;
@@ -94,7 +105,36 @@ export interface SpatialPort {
   setLookupGeom(id: string, geojson: string): Promise<number>;
   /** Present when the spatial store can see the United States jurisdiction. */
   nation?(): Promise<ContainingJurisdiction | null>;
+  /** Jurisdiction types CivicLink holds active records of in a state. Absent in tests that do not need it. */
+  typesInState?(state: string): Promise<JurisdictionType[]>;
 }
+
+/** What a shared Civic Card may show about the resident who owns it. */
+export interface CardOwner {
+  displayName: string;
+  showName: boolean;
+  showPlace: boolean;
+  showDistricts: boolean;
+}
+
+export type CardOwnerLookup = (userId: string) => Promise<CardOwner | null>;
+
+/** Who is looking at a card: its owner, someone with the link, or an admin. */
+type CardView = 'owner' | 'shared' | 'admin';
+
+const DISTRICT_PLACE_TYPES: ReadonlySet<JurisdictionType> = new Set(
+  DISTRICT_KINDS.flatMap((kind) => DISTRICT_KIND_TYPES[kind]),
+);
+/**
+ * Offices of a district (congressional, legislative, council, ward, school, special). Hidden from a
+ * shared card when the owner hides districts. City offices follow the place setting instead.
+ */
+const DISTRICT_OFFICE_TYPES: ReadonlySet<JurisdictionType> = new Set(
+  [...DISTRICT_PLACE_TYPES].filter((type) => type !== 'MUNICIPALITY'),
+);
+/** Places that locate the resident. A ZIP area (ZCTA) counts: it narrows the address. */
+const PLACE_TYPES: ReadonlySet<JurisdictionType> = new Set(['STATE', 'COUNTY', 'MUNICIPALITY', 'WARD', 'ZCTA']);
+const TYPES_TTL_MS = 10 * 60 * 1000;
 
 export type FollowsChecker = (userId: string, officeId: string) => Promise<boolean> | boolean;
 
@@ -111,6 +151,8 @@ export interface LookupServiceDeps {
   random: RandomSource;
   signingSecret: string;
   anonTtlDays: number;
+  /** Sharing settings of a card's owner. Absent: a shared card shows the defaults and no name. */
+  cardOwners?: CardOwnerLookup;
 }
 
 interface Located {
@@ -131,6 +173,8 @@ interface ResolvedMatch {
 }
 
 export class LookupService {
+  private readonly typesCache = new Map<string, { at: number; types: ReadonlySet<JurisdictionType> }>();
+
   constructor(private readonly deps: LookupServiceDeps) {}
 
   async resolveLocation(ctx: ServiceContext, input: unknown): Promise<ResolveLocationResult> {
@@ -262,7 +306,9 @@ export class LookupService {
     const now = this.deps.clock.now();
     if (!row || (row.expiresAt && row.expiresAt.getTime() <= now.getTime()))
       throw new LookupNotFoundError();
-    return this.assembleCard(row, ctx, now);
+    const owner =
+      row.userId !== null && ctx.principal.kind === 'resident' && ctx.principal.userId === row.userId;
+    return this.assembleCard(row, ctx, now, owner ? 'owner' : 'shared');
   }
 
   /** The same card a resident sees, without the stored place label or the lookup token. */
@@ -275,7 +321,7 @@ export class LookupService {
     }
     const row = await this.deps.repo.findById(lookupId);
     if (!row?.userId) throw new LookupNotFoundError();
-    const card = await this.assembleCard(row, ctx, this.deps.clock.now());
+    const card = await this.assembleCard(row, ctx, this.deps.clock.now(), 'admin');
     return { ...card, token: '', displayLabel: '' };
   }
 
@@ -407,6 +453,7 @@ export class LookupService {
       located,
       (members) => pointConfidence(members, precise),
       fiveDigitZip(candidate.zip),
+      precise,
     );
   }
 
@@ -430,13 +477,15 @@ export class LookupService {
       name: '',
       near: false,
     }));
-    return this.summarize(located, areaConfidence, zip);
+    return this.summarize(located, areaConfidence, zip, null);
   }
 
   private async summarize(
     located: Located[],
     confidenceFor: (members: Located[]) => Confidence,
     zip: string | null,
+    /** Point lookups: whether the geocoder was precise. Null for area lookups. */
+    precise: boolean | null,
   ): Promise<ResolvedMatch> {
     const nation = this.deps.spatial.nation ? await this.deps.spatial.nation() : null;
     if (nation && !located.some((item) => item.id === nation.id)) {
@@ -465,7 +514,11 @@ export class LookupService {
       return {
         level,
         confidence: members.length === 0 ? 'UNRESOLVED' : confidenceFor(members),
-        members: members.map((member) => ({ id: member.id, name: member.name, type: member.type })),
+        members: members.map((member) =>
+          precise === null
+            ? { id: member.id, name: member.name, type: member.type }
+            : { id: member.id, name: member.name, type: member.type, near: member.near },
+        ),
       };
     });
     const jurisdictionIds = located.map((item) => item.id);
@@ -483,7 +536,7 @@ export class LookupService {
     if (confidence === 'UNRESOLVED') throw new LocationNotFoundError();
     const county = located.find((item) => item.type === 'COUNTY');
     return {
-      levelDetail: { levels },
+      levelDetail: precise === null ? { levels } : { levels, precise },
       jurisdictionIds,
       confidence,
       partialLevels,
@@ -492,7 +545,12 @@ export class LookupService {
     };
   }
 
-  private async assembleCard(row: SavedLookup, ctx: ServiceContext, now: Date): Promise<CivicCard> {
+  private async assembleCard(
+    row: SavedLookup,
+    ctx: ServiceContext,
+    now: Date,
+    view: CardView,
+  ): Promise<CivicCard> {
     const detail = parseLevelDetail(row.levelDetail);
     if (!detail) throw new LookupNotFoundError();
     const memberIds = [
@@ -529,18 +587,54 @@ export class LookupService {
     const preview = (await this.deps.civic.servicesForLinks(jurisdictionIds, officeIds, 5))
       .slice(0, 5)
       .map(toServicePreview);
+    const match: MatchInput = { method: row.method, precise: detail.precise ?? null };
     const levels: CivicCardLevel[] = [];
     for (const level of GOV_LEVELS) {
-      levels.push(await this.cardLevel(level, context, offices, briefs, ctx, now));
+      levels.push(await this.cardLevel(level, context, offices, briefs, ctx, now, match));
     }
-    return {
+    const districts = await this.districts(levels, briefs);
+    const card: CivicCard = {
       token: row.token,
       displayLabel: row.displayLabel,
       method: row.method,
       confidence: row.confidence,
       levels,
       servicesPreview: preview,
+      districts,
+      sharing: { shared: view === 'shared', ownerName: null, showsPlace: true, showsDistricts: true },
     };
+    if (view !== 'shared') return card;
+    const owner = row.userId && this.deps.cardOwners ? await this.deps.cardOwners(row.userId) : null;
+    return shareView(card, owner, briefs);
+  }
+
+  /** One entry per district kind, so a kind with no match says why instead of disappearing. */
+  private async districts(
+    levels: CivicCardLevel[],
+    briefs: Map<string, JurisdictionBrief>,
+  ): Promise<CivicCardDistrict[]> {
+    const places = levels.flatMap((level) => level.places);
+    const statePlace = places.find((place) => place.type === 'STATE');
+    const state = postalCode(statePlace ? (briefs.get(statePlace.id)?.state ?? statePlace.state) : null);
+    const types = state ? await this.typesInState(state) : null;
+    return DISTRICT_KINDS.map((kind) => {
+      const kindPlaces = places.filter((place) => DISTRICT_KIND_TYPES[kind].includes(place.type));
+      return {
+        kind,
+        matchStatus: kindStatus(kindPlaces) ?? emptyKindStatus(kind, state, types),
+        places: kindPlaces,
+      };
+    });
+  }
+
+  private async typesInState(state: string): Promise<ReadonlySet<JurisdictionType> | null> {
+    if (!this.deps.spatial.typesInState) return null;
+    const now = this.deps.clock.now().getTime();
+    const cached = this.typesCache.get(state);
+    if (cached && now - cached.at < TYPES_TTL_MS) return cached.types;
+    const types = new Set(await this.deps.spatial.typesInState(state));
+    this.typesCache.set(state, { at: now, types });
+    return types;
   }
 
   private async cardLevel(
@@ -550,6 +644,7 @@ export class LookupService {
     briefs: Map<string, JurisdictionBrief>,
     ctx: ServiceContext,
     now: Date,
+    match: MatchInput,
   ): Promise<CivicCardLevel> {
     const snapshot = context.levels.find((entry) => entry.level === level);
     const members = snapshot?.members ?? [];
@@ -577,6 +672,7 @@ export class LookupService {
         name: memberPlaceName(member),
         type: member.type,
         state: briefs.get(member.id)?.state ?? null,
+        matchStatus: snapshot ? placeMatchStatus(member, snapshot, match) : 'DATA_UNAVAILABLE',
       })),
       offices: cards,
     };
@@ -696,6 +792,62 @@ export class LookupService {
   private track(name: string, props: AnalyticsEventProps): void {
     this.deps.analytics.track(name, props);
   }
+}
+
+/**
+ * A card seen through a shared link. The street address never leaves: the label becomes the city,
+ * county and state, and only when the owner shows the place. The owner's name shows only when they
+ * chose it. Email and phone are not on a card at all.
+ */
+function shareView(
+  card: CivicCard,
+  owner: CardOwner | null,
+  briefs: Map<string, JurisdictionBrief>,
+): CivicCard {
+  const showPlace = owner?.showPlace ?? true;
+  const showDistricts = owner?.showDistricts ?? true;
+  const sharing: CivicCardSharing = {
+    shared: true,
+    ownerName: owner?.showName ? owner.displayName : null,
+    showsPlace: showPlace,
+    showsDistricts: showDistricts,
+  };
+  const keepPlace = (place: CivicCardPlace): boolean =>
+    (showPlace || !PLACE_TYPES.has(place.type)) && (showDistricts || !DISTRICT_PLACE_TYPES.has(place.type));
+  const levels = card.levels.map((level) => {
+    const places = level.places.filter(keepPlace);
+    // A notice ("Your ZIP code overlaps District A and District B") names the places it is about,
+    // so it goes when any of them is hidden.
+    const notice = places.length === level.places.length ? level.notice : null;
+    return {
+      ...level,
+      notice,
+      placeLabel: showPlace ? level.placeLabel : null,
+      places,
+      offices: showDistricts
+        ? level.offices
+        : level.offices.filter((office) => !DISTRICT_OFFICE_TYPES.has(office.jurisdiction.type)),
+    };
+  });
+  return {
+    ...card,
+    displayLabel: showPlace ? sharedPlaceLabel(card.levels, briefs) : '',
+    levels,
+    districts: showDistricts ? card.districts : [],
+    sharing,
+  };
+}
+
+/** "Rockville, Montgomery County, Maryland": the parts of the address that are not the street. */
+function sharedPlaceLabel(levels: CivicCardLevel[], briefs: Map<string, JurisdictionBrief>): string {
+  const places = levels.flatMap((level) => level.places);
+  const city = places.find((place) => place.type === 'MUNICIPALITY');
+  const county = places.find((place) => place.type === 'COUNTY');
+  const state = places.find((place) => place.type === 'STATE');
+  const stateName = state
+    ? (POSTAL_NAMES[postalCode(briefs.get(state.id)?.state ?? state.state) ?? ''] ?? state.name)
+    : null;
+  return [city?.name, county?.name, stateName].filter((part): part is string => Boolean(part)).join(', ');
 }
 
 /** The nationwide jurisdiction matches every point, so it alone does not mean the place was found. */

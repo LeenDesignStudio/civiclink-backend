@@ -89,8 +89,20 @@ describe('resident sessions', () => {
     const { store, sessions } = setup();
     const created = await sessions.create({ userId: 'user-1' });
     await sessions.rotate(created.refreshToken);
+    clock.advance(2 * 60 * 1000);
     await expect(sessions.rotate(created.refreshToken)).rejects.toBeInstanceOf(SessionRevokedError);
     expect(store.rows.every((row) => row.revokedAt)).toBe(true);
+  });
+
+  it('gives a racing refresh its own session instead of logging the resident out', async () => {
+    const { store, sessions } = setup();
+    const created = await sessions.create({ userId: 'user-1' });
+    const first = await sessions.rotate(created.refreshToken);
+    const second = await sessions.rotate(created.refreshToken);
+    expect(second.familyId).toBe(created.familyId);
+    expect(store.rows.every((row) => !row.revokedAt)).toBe(true);
+    await expect(sessions.isAccessSession(first.sessionId, 'user-1')).resolves.toBe(true);
+    await expect(sessions.isAccessSession(second.sessionId, 'user-1')).resolves.toBe(true);
   });
 
   it('blocks refresh for a deleted user and revokes sessions', async () => {

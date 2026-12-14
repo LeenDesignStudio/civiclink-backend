@@ -23,8 +23,11 @@ import {
   type CongressLeader,
   type GovernmentCounts,
   type UsaAtAGlance,
+  type DistrictBoundary,
+  MAP_LAYERS,
 } from './civic.dto.js';
 import { CivicService } from './civic.service.js';
+import { OFFICE_BRANCHES, OFFICE_REPRESENTATIONS, OFFICE_SEAT_STATUSES } from './office-classification.js';
 
 const publicScope = { public: true };
 
@@ -35,6 +38,20 @@ export const JurisdictionTypeEnum = builder.enumType('JurisdictionType', { value
 export const SelectionMethodEnum = builder.enumType('SelectionMethod', { values: SELECTION_METHODS });
 export const TermStatusEnum = builder.enumType('TermStatus', { values: TERM_STATUSES });
 export const CoverageEnum = builder.enumType('Coverage', { values: COVERAGE_VALUES });
+export const OfficeBranchEnum = builder.enumType('OfficeBranch', {
+  description: 'Branch of government. OTHER covers school boards and special-district boards.',
+  values: OFFICE_BRANCHES,
+});
+export const OfficeRepresentationEnum = builder.enumType('OfficeRepresentation', {
+  description:
+    "DIRECT: represents or serves the resident's own district or area (U.S. Representative, state legislators, county, city, school and special districts). STATEWIDE: answers to the whole state (Governor, U.S. Senators, statewide officers). NATIONAL_LEADERSHIP: President, Vice President and Cabinet. JUDICIAL: courts at any level.",
+  values: OFFICE_REPRESENTATIONS,
+});
+export const OfficeSeatStatusEnum = builder.enumType('OfficeSeatStatus', {
+  description:
+    'ACTIVE: held (or held by someone CivicLink does not know yet, see holderUnknown). VACANT: nobody holds it. ACTING: an acting holder. ELECT: the holder on record has not started the term yet.',
+  values: OFFICE_SEAT_STATUSES,
+});
 
 const SourceRefType = builder.objectRef<SourceRef>('CivicSource').implement({
   fields: (t) => ({
@@ -168,6 +185,49 @@ export const OfficeRef = builder.objectRef<OfficeProfile>('Office').implement({
     freshness: t.field({ type: FreshnessEnum, resolve: (office) => office.freshness }),
     whyItApplies: t.exposeString('whyItApplies', { nullable: true }),
     isFollowed: t.exposeBoolean('isFollowed', { nullable: true }),
+    branch: t.field({
+      type: OfficeBranchEnum,
+      description: 'Set by CivicLink staff, or derived from the office and its jurisdiction when they have not set it. Never null.',
+      resolve: (office) => office.branch,
+    }),
+    representation: t.field({
+      type: OfficeRepresentationEnum,
+      description: 'Use DIRECT to pick "your representatives". Never null.',
+      resolve: (office) => office.representation,
+    }),
+    status: t.field({
+      type: OfficeSeatStatusEnum,
+      description: 'Seat status. Replaces reading vacant, holderUnknown and termStatus together.',
+      resolve: (office) => office.seatStatus,
+    }),
+    termStart: t.field({
+      type: 'DateTime',
+      nullable: true,
+      description: "Start of the current holder's term. Null when vacant, unknown or not on record.",
+      resolve: (office) => office.termStart,
+    }),
+    termEnd: t.field({
+      type: 'DateTime',
+      nullable: true,
+      description: "End of the current holder's term. Null when vacant, unknown, open-ended or not on record.",
+      resolve: (office) => office.termEnd,
+    }),
+    nextElection: t.field({
+      type: 'DateTime',
+      nullable: true,
+      description: 'Day of the next general election for this seat (midnight UTC), when on record.',
+      resolve: (office) => office.nextElection,
+    }),
+    sourceUrl: t.field({
+      type: 'URL',
+      description: "The record's page at its source, or the source's home page.",
+      resolve: (office) => office.sourceUrl,
+    }),
+    lastVerifiedAt: t.field({
+      type: 'DateTime',
+      description: 'When the record was last confirmed against its source.',
+      resolve: (office) => office.lastVerifiedAt,
+    }),
   }),
 });
 
@@ -282,12 +342,25 @@ rememberScope('Query', 'stateDelegation', publicScope);
 const CongressChamberEnum = builder.enumType('CongressChamber', { values: ['HOUSE', 'SENATE'] as const });
 
 const GovernmentCountsRef = builder.objectRef<GovernmentCounts>('GovernmentCounts').implement({
-  description: 'Counts of active records CivicLink holds. They grow as coverage grows; they are not official Census totals.',
+  description:
+    'CivicLink coverage: counts of active records CivicLink holds. They grow as coverage grows; they are not official totals. Show official totals next to them, not in place of them.',
   fields: (t) => ({
-    states: t.exposeInt('states', { description: 'States, not counting the District of Columbia.' }),
-    governors: t.exposeInt('governors', { description: 'State Governor offices on record.' }),
+    states: t.exposeInt('states', { description: 'States on record, not counting DC or the territories. Official total: 50.' }),
+    territories: t.exposeInt('territories', {
+      description: 'Inhabited U.S. territories on record (PR, GU, VI, AS, MP). Official total: 5.',
+    }),
+    federalDistrict: t.exposeInt('federalDistrict', {
+      description: 'The District of Columbia on record: 0 or 1. Official total: 1.',
+    }),
+    tribalNations: t.exposeInt('tribalNations', {
+      description: 'Federally recognized tribal nations on record. Official total: 574. CivicLink does not load them yet, so this is 0.',
+    }),
+    governors: t.exposeInt('governors', { description: 'Governor offices of the 50 states on record (territorial governors excluded).' }),
     senateSeats: t.exposeInt('senateSeats'),
-    houseSeats: t.exposeInt('houseSeats', { description: 'Voting House seats: one per congressional district, vacant seats included.' }),
+    houseSeats: t.exposeInt('houseSeats', {
+      description:
+        'Voting House seats on record: one per congressional district of the 50 states, vacant seats included. DC and territorial delegates are not counted.',
+    }),
     stateSenateDistricts: t.exposeInt('stateSenateDistricts'),
     stateHouseDistricts: t.exposeInt('stateHouseDistricts'),
     counties: t.exposeInt('counties'),
@@ -408,3 +481,56 @@ builder.queryField('legalVersions', (t) =>
   }),
 );
 rememberScope('Query', 'legalVersions', publicScope);
+
+const MapLayerEnum = builder.enumType('MapLayer', {
+  description: '"My Districts" layer toggles. STATE_LEGISLATIVE covers both state senate and state house districts.',
+  values: MAP_LAYERS,
+});
+
+const DistrictBoundaryRef = builder.objectRef<DistrictBoundary>('DistrictBoundary').implement({
+  fields: (t) => ({
+    placeId: t.exposeID('placeId', { description: 'The CivicCardPlace id the boundary belongs to.' }),
+    type: t.field({ type: JurisdictionTypeEnum, resolve: (boundary) => boundary.type }),
+    layer: t.field({
+      type: MapLayerEnum,
+      nullable: true,
+      description: 'The map layer that shows this place. Null for ZIP areas and other places with no layer.',
+      resolve: (boundary) => boundary.layer,
+    }),
+    geojson: t.field({
+      type: 'Json',
+      description:
+        'GeoJSON MultiPolygon in WGS 84 (lng, lat), simplified for display (tolerance about 1/2000 of the place\'s width) and rounded to 5 decimals. Not for point-in-polygon checks.',
+      resolve: (boundary) => boundary.geojson,
+    }),
+    bbox: t.floatList({
+      description: '[minLng, minLat, maxLng, maxLat] of the full boundary, for fitting the map.',
+      resolve: (boundary) => boundary.bbox,
+    }),
+    source: t.field({ type: SourceRefType, resolve: (boundary) => boundary.source }),
+    vintage: t.exposeString('vintage', { nullable: true, description: 'Source edition, e.g. "TIGER2025".' }),
+    effectiveDate: t.field({
+      type: 'DateTime',
+      nullable: true,
+      description: 'First day this boundary applied (midnight UTC). TIGER/Line vintages apply from January 1.',
+      resolve: (boundary) => boundary.effectiveDate,
+    }),
+  }),
+});
+
+builder.queryField('districtBoundary', (t) =>
+  t.field({
+    type: DistrictBoundaryRef,
+    nullable: true,
+    authScopes: publicScope,
+    description:
+      'Boundary of a Civic Card place for the "My Districts" map, from Census TIGER/Line in PostGIS. Null when CivicLink holds no boundary for the place. asOf (default today) picks the boundary in force on that day.',
+    args: {
+      placeId: t.arg.id({ required: true }),
+      asOf: t.arg({ type: 'DateTime', required: false }),
+    },
+    resolve: (_root, args, ctx) =>
+      civic(ctx).districtBoundary(ctx, { placeId: args.placeId, asOf: args.asOf ?? null }),
+  }),
+);
+rememberScope('Query', 'districtBoundary', publicScope);

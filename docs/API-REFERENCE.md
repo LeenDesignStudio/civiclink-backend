@@ -226,6 +226,12 @@ Generated from the GraphQL schema. Do not edit by hand — run `pnpm docs:api`.
 - Returns: `AdminUserConnection`
 - Scope: `{"permission":"admin.users:read"}`
 
+### `cardSharingSettings`
+
+- Arguments: `none`
+- Returns: `CardSharingSettings`
+- Scope: `{"resident":true,"permission":"self.profile:read"}`
+
 ### `changeLog`
 
 - Arguments: `after: String, entityId: UUID!, entityType: String!, first: Int`
@@ -238,10 +244,22 @@ Generated from the GraphQL schema. Do not edit by hand — run `pnpm docs:api`.
 - Returns: `CivicCard`
 - Scope: `{"public":true}`
 
+### `communityAlertPreferences`
+
+- Arguments: `none`
+- Returns: `[CommunityAlertPreference!]`
+- Scope: `{"residentActive":true}`
+
 ### `confirmLocationCandidate`
 
 - Arguments: `candidateToken: String!`
 - Returns: `ResolveLocationResult`
+- Scope: `{"public":true}`
+
+### `districtBoundary`
+
+- Arguments: `asOf: DateTime, placeId: ID!`
+- Returns: `DistrictBoundary`
 - Scope: `{"public":true}`
 
 ### `follows`
@@ -405,6 +423,18 @@ Generated from the GraphQL schema. Do not edit by hand — run `pnpm docs:api`.
 - Arguments: `none`
 - Returns: `Int`
 - Scope: `{"residentActive":true}`
+
+### `usaAtAGlance`
+
+- Arguments: `none`
+- Returns: `UsaAtAGlance`
+- Scope: `{"public":true}`
+
+### `whoCanHelp`
+
+- Arguments: `lookupToken: String!, topic: HelpTopic`
+- Returns: `[HelpTopicMatch!]`
+- Scope: `{"public":true}`
 
 ## Mutation
 
@@ -731,6 +761,18 @@ Generated from the GraphQL schema. Do not edit by hand — run `pnpm docs:api`.
 - Arguments: `input: UpdateAdminUserInput!`
 - Returns: `AdminUserPayload`
 - Scope: `{"permission":"admin.users:manage"}`
+
+### `updateCardSharingSettings`
+
+- Arguments: `input: UpdateCardSharingSettingsInput!`
+- Returns: `UpdateCardSharingSettingsPayload`
+- Scope: `{"residentActive":true}`
+
+### `updateCommunityAlertPreferences`
+
+- Arguments: `input: UpdateCommunityAlertPreferencesInput!`
+- Returns: `UpdateCommunityAlertPreferencesPayload`
+- Scope: `{"residentActive":true}`
 
 ### `updateIntegrationSettings`
 

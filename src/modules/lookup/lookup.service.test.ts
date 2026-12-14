@@ -33,7 +33,7 @@ import type { CivicReadPort } from '../civic/civic.service.js';
 import { GoogleGeocoder, type Candidate, type GeocoderHttpResponse } from './clients/geocoder.js';
 import type { AnalyticsEventProps, SavedLookup } from './lookup.dto.js';
 import type { CreateLookupInput, LookupStore } from './lookup.repo.js';
-import { LookupService, type SpatialPort } from './lookup.service.js';
+import { LookupService, type CardOwner, type SpatialPort } from './lookup.service.js';
 
 type NoRawQuery = 'rawQuery' extends keyof CreateLookupInput ? never : true;
 const noRawQuery: NoRawQuery = true;
@@ -700,8 +700,10 @@ function rebuild(
   scene: ReturnType<typeof world>,
   geocoder: FakeGeocoder,
   clock: FakeClock = new FakeClock(NOW),
+  owners?: Record<string, CardOwner>,
 ) {
   const service = new LookupService({
+    ...(owners ? { cardOwners: (userId: string) => Promise.resolve(owners[userId] ?? null) } : {}),
     repo: scene.repo,
     spatial: scene.spatial,
     geocoder,
@@ -798,5 +800,107 @@ describe('GoogleGeocoder', () => {
     });
     await expect(geocoder.geocode('slow')).rejects.toBeInstanceOf(GeocoderUnavailableError);
     expect(attempts).toBe(3);
+  });
+});
+
+describe('Civic Card districts and sharing', () => {
+  const owner: CardOwner = { displayName: 'Pat Resident', showName: false, showPlace: true, showDistricts: true };
+
+  async function addressCard(
+    point: { coordinates: [number, number] },
+    owners: Record<string, CardOwner> = { 'user-1': owner },
+  ) {
+    const scene = world();
+    const geocoder = new FakeGeocoder([[candidate(point, { displayLabel: '12 Main St, Sample City', zip: '20001' })]]);
+    const rebuilt = rebuild(scene, geocoder, new FakeClock(NOW), owners);
+    const resolved = await rebuilt.service.resolveLocation(resident(), { query: '12 Main St' });
+    return { ...rebuilt, token: resolved.token as string };
+  }
+
+  it('gives every district kind its own status, confirming a precise address', async () => {
+    const { service, token } = await addressCard(pointInsideA);
+    const card = await service.civicCard(resident(), { token });
+    expect(card.districts.map((row) => row.kind)).toEqual([
+      'CONGRESSIONAL',
+      'STATE_SENATE',
+      'STATE_HOUSE',
+      'COUNTY_COUNCIL',
+      'MUNICIPALITY',
+      'SCHOOL',
+      'SPECIAL',
+    ]);
+    const byKind = new Map(card.districts.map((row) => [row.kind, row]));
+    expect(byKind.get('CONGRESSIONAL')).toMatchObject({
+      matchStatus: 'CONFIRMED',
+      places: [{ id: IDS.a, matchStatus: 'CONFIRMED' }],
+    });
+    expect(byKind.get('MUNICIPALITY')?.matchStatus).toBe('CONFIRMED');
+    // No state on record for this place, so CivicLink cannot say whether the district exists.
+    expect(byKind.get('STATE_SENATE')).toEqual({ kind: 'STATE_SENATE', matchStatus: 'DATA_UNAVAILABLE', places: [] });
+    expect(card.sharing).toEqual({ shared: false, ownerName: null, showsPlace: true, showsDistricts: true });
+    expect(card.displayLabel).toBe('12 Main St, Sample City');
+  });
+
+  it('only estimates a district for a point near its edge', async () => {
+    const { service, token } = await addressCard(pointNearBorder);
+    const card = await service.civicCard(resident(), { token });
+    expect(card.districts.find((row) => row.kind === 'CONGRESSIONAL')?.matchStatus).toBe('ESTIMATED');
+  });
+
+  it('never confirms a place from a ZIP code and asks to confirm a ZIP spanning two districts', async () => {
+    const scene = world();
+    const geocoder = new FakeGeocoder([[candidate(pointInsideA, { displayLabel: 'Washington, DC 20001', zip: '20001', state: 'DC' })]]);
+    const rebuilt = rebuild(scene, geocoder);
+    const resolved = await rebuilt.service.resolveLocation(anonymous(), { query: '20001' });
+    const card = await rebuilt.service.civicCard(anonymous(), { token: resolved.token as string });
+    const congressional = card.districts.find((row) => row.kind === 'CONGRESSIONAL');
+    expect(congressional?.matchStatus).toBe('NEEDS_CONFIRMATION');
+    expect(congressional?.places.map((place) => place.id).sort()).toEqual([IDS.a, IDS.b].sort());
+    const statuses = card.levels.flatMap((level) => level.places.map((place) => place.matchStatus));
+    expect(statuses).not.toContain('CONFIRMED');
+    expect(card.levels.find((level) => level.level === 'COUNTY')?.places[0]?.matchStatus).toBe('ESTIMATED');
+  });
+
+  it('never shows the street address through a shared link', async () => {
+    const { service, token } = await addressCard(pointInsideA);
+    const shared = await service.civicCard(anonymous(), { token });
+    expect(shared.displayLabel).toBe('Sample City, Sample County');
+    expect(JSON.stringify(shared)).not.toContain('12 Main St');
+    expect(shared.sharing).toEqual({ shared: true, ownerName: null, showsPlace: true, showsDistricts: true });
+    expect(shared.districts).toHaveLength(7);
+  });
+
+  it("applies the owner's choices: name shown, place and districts hidden", async () => {
+    const { service, token } = await addressCard(pointInsideA, {
+      'user-1': { displayName: 'Pat Resident', showName: true, showPlace: false, showDistricts: false },
+    });
+    const shared = await service.civicCard(anonymous(), { token });
+    expect(shared.sharing).toEqual({ shared: true, ownerName: 'Pat Resident', showsPlace: false, showsDistricts: false });
+    expect(shared.displayLabel).toBe('');
+    expect(shared.districts).toEqual([]);
+    const places = shared.levels.flatMap((level) => level.places.map((place) => place.type));
+    expect(places).not.toContain('CONGRESSIONAL_DISTRICT');
+    expect(places).not.toContain('COUNTY');
+    expect(places).not.toContain('MUNICIPALITY');
+    expect(shared.levels.every((level) => level.placeLabel === null)).toBe(true);
+    // The test offices sit on a congressional district, so they are district offices.
+    expect(shared.levels.flatMap((level) => level.offices)).toEqual([]);
+
+    const own = await service.civicCard(resident(), { token });
+    expect(own.displayLabel).toBe('12 Main St, Sample City');
+    expect(own.sharing.shared).toBe(false);
+  });
+
+  it('reads lookups saved before precision was recorded from their level confidence', async () => {
+    const { service, repo, token } = await addressCard(pointInsideA);
+    const row = repo.rows.find((item) => item.token === token);
+    const detail = row?.levelDetail as { levels: unknown[]; precise?: boolean };
+    delete detail.precise;
+    detail.levels = (detail.levels as Array<{ members: Array<{ near?: boolean }> }>).map((level) => ({
+      ...level,
+      members: level.members.map(({ near: _near, ...member }) => member),
+    }));
+    const card = await service.civicCard(resident(), { token });
+    expect(card.districts.find((item) => item.kind === 'CONGRESSIONAL')?.matchStatus).toBe('CONFIRMED');
   });
 });

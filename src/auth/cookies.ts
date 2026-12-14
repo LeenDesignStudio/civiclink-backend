@@ -13,7 +13,12 @@ export const COOKIE_RETURN = '__Host-cl_return';
 export const COOKIE_IMPERSONATING = 'cl_as_resident';
 
 const OAUTH_MAX_AGE_SEC = 10 * 60;
-const ACCESS_MAX_AGE_SEC = 15 * 60;
+/**
+ * The access token itself expires after 15 minutes. The cookie outlives it on purpose: an expired
+ * token still reaches the API, which answers SESSION_EXPIRED so the browser refreshes. A cookie that
+ * vanished with the token made the request look signed out, and the resident was logged out.
+ */
+const ACCESS_MAX_AGE_SEC = 30 * 24 * 60 * 60;
 const REFRESH_MAX_AGE_SEC = 30 * 24 * 60 * 60;
 const ADMIN_MAX_AGE_SEC = 12 * 60 * 60;
 

@@ -1,6 +1,7 @@
 import '../src/config/load-integration-env.js';
 import { prisma } from '../src/db/prisma.js';
 import { env } from '../src/config/env.js';
+import { seedDefaultHelpTopics } from '../src/modules/help/help.seed.js';
 
 const CATEGORIES = [
   'Elections & Voting',
@@ -57,6 +58,10 @@ async function main(): Promise<void> {
     },
     update: {},
   });
+
+  // "Who can help me?" defaults for offices already loaded. A fresh database has none yet; run
+  // `pnpm help:backfill` after the pipeline loads offices.
+  await seedDefaultHelpTopics(prisma);
 
   if (env.APP_ENV === 'development') {
     await prisma.plan.upsert({
