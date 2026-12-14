@@ -510,6 +510,7 @@ export class PipelineRepo implements PipelineStore {
               slug: slugFor(`page-office:${body.jurisdictionGeoid}:${name}`),
               jurisdictionId: jurisdiction.id,
               selectionMethod: 'ELECTED',
+              ...(body.displayOrder ? { displayOrder: body.displayOrder } : {}),
               phone: clipPhone(body.phone ?? null),
               email: body.email?.slice(0, 254) ?? null,
               sourceId: run.sourceId,
@@ -521,13 +522,14 @@ export class PipelineRepo implements PipelineStore {
         officeId = created.id;
       }
     }
-    if (body.phone || body.email) {
+    if (body.phone || body.email || body.displayOrder) {
       await dbCall(() =>
         this.db.office.update({
           where: { id: officeId },
           data: {
             ...(body.phone ? { phone: clipPhone(body.phone) } : {}),
             ...(body.email ? { email: body.email.slice(0, 254) } : {}),
+            ...(body.displayOrder ? { displayOrder: body.displayOrder } : {}),
             sourceId: run.sourceId,
             lastUpdatedAt: now,
           },
@@ -1430,6 +1432,8 @@ const directorySchema = z
     email: z.string().trim().max(254).nullable().optional(),
     address: z.string().trim().max(300).nullable().optional(),
     photoUrl: z.string().trim().max(2048).nullable().optional(),
+    /** Where the office sits in its list: a mayor (1) before the council (10). */
+    displayOrder: z.number().int().min(1).max(999).optional(),
   })
   .strict();
 

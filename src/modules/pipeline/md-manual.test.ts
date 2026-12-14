@@ -18,17 +18,17 @@ BOARDS &amp; COMMISSIONS TASK FORCE<br>
 describe('Maryland Manual municipal pages', () => {
   it('reads the mayor and the council members, and nothing after the council', () => {
     expect(mdManualMembers(ROCKVILLE)).toEqual([
-      { fullName: 'Monique M. Ashton', officeName: 'Mayor' },
-      { fullName: 'Kate M. Fulton', officeName: 'Councilmember' },
-      { fullName: 'Izola T. (Zola) Shaw', officeName: 'Councilmember' },
+      { fullName: 'Monique M. Ashton', officeName: 'Mayor', member: false },
+      { fullName: 'Kate M. Fulton', officeName: 'Councilmember', member: true },
+      { fullName: 'Izola T. (Zola) Shaw', officeName: 'Councilmember', member: true },
     ]);
   });
 
   it('calls the members of a board of commissioners commissioners', () => {
     const html = `<ul>BOARD OF COMMISSIONERS<br>Ann Lee, <i>President</i><br>Bo Kim<br></ul>`;
     expect(mdManualMembers(html)).toEqual([
-      { fullName: 'Ann Lee', officeName: 'President' },
-      { fullName: 'Bo Kim', officeName: 'Commissioner' },
+      { fullName: 'Ann Lee', officeName: 'President', member: false },
+      { fullName: 'Bo Kim', officeName: 'Commissioner', member: true },
     ]);
   });
 

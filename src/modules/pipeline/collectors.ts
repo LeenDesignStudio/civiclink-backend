@@ -519,7 +519,7 @@ export const pageCollector: Collector = {
     // new portrait re-reads an unchanged page once instead of being skipped.
     snap.sha256 = sha256Bytes(
       new TextEncoder().encode(
-        `${snap.sha256}:${JSON.stringify(ctx.source.config)}:${JSON.stringify(photos)}`,
+        `${snap.sha256}:${PAGE_READER_VERSION}:${JSON.stringify(ctx.source.config)}:${JSON.stringify(photos)}`,
       ),
     );
     snapshotConfigs.set(snap, ctx.source.config);
@@ -759,6 +759,12 @@ function pageOfficeName(
 const photoPages = new WeakMap<RawSnapshot, CaptionedPhoto[]>();
 
 /**
+ * Raise this when page reading changes what a page yields (a new field, a new order), so every page
+ * source is read again once on its next run instead of being skipped as unchanged.
+ */
+const PAGE_READER_VERSION = 2;
+
+/**
  * The portraits on the source's photo page. Best effort: a photo page that is not allowed, blocked
  * by robots.txt, or not answering leaves the roster without photos instead of failing the run.
  */
@@ -816,6 +822,8 @@ function mdManualRecords(
         email: null,
         address: null,
         ...(portraits.get(member.fullName) ? { photoUrl: portraits.get(member.fullName) } : {}),
+        // The head of the body (Mayor, President) above the members, who keep their seat order.
+        displayOrder: member.member ? 10 : 1,
       }),
     },
   }));

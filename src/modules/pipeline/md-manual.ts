@@ -18,6 +18,8 @@ export interface MdManualMember {
   fullName: string;
   /** "Mayor", "President", "Councilmember", "Commissioner". */
   officeName: string;
+  /** An ordinary member, as opposed to the body's head (Mayor, President). */
+  member: boolean;
 }
 
 const BODY_HEADING = /^(?:(?:CITY|TOWN|VILLAGE)\s+)?(?:COUNCIL|COMMISSION|BOARD OF COMMISSIONERS|COMMISSIONERS)\b|^MAYOR\s*(?:&|AND)\s*(?:CITY\s+|TOWN\s+)?COUNCIL\b/;
@@ -37,7 +39,7 @@ export function mdManualMembers(html: string): MdManualMember[] {
       const fullName = plain(line.replace(/<i>[\s\S]*?<\/i>/gi, '')).replace(/,\s*$/, '').trim();
       if (!fullName || fullName.length > 120 || /\d/.test(fullName)) continue;
       const office = role ? plain(role).replace(/\s*\(.*?\)\s*/g, ' ').trim() : '';
-      people.push({ fullName, officeName: office || member });
+      people.push({ fullName, officeName: office || member, member: !office });
     }
     if (people.length > 0) return people;
   }
