@@ -55,7 +55,7 @@ export const landingSchema = z
       .strict(),
     tiers: z
       .array(
-        z.object({ code: line(4), title: line(80), detail: line(120) }).strict(),
+        z.object({ code: line(20), title: line(80), detail: line(120) }).strict(),
       )
       .min(1)
       .max(6),
@@ -131,7 +131,27 @@ export const landingSchema = z
         image: picture.optional(),
       })
       .strict(),
-    pricing: z.object({ eyebrow: line(80), title: line(240), description: copy(400), image: picture.optional() }).strict(),
+    glance: z
+      .object({
+        eyebrow: line(80),
+        title: line(160),
+        subtitle: line(200),
+        note: copy(500),
+        button: line(60),
+      })
+      .strict()
+      .optional(),
+    pricing: z
+      .object({
+        eyebrow: line(80),
+        title: line(240),
+        description: copy(400),
+        price: line(20).optional(),
+        priceNote: line(160).optional(),
+        button: line(60).optional(),
+        image: picture.optional(),
+      })
+      .strict(),
     contact: z.object({ eyebrow: line(80), title: line(160), description: copy(400), image: picture.optional() }).strict(),
     mobile: z
       .object({
@@ -177,6 +197,7 @@ export const landingSchema = z
       .object({
         eyebrow: line(80),
         title: line(200),
+        tagline: line(120).optional(),
         paragraphs: z.array(copy(1000)).min(1).max(8),
         link: line(80),
         image: picture.optional(),
@@ -201,13 +222,13 @@ export type LandingDocument = z.infer<typeof landingSchema>;
 
 export const defaultLanding: LandingDocument = {
   hero: {
-    eyebrow: 'Your community. Your voice. Your information.',
+    eyebrow: 'Your community. Your government. Your connection.',
     title: 'Know Who Represents You.',
-    accent: 'Know What’s Happening',
-    subtitle: 'Around You.',
-    searchPlaceholder: 'Enter address or ZIP code (e.g. 20001)',
+    accent: 'Know Who Can Help',
+    subtitle: 'You.',
+    searchPlaceholder: 'Enter your address or ZIP code',
     searchHint: 'Your location is used only to identify relevant civic jurisdictions.',
-    searchButton: 'Find Civic Card',
+    searchButton: 'Find My Civic Card',
     slides: [
       {
         src: '/images/hero-img.png',
@@ -227,136 +248,130 @@ export const defaultLanding: LandingDocument = {
     ],
   },
   tiers: [
-    { code: 'US', title: 'Federal Delegation', detail: '2 Senators • 1 Representative' },
-    { code: 'ST', title: 'State Officials', detail: 'Governor • State Senate Dist 2' },
-    { code: 'LC', title: 'Local Government', detail: 'Mayor • Ward Council Member' },
+    { code: 'US', title: 'Jordan Ellis', detail: 'U.S. Senator' },
+    { code: 'ST', title: 'Maria Alvarez', detail: 'Governor' },
+    { code: 'CO', title: 'Samuel Okafor', detail: 'County Executive' },
+    { code: 'LC', title: 'Grace Lin', detail: 'Mayor' },
   ],
-  featuresTitle: 'Why use CivicLink',
+  featuresTitle: 'Why CivicLink',
   features: [
     {
-      title: 'Official Information',
-      description: 'Sourced directly from verified government records & registries.',
+      title: 'Trusted Information',
+      description: 'Information sourced from official public records.',
     },
     {
-      title: 'Location-Based Results',
-      description: 'Tailored to your exact federal, state & local voting boundaries.',
+      title: 'Personalized to You',
+      description: 'Your representatives, resources and community.',
     },
     {
-      title: 'Privacy-Focused',
-      description: 'No tracking, no selling data, no voter history or party records kept.',
+      title: 'Your Privacy Matters',
+      description: 'Designed to respect your personal information.',
     },
     {
-      title: 'Built for Communities',
-      description: 'Nonprofit, non-partisan, 100% accessible public service.',
+      title: 'Built for Everyone',
+      description: 'Independent, nonpartisan and inclusive.',
     },
   ],
   howItWorks: {
     eyebrow: 'How it works',
-    title: 'Get connected in three steps',
+    title: 'One Address. Endless Connections.',
     steps: [
       {
-        title: 'Enter your location',
-        description: 'Type your address or ZIP code to immediately locate your community.',
+        title: 'Find Your Community',
+        description: 'Enter your address to discover your government jurisdictions.',
       },
       {
-        title: 'See your Civic Card',
-        description: 'Your officials, representative jurisdictions, and districts in one coherent view.',
+        title: 'Meet Your Representatives',
+        description: 'Discover who represents you, what they do and how their offices can help.',
       },
       {
-        title: 'Stay connected',
-        description: 'Follow offices and get a notification when a record you follow changes.',
+        title: 'Stay Connected',
+        description: 'Access resources, discover events and follow updates that matter to you.',
       },
     ],
   },
   startHere: {
     eyebrow: 'Start here',
-    title: 'Who represents you?',
-    description: 'Enter your address to see your federal, state, and local officials – and the districts you live in.',
-    placeholder: '123 Main St, Anytown, USA',
+    title: 'Who Represents You?',
+    description:
+      'Your Civic Card brings every level of your government together. Each official has a Civic Card of their own.',
+    placeholder: 'Enter your address or ZIP code',
     hint: 'Example: 123 Main St, Anytown, USA or 12345',
-    button: 'Find',
+    button: 'Find My Civic Card',
   },
   trust: {
-    eyebrow: 'Trust',
-    title: 'Information you can trust',
-    description: 'We organize civic information from verified public sources and work continuously to keep it accurate.',
+    eyebrow: 'Our commitments',
+    title: 'Built on Trust. Designed for Everyone.',
+    description: 'Four simple commitments behind every record on CivicLink.',
     report: 'See something wrong? Help us fix it immediately.',
     reportButton: 'Report a correction',
     principles: [
       {
-        title: 'Official sources',
-        description: 'Data comes directly from official public records, city charters, and legislative rosters.',
+        title: 'Nonpartisan information',
+        description: 'Every official is shown the same way, whatever their party.',
       },
       {
-        title: 'Privacy first',
-        description: 'We use your location solely to show relevant local results. No personal profiling.',
+        title: 'Transparent sources',
+        description: 'Every record shows where it came from and when it was updated.',
       },
       {
-        title: 'Clear sourcing',
-        description: 'Every record explicitly discloses its originating agency, timestamp, and update schedule.',
+        title: 'Privacy-conscious design',
+        description: 'Your address is used only to find your jurisdictions.',
       },
       {
-        title: 'Quality checks',
-        description: 'Our automated routines and community editors review and correct entries around the clock.',
+        title: 'Ongoing accuracy reviews',
+        description: 'Records are checked and corrected on an ongoing basis.',
       },
     ],
   },
   tools: {
-    eyebrow: 'Comprehensive civic tools',
-    title: 'Everything You Need to Stay Connected to Your Community',
-    description:
-      'From discovering your elected representatives to finding events and programs near you, CivicLink brings important civic information together in one simple experience.',
+    eyebrow: 'Everything in one place',
+    title: 'Your Civic World. All in One Place.',
+    description: 'Everything CivicLink offers, in a few simple tools.',
     items: [
       {
-        title: 'Find Your Representatives',
-        description:
-          'Discover the elected officials who represent your address at federal, state, and local levels with clear committee assignments.',
-        href: '/#start-here',
-        linkLabel: 'View Representatives',
+        title: 'My Representatives',
+        description: 'Know who represents you.',
+        href: '/me/government',
+        linkLabel: 'Explore',
       },
       {
-        title: 'Your Civic Card',
-        description:
-          'See your representatives, districts, important contacts, and civic information in one personalized, easily shareable view.',
-        href: '/#start-here',
-        linkLabel: 'View Civic Card',
+        title: 'My Civic Card',
+        description: 'Your personalized civic profile.',
+        href: '/me/card',
+        linkLabel: 'Explore',
       },
       {
-        title: 'Explore Local Events',
-        description:
-          'Find seminars, government programs, community gatherings, religious events, social activities, and public hearings.',
-        href: '/events',
-        linkLabel: 'Explore Events',
+        title: 'Who Can Help Me?',
+        description: 'Find the right office or resource.',
+        href: '/me/services',
+        linkLabel: 'Explore',
       },
       {
-        title: 'Follow What Matters',
-        description:
-          'Follow representatives, districts, topics, and events and receive relevant, non-spam notifications on your preferred channels.',
+        title: 'Community Hub',
+        description: 'Discover local events and programs.',
+        href: '/me/community',
+        linkLabel: 'Explore',
+      },
+      {
+        title: 'Explore My Districts',
+        description: 'Understand your government boundaries.',
+        href: '/me/map',
+        linkLabel: 'Explore',
+      },
+      {
+        title: 'Stay Informed',
+        description: 'Follow updates that matter to you.',
         href: '/me/notifications',
-        linkLabel: 'Set Up Alerts',
-      },
-      {
-        title: 'Contact the Right Office',
-        description:
-          'Tell us what you need and our intelligent civic triage finds the appropriate agency or public resource without red tape.',
-        href: '/#contact',
-        linkLabel: 'Get Help',
-      },
-      {
-        title: 'Explore Your District',
-        description:
-          'Understand your district boundaries, precinct coordinates, and how your neighborhood connects to democratic representation.',
-        href: '/#start-here',
-        linkLabel: 'Explore Map',
+        linkLabel: 'Explore',
       },
     ],
   },
   events: {
-    eyebrow: 'Local engagement',
-    title: 'What’s Happening in Your Community?',
-    description:
-      'Discover seminars, government town halls, community meetings, religious events, workshops, and volunteer programs around you.',
-    button: 'Explore All Events',
+    eyebrow: 'Community Hub',
+    title: 'Happening Near You',
+    description: 'Town halls, volunteer days, workshops and programs in your community.',
+    button: 'Explore the Community Hub',
     items: [
       {
         id: 'neighborhood-forum',
@@ -543,10 +558,20 @@ export const defaultLanding: LandingDocument = {
       },
     ],
   },
+  glance: {
+    eyebrow: 'USA at a Glance',
+    title: 'USA at a Glance',
+    subtitle: 'One Nation. Every Level of Government.',
+    note: 'These connections show how government is organized and where to find each level — not a chain of command. Each official answers to their own voters and laws.',
+    button: 'Explore America’s Government',
+  },
   pricing: {
-    eyebrow: 'Plans',
-    title: 'Civic information stays open. Optional plans add room to save and follow.',
-    description: 'The address lookup is free. A plan raises how many places and offices you can keep.',
+    eyebrow: 'Free for everyone',
+    title: 'Civic Information Belongs to Everyone.',
+    description: 'Discover your representatives, explore public resources and connect with your community.',
+    price: '$0',
+    priceNote: 'Free access to essential resident features',
+    button: 'Create My Free Civic Card',
   },
   contact: {
     eyebrow: 'Contact',
@@ -554,10 +579,10 @@ export const defaultLanding: LandingDocument = {
     description: 'Questions about the site, a record, or billing come to the CivicLink inbox.',
   },
   mobile: {
-    eyebrow: 'Native mobile experience',
-    title: 'Your Community, Wherever You Go',
-    body: 'Stay connected with your representatives, discover nearby civic events, receive local hearing alerts, and access your offline Civic Card directly from your phone.',
-    note: 'Supports iOS 16+ & Android 12+. Fast, lightweight (under 15MB), zero commercial ads.',
+    eyebrow: 'iOS & Android',
+    title: 'Your Community. In Your Pocket.',
+    body: 'Your representatives, government resources, local events and important updates — wherever life takes you.',
+    note: 'The CivicLink apps are coming soon.',
   },
   install: {
     eyebrow: 'Use it like an app',
@@ -575,11 +600,7 @@ export const defaultLanding: LandingDocument = {
         id: 'ios',
         title: 'On iPhone or iPad',
         browser: 'Safari',
-        steps: [
-          'Tap the Share button in the toolbar',
-          'Choose Add to Home Screen',
-          'Tap Add to finish',
-        ],
+        steps: ['Tap the Share button in the toolbar', 'Choose Add to Home Screen', 'Tap Add to finish'],
       },
       {
         id: 'desktop',
@@ -601,33 +622,73 @@ export const defaultLanding: LandingDocument = {
       {
         question: 'What is CivicLink?',
         answer:
-          'A nonpartisan platform to find your representatives, understand your districts, and keep a Civic Card for your address.',
+          'CivicLink is an independent, nonpartisan platform that shows you who represents you, which offices can help, and what is happening in your community — all from one address.',
+      },
+      {
+        question: 'Who is CivicLink for?',
+        answer:
+          'Everyone. Residents, families, students, newcomers, community groups and anyone who wants to understand their government and get involved locally.',
       },
       {
         question: 'How do I find my representatives?',
         answer:
-          'Enter your address or ZIP code in the search box. We match it to your federal, state, and local districts and show every official who represents you.',
+          'Enter your address or ZIP code. We match it to your federal, state, county, city, school and special districts and show the officials and offices for each level.',
       },
       {
         question: 'What is a Civic Card?',
         answer:
-          'Your Civic Card is a personal summary of your representatives, districts, and important contacts in one view. You can share it or save it to your phone.',
+          'Your Civic Card is a personal overview of your jurisdictions, representatives and important contacts in one place. It is not a government-issued ID.',
       },
       {
-        question: 'Is it free?',
-        answer: 'Looking up an address is free. An optional plan raises how many places and offices you can save.',
+        question: 'Is CivicLink free?',
+        answer: 'Yes. Looking up your address and creating your Civic Card are free for every resident.',
+      },
+      {
+        question: 'What happens to my address?',
+        answer:
+          'Your address is used only to find the jurisdictions that serve you. It never appears in a Civic Card link, and we do not sell your information.',
       },
       {
         question: 'Where does the information come from?',
         answer:
-          'From official public records, city charters, and legislative rosters. Every record shows its source agency and when it was last updated.',
+          'From official public records, government websites and legislative rosters. Every record shows its source and when it was last updated.',
+      },
+      {
+        question: 'What if something is wrong?',
+        answer:
+          'Use Report a correction on any record. Our team reviews every report and updates the record when it is confirmed.',
+      },
+    ],
+  },
+  about: {
+    eyebrow: 'About Us',
+    title: 'Bringing Government Closer to People.',
+    tagline: 'Informed People. Connected Communities.',
+    paragraphs: [
+      'Understanding your government shouldn’t be complicated.',
+      'CivicLink brings representatives, public resources and community opportunities together in one accessible, nonpartisan platform.',
+      'Our mission is simple: to make civic information easier to discover, understand and use — for everyone.',
+    ],
+    link: 'Learn more about us',
+    values: [
+      {
+        title: '1. Accessible',
+        description: 'Clear, plain-language information for everyone.',
+      },
+      {
+        title: '2. Transparent',
+        description: 'Every record shows where it comes from.',
+      },
+      {
+        title: '3. Community-centered',
+        description: 'Built to help neighbors take part.',
       },
     ],
   },
   finalCta: {
-    title: 'Your community begins with an',
-    accent: 'Address.',
-    body: 'Start with your address – it takes less than a minute.',
+    title: 'Your Government. Your Community.',
+    accent: 'Your Connection.',
+    body: 'Discover the people, resources and opportunities around you.',
     button: 'Find My Civic Card',
     href: '/#start-here',
   },

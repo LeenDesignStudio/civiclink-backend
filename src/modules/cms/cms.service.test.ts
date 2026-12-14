@@ -86,6 +86,60 @@ describe('CmsService', () => {
     expect(after.hero).toMatchObject({ title: 'Know your district.' });
   });
 
+  it('saves and reads back the At a Glance section, the about tagline and the pricing card', async () => {
+    const { store, service } = setup();
+    const about = defaultLanding.about;
+    if (!about) throw new Error('missing about');
+    const next = {
+      ...defaultLanding,
+      tiers: [{ code: 'COUNTY', title: 'Samuel Okafor', detail: 'County Executive' }],
+      glance: {
+        eyebrow: 'USA at a Glance',
+        title: 'Every level, one view',
+        subtitle: 'One Nation. Every Level of Government.',
+        note: 'How government is organized, not a chain of command.',
+        button: 'Explore',
+      },
+      about: { ...about, tagline: 'Informed People. Connected Communities.' },
+      pricing: {
+        ...defaultLanding.pricing,
+        price: '$0',
+        priceNote: 'Free for every resident',
+        button: 'Create My Free Civic Card',
+      },
+    };
+    await service.save(ctx('SUPER_ADMIN'), next);
+    const read = await service.published();
+    expect(read.tiers[0]?.code).toBe('COUNTY');
+    expect(read.glance).toEqual(next.glance);
+    expect(read.about?.tagline).toBe('Informed People. Connected Communities.');
+    expect(read.pricing).toMatchObject({
+      price: '$0',
+      priceNote: 'Free for every resident',
+      button: 'Create My Free Civic Card',
+    });
+    expect(store.document).toMatchObject({ glance: { title: 'Every level, one view' } });
+  });
+
+  it('still reads a page saved before the new fields existed', async () => {
+    const { store, service } = setup();
+    const { glance: _glance, about, pricing, ...rest } = defaultLanding;
+    if (!about) throw new Error('missing about');
+    const { tagline: _tagline, ...oldAbout } = about;
+    const { price: _price, priceNote: _priceNote, button: _button, ...oldPricing } = pricing;
+    const saved = {
+      ...rest,
+      about: oldAbout,
+      pricing: oldPricing,
+      hero: { ...rest.hero, title: 'Saved before the update' },
+    };
+    store.document = saved;
+    const read = await service.published();
+    expect(read.hero.title).toBe('Saved before the update');
+    expect(read.glance).toBeUndefined();
+    expect(read.about?.tagline).toBeUndefined();
+  });
+
   it('rejects a script link', async () => {
     const { service } = setup();
     const item = defaultLanding.tools.items[0];
