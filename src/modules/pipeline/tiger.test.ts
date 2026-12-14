@@ -90,6 +90,16 @@ describe('tiger layer plan', () => {
     ).toBe('/vsizip//tmp/layer.zip/tl_2025_us_state.shp');
   });
 
+  it('loads a territory boundary, delegate district and county equivalents only', () => {
+    expect(stateFips('GU')).toBe('66');
+    expect(stateFips('PR')).toBe('72');
+    expect(tigerLayerPlan(2025, 'GU').map((layer) => layer.id)).toEqual(['STATE', 'CD', 'COUNTY']);
+    expect(tigerLayerPlan(2025, 'PR').map((layer) => layer.id)).toEqual(['STATE', 'CD', 'SLDU', 'SLDL', 'COUNTY']);
+    const cd = tigerLayerPlan(2025, 'VI').find((layer) => layer.id === 'CD');
+    expect(cd).toMatchObject({ url: 'https://www2.census.gov/geo/tiger/TIGER2025/CD/tl_2025_78_cd119.zip', missingOk: true });
+    expect(tigerLayerPlan(2025, 'MD').find((layer) => layer.id === 'CD')?.missingOk).toBeUndefined();
+  });
+
   it('maps a saved GeoJSON extract to parented jurisdictions', () => {
     const records = tigerRecordsFromFeatures(fixture.features, 2025, 'MD');
     expect(records.map((row) => row.fields.type)).toEqual(['STATE', 'COUNTY', 'MUNICIPALITY']);

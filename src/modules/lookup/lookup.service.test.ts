@@ -861,6 +861,22 @@ describe('Civic Card districts and sharing', () => {
     expect(card.levels.find((level) => level.level === 'COUNTY')?.places[0]?.matchStatus).toBe('ESTIMATED');
   });
 
+  it('leaves ZIP code areas out of the card places', async () => {
+    const { service, repo, token } = await addressCard(pointInsideA);
+    const row = repo.rows.find((item) => item.token === token);
+    // The lookup itself matched the ZIP code area at the SPECIAL level ...
+    expect(JSON.stringify(row?.levelDetail)).toContain(IDS.zcta);
+    const card = await service.civicCard(resident(), { token });
+    // ... but the card does not list it as a special district.
+    const places = card.levels.flatMap((level) => level.places);
+    expect(places.map((place) => place.type)).not.toContain('ZCTA');
+    expect(card.levels.find((level) => level.level === 'SPECIAL')).toMatchObject({
+      places: [],
+      coverage: 'NONE',
+      confidence: 'UNRESOLVED',
+    });
+  });
+
   it('never shows the street address through a shared link', async () => {
     const { service, token } = await addressCard(pointInsideA);
     const shared = await service.civicCard(anonymous(), { token });

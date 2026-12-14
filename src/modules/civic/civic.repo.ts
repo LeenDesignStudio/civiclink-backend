@@ -717,6 +717,7 @@ export class CivicRepo implements CivicStore {
 
   governmentCounts(): Promise<GovernmentCounts> {
     return this.run(async () => {
+      const inStates = Prisma.sql`COALESCE(state, '') NOT IN (${Prisma.join(TERRITORY_CODES)})`;
       const [row] = await this.db.$queryRaw<
         Array<{
           states: number;
@@ -743,11 +744,12 @@ export class CivicRepo implements CivicStore {
             count(*) FILTER (WHERE type = 'STATE' AND state IN (${Prisma.join(TERRITORY_CODES)}))::int AS territories,
             count(*) FILTER (WHERE type = 'STATE' AND state = 'DC')::int AS federal_district,
             count(*) FILTER (WHERE type = 'TRIBAL_NATION')::int AS tribal_nations,
-            count(*) FILTER (WHERE type = 'STATE_SENATE_DISTRICT')::int AS state_senate_districts,
-            count(*) FILTER (WHERE type = 'STATE_HOUSE_DISTRICT')::int AS state_house_districts,
-            count(*) FILTER (WHERE type = 'COUNTY')::int AS counties,
-            count(*) FILTER (WHERE type = 'MUNICIPALITY')::int AS municipalities,
-            count(*) FILTER (WHERE type = 'SCHOOL_DISTRICT')::int AS school_districts,
+            -- The rest count the 50 states and DC, so loading territories does not change them.
+            count(*) FILTER (WHERE type = 'STATE_SENATE_DISTRICT' AND ${inStates})::int AS state_senate_districts,
+            count(*) FILTER (WHERE type = 'STATE_HOUSE_DISTRICT' AND ${inStates})::int AS state_house_districts,
+            count(*) FILTER (WHERE type = 'COUNTY' AND ${inStates})::int AS counties,
+            count(*) FILTER (WHERE type = 'MUNICIPALITY' AND ${inStates})::int AS municipalities,
+            count(*) FILTER (WHERE type = 'SCHOOL_DISTRICT' AND ${inStates})::int AS school_districts,
             -- A seat counts while vacant. Census "ZZ" placeholders are not seats, and DC and the
             -- territories send non-voting delegates. A district with no GEOID still counts.
             count(*) FILTER (

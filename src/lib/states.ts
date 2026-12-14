@@ -1,4 +1,4 @@
-/** U.S. state, DC, and Puerto Rico postal codes and their names. */
+/** U.S. state, DC, and inhabited territory postal codes and their names. */
 export const POSTAL_NAMES: Readonly<Record<string, string>> = {
   AL: 'Alabama',
   AK: 'Alaska',
@@ -52,6 +52,10 @@ export const POSTAL_NAMES: Readonly<Record<string, string>> = {
   WI: 'Wisconsin',
   WY: 'Wyoming',
   PR: 'Puerto Rico',
+  GU: 'Guam',
+  VI: 'U.S. Virgin Islands',
+  AS: 'American Samoa',
+  MP: 'Northern Mariana Islands',
 };
 
 const CODES_BY_NAME = new Map(Object.entries(POSTAL_NAMES).map(([code, name]) => [name.toLowerCase(), code]));

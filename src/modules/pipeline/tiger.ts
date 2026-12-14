@@ -84,7 +84,15 @@ const FIPS: Record<string, string> = {
   WV: '54',
   WI: '55',
   WY: '56',
+  AS: '60',
+  GU: '66',
+  MP: '69',
+  PR: '72',
+  VI: '78',
 };
+
+/** Inhabited territories. TIGER has their boundary, delegate district and county equivalents. */
+const TERRITORIES = new Set(['AS', 'GU', 'MP', 'PR', 'VI']);
 
 const LAYER_TYPE: Record<TigerLayerId, { type: string; level: string; subtype?: string }> = {
   STATE: { type: 'STATE', level: 'STATE' },
@@ -163,24 +171,34 @@ export function tigerLayerPlan(year: number, postal: string): TigerLayerPlan[] {
     clip: false,
     ...(missingOk ? { missingOk: true } : {}),
   });
+  const stateLayer = national('STATE', `tl_${year}_us_state.zip`, `STUSPS='${state}'`);
+  const cdLayer = (missingOk: boolean): TigerLayerPlan => ({
+    id: 'CD',
+    url: `${base}/CD/tl_${year}_${fips}_cd${congress}.zip`,
+    where: `STATEFP='${fips}'`,
+    clip: false,
+    ...(missingOk ? { missingOk: true } : {}),
+  });
+  const countyLayer: TigerLayerPlan = {
+    id: 'COUNTY',
+    url: `https://www2.census.gov/geo/tiger/GENZ${year}/shp/cb_${year}_us_county_500k.zip`,
+    where: `STATEFP='${fips}'`,
+    clip: false,
+  };
+  if (TERRITORIES.has(state)) {
+    // A territory gets its boundary, its delegate's district and its county equivalents (Puerto
+    // Rico's municipios, Guam's villages). Its places, school districts and ZIP areas are not loaded:
+    // Census publishes few of them, and the non-voting delegate is not counted as a House seat.
+    return [stateLayer, cdLayer(true), ...(state === 'PR' ? [stateFile('SLDU', true), stateFile('SLDL', true)] : []), countyLayer];
+  }
   return [
-    national('STATE', `tl_${year}_us_state.zip`, `STUSPS='${state}'`),
-    {
-      id: 'CD',
-      url: `${base}/CD/tl_${year}_${fips}_cd${congress}.zip`,
-      where: `STATEFP='${fips}'`,
-      clip: false,
-    },
+    stateLayer,
+    cdLayer(false),
     // Nebraska has one chamber (no SLDL file) and DC has no state legislature. A skipped layer
     // retires nothing: only types present in the run are checked for retirement.
     stateFile('SLDU', true),
     stateFile('SLDL', true),
-    {
-      id: 'COUNTY',
-      url: `https://www2.census.gov/geo/tiger/GENZ${year}/shp/cb_${year}_us_county_500k.zip`,
-      where: `STATEFP='${fips}'`,
-      clip: false,
-    },
+    countyLayer,
     stateFile('PLACE'),
     stateFile('COUSUB', !TOWNSHIP_STATES.has(state)),
     stateFile('UNSD'),

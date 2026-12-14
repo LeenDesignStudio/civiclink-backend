@@ -132,8 +132,8 @@ const DISTRICT_PLACE_TYPES: ReadonlySet<JurisdictionType> = new Set(
 const DISTRICT_OFFICE_TYPES: ReadonlySet<JurisdictionType> = new Set(
   [...DISTRICT_PLACE_TYPES].filter((type) => type !== 'MUNICIPALITY'),
 );
-/** Places that locate the resident. A ZIP area (ZCTA) counts: it narrows the address. */
-const PLACE_TYPES: ReadonlySet<JurisdictionType> = new Set(['STATE', 'COUNTY', 'MUNICIPALITY', 'WARD', 'ZCTA']);
+/** Places that locate the resident. (ZIP code areas are never on a card; see cardLevel.) */
+const PLACE_TYPES: ReadonlySet<JurisdictionType> = new Set(['STATE', 'COUNTY', 'MUNICIPALITY', 'WARD']);
 const TYPES_TTL_MS = 10 * 60 * 1000;
 
 export type FollowsChecker = (userId: string, officeId: string) => Promise<boolean> | boolean;
@@ -647,8 +647,10 @@ export class LookupService {
     match: MatchInput,
   ): Promise<CivicCardLevel> {
     const snapshot = context.levels.find((entry) => entry.level === level);
-    const members = snapshot?.members ?? [];
-    const confidence = snapshot?.confidence ?? 'UNRESOLVED';
+    // A ZIP code area (ZCTA) is stored at the SPECIAL level, but it is not a government, so the card
+    // does not list it as a place. A level left with no place reads as unresolved.
+    const members = (snapshot?.members ?? []).filter((member) => member.type !== 'ZCTA');
+    const confidence = members.length > 0 ? (snapshot?.confidence ?? 'UNRESOLVED') : 'UNRESOLVED';
     const levelOffices = offices.filter((office) => officeGovLevel(office) === level);
     const coverage: Coverage =
       levelOffices.length > 0 ? 'COVERED' : members.length === 0 ? 'NONE' : 'PARTIAL';
