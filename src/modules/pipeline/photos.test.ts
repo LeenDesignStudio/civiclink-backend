@@ -38,6 +38,19 @@ describe('official photos', () => {
     });
   });
 
+  it('keeps a photo when the host refuses or fails instead of saying it is missing', async () => {
+    for (const status of [403, 500, 503]) {
+      await expect(checkPhoto(headFetcher(status), 'https://example.gov/ada.jpg')).resolves.toEqual({
+        photoUrl: 'https://example.gov/ada.jpg',
+        photoStatus: 'NONE',
+      });
+    }
+    await expect(checkPhoto(headFetcher(410), 'https://example.gov/gone.jpg')).resolves.toEqual({
+      photoUrl: null,
+      photoStatus: 'BROKEN',
+    });
+  });
+
   it('leaves an unchecked https URL in place when the run cannot HEAD', async () => {
     const fetch: HttpFetcher = { get: () => Promise.reject(new Error('unused')) };
     await expect(checkPhoto(fetch, 'https://example.gov/ada.jpg')).resolves.toEqual({

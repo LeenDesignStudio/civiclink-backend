@@ -63,10 +63,13 @@ const pageFileSchema = z
             address: selectorSchema.optional(),
             photo: selectorSchema.optional(),
           })
-          .strict(),
+          .strict()
+          .optional(),
+        format: z.literal('mdManualCouncil').optional(),
         allowedHosts: z.array(z.string().trim().min(1).max(253)).max(20).optional(),
       })
-      .strict(),
+      .strict()
+      .refine((config) => config.format || config.selectors, 'Give selectors, or a format that needs none.'),
   })
   .strict();
 
@@ -140,15 +143,19 @@ export function parsePageSourceFile(text: string, filename: string): SourceSeed 
     county: row.config.county,
     pageUrl: row.config.pageUrl,
     jurisdictionGeoid: row.config.jurisdictionGeoid,
-    selectors: {
-      name: selectorFrom(row.config.selectors.name),
-      ...(row.config.selectors.title ? { title: selectorFrom(row.config.selectors.title) } : {}),
-      ...(row.config.selectors.phone ? { phone: selectorFrom(row.config.selectors.phone) } : {}),
-      ...(row.config.selectors.email ? { email: selectorFrom(row.config.selectors.email) } : {}),
-      ...(row.config.selectors.address ? { address: selectorFrom(row.config.selectors.address) } : {}),
-      ...(row.config.selectors.photo ? { photo: selectorFrom(row.config.selectors.photo) } : {}),
-    },
   };
+  const selectors = row.config.selectors;
+  if (selectors) {
+    config.selectors = {
+      name: selectorFrom(selectors.name),
+      ...(selectors.title ? { title: selectorFrom(selectors.title) } : {}),
+      ...(selectors.phone ? { phone: selectorFrom(selectors.phone) } : {}),
+      ...(selectors.email ? { email: selectorFrom(selectors.email) } : {}),
+      ...(selectors.address ? { address: selectorFrom(selectors.address) } : {}),
+      ...(selectors.photo ? { photo: selectorFrom(selectors.photo) } : {}),
+    };
+  }
+  if (row.config.format) config.format = row.config.format;
   if (row.config.officeId) config.officeId = row.config.officeId;
   if (row.config.item) config.item = selectorFrom(row.config.item);
   if (row.config.itemSpan) config.itemSpan = row.config.itemSpan;

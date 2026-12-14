@@ -47,8 +47,8 @@ export interface CheckedPhoto {
  * HEAD the image. 2xx is kept. 405/501 means the host does not implement HEAD, so the URL is kept.
  * 429 means the host is throttling us, not that the image is gone: one retry, then the URL is kept
  * with status NONE so the next check decides.
- * A host that does not answer leaves the URL kept with status NONE (blocked networks, outages).
- * A missing image (404 and other errors) is stored as BROKEN with a null URL.
+ * A host that does not answer, refuses (403), or fails (5xx) leaves the URL kept with status NONE.
+ * Only a missing image (404 or 410) is stored as BROKEN with a null URL.
  * When the fetcher cannot HEAD, the https URL is kept and the status stays NONE until a source run checks it.
  */
 export async function checkPhoto(
@@ -80,9 +80,9 @@ export async function checkPhoto(
     return { photoUrl, photoStatus: 'OK' };
   }
   // No answer at all (timeout, refused, blocked from this network) says nothing about the image.
-  if (status === 429 || status === 0)
-    return status === 0
-      ? { photoUrl, photoStatus: 'NONE', unreachable: true }
-      : { photoUrl, photoStatus: 'NONE' };
-  return { photoUrl: null, photoStatus: 'BROKEN' };
+  if (status === 0) return { photoUrl, photoStatus: 'NONE', unreachable: true };
+  // Only "not found" and "gone" say the image is missing. A refusal (403 from a firewall that blocks
+  // a server's network), throttling, or an outage (5xx) does not, so the URL is kept for the next check.
+  if (status === 404 || status === 410) return { photoUrl: null, photoStatus: 'BROKEN' };
+  return { photoUrl, photoStatus: 'NONE' };
 }

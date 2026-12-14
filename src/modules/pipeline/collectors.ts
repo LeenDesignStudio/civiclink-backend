@@ -38,6 +38,7 @@ import {
 } from './openstates-yaml.js';
 import { executivesCollector } from './executives.js';
 import { legislatorPhotos } from './legislature-photos.js';
+import { mdManualMembers } from './md-manual.js';
 import { chamberKind, seatFields, splitSharedSeats } from './seats.js';
 import { historyJson, type HistoryTerm } from './term-years.js';
 
@@ -524,6 +525,7 @@ export const pageCollector: Collector = {
     if (raw.skipped === 'robots') return [];
     const config = snapshotConfigs.get(raw);
     const html = decoder.decode(raw.body);
+    if (config?.format === 'mdManualCouncil') return mdManualRecords(html, config);
     const item = config?.item ?? (config?.selectors ? { tag: 'article' } : DEFAULT_ITEM);
     const fields = pageFields(config);
     const blocks =
@@ -747,6 +749,28 @@ function pageOfficeName(
  * An office is one seat. When a page lists several people for the same seat name, such as four
  * "At-Large" councilmembers, they get "(Seat 1)", "(Seat 2)" ... in page order, so none replaces another.
  */
+/** A Maryland Manual municipal page as page records, reviewed like any other page source. */
+function mdManualRecords(html: string, config: SourceConfig): NormalisedRecord[] {
+  const members = mdManualMembers(html);
+  const seats = new SeatNamer(members.map((member) => member.officeName));
+  return members.map((member) => ({
+    matchKey: `page:${config.jurisdictionGeoid ?? ''}:${member.fullName.toLowerCase()}`,
+    entityType: 'OFFICE',
+    fields: {
+      directory: JSON.stringify({
+        officeId: null,
+        officeName: seats.next(member.officeName).slice(0, 150),
+        jurisdictionGeoid: config.jurisdictionGeoid ?? null,
+        fullName: member.fullName,
+        title: member.officeName,
+        phone: null,
+        email: null,
+        address: null,
+      }),
+    },
+  }));
+}
+
 class SeatNamer {
   private readonly totals = new Map<string, number>();
   private readonly seen = new Map<string, number>();

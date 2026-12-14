@@ -1,0 +1,23 @@
+{
+  "name": "Rockville Mayor and Council",
+  "publisher": "Maryland State Archives (Maryland Manual On-Line)",
+  "url": "https://msa.maryland.gov/msa/mdmanual/37mun/rockville/html/r.html",
+  "termsUrl": "https://msa.maryland.gov/",
+  "method": "PAGE_COLLECTION",
+  "schedule": "WEEKLY",
+  "freshnessDays": 30,
+  "levels": [
+    "MUNICIPAL"
+  ],
+  "collectorKey": "page.directory",
+  "config": {
+    "state": "MD",
+    "county": "Montgomery",
+    "pageUrl": "https://msa.maryland.gov/msa/mdmanual/37mun/rockville/html/r.html",
+    "jurisdictionGeoid": "2467675",
+    "format": "mdManualCouncil",
+    "allowedHosts": [
+      "msa.maryland.gov"
+    ]
+  }
+}

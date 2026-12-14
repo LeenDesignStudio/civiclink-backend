@@ -14,6 +14,7 @@ export function sourceConfigFromJson(value: unknown): SourceConfig {
   const item = selectorOf(record.item);
   if (item) config.item = item;
   if (record.itemSpan === 'untilNext') config.itemSpan = 'untilNext';
+  if (record.format === 'mdManualCouncil') config.format = 'mdManualCouncil';
   const officePrefix = text(record.officePrefix);
   if (officePrefix) config.officePrefix = officePrefix;
   const titleMatch = text(record.titleMatch);

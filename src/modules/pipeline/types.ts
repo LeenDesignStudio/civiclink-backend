@@ -25,6 +25,8 @@ export interface SourceConfig {
   titleMatch?: string;
   jurisdictionGeoid?: string;
   selectors?: PageSelectors;
+  /** "mdManualCouncil": the page is a Maryland Manual On-Line municipal page; read its council list. */
+  format?: 'mdManualCouncil';
 }
 
 export interface PageSelectors {
