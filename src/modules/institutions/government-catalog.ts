@@ -56,6 +56,7 @@ const holderSchema = z
     termStatus: z.enum(['ELECTED', 'APPOINTED', 'ACTING']),
     termStart: z.iso.date().optional(),
     termEnd: z.iso.date().optional(),
+    photoUrl: httpsUrl.optional(),
   })
   .strict();
 

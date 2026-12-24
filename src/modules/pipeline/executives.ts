@@ -281,6 +281,16 @@ interface GovernorRow {
   name: string;
   /** Checked by hand in the saved roster; holds only while the name still matches. */
   party?: string | null;
+  termStart?: string | null;
+  termEnd?: string | null;
+  nextTermStart?: string | null;
+  nextTermEnd?: string | null;
+}
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+function isoDate(value: unknown): string | null {
+  return typeof value === 'string' && ISO_DATE.test(value) ? value : null;
 }
 
 export function executiveRecords(input: {
@@ -347,8 +357,34 @@ export function executiveRecords(input: {
         appointed: false,
         displayOrder: 1,
         party: governor.party ?? null,
-        termStart: null,
-        termEnd: null,
+        termStart: governor.termStart ?? null,
+        termEnd: governor.termEnd ?? null,
+        state: governor.state,
+        website: 'https://www.nga.org/governors/',
+      }),
+    );
+  }
+  for (const governor of input.governors) {
+    if (!governor.nextTermStart) continue;
+    let fips: string;
+    try {
+      fips = stateFips(governor.state);
+    } catch {
+      continue;
+    }
+    records.push(
+      personRecord({
+        matchKey: `executive:governor:${governor.state}`,
+        fullName: governor.name,
+        officeName: 'Governor',
+        officeKey: `seat:governor:${fips}`,
+        jurisdictionType: 'STATE',
+        jurisdictionGeoid: fips,
+        appointed: false,
+        displayOrder: 1,
+        party: governor.party ?? null,
+        termStart: governor.nextTermStart,
+        termEnd: governor.nextTermEnd ?? null,
         state: governor.state,
         website: 'https://www.nga.org/governors/',
       }),
@@ -419,7 +455,7 @@ async function rosterSnapshot(ctx: CollectorContext): Promise<RawSnapshot> {
   const governorsUrl = ctx.source.config.urls?.[0] ?? ctx.source.url ?? GOVERNOR_URL;
   const cabinetUrl = ctx.source.config.urls?.[1] ?? CABINET_URL;
   try {
-    const governors = withSavedParties(parseGovernors(await readPage(ctx, governorsUrl)), await savedGovernors());
+    const governors = withSavedRoster(parseGovernors(await readPage(ctx, governorsUrl)), await savedGovernors());
     const cabinet = parseCabinet(await readPage(ctx, cabinetUrl));
     if (governors.length >= 50 && cabinet.length >= 15) {
       return snapshotFrom(
@@ -445,11 +481,23 @@ async function savedGovernors(): Promise<GovernorRow[]> {
   }
 }
 
-/** The governors page names no party: take the saved one when the same person is still in office. */
+/** The governors page names no party or term: take the saved values when the same person is still in office. */
 export function withSavedParties(live: GovernorRow[], saved: GovernorRow[]): GovernorRow[] {
+  return withSavedRoster(live, saved);
+}
+
+export function withSavedRoster(live: GovernorRow[], saved: GovernorRow[]): GovernorRow[] {
   return live.map((governor) => {
     const known = saved.find((row) => row.state === governor.state && sameName(row.name, governor.name));
-    return known?.party ? { ...governor, party: known.party } : governor;
+    if (!known) return governor;
+    return {
+      ...governor,
+      ...(known.party ? { party: known.party } : {}),
+      ...(known.termStart ? { termStart: known.termStart } : {}),
+      ...(known.termEnd ? { termEnd: known.termEnd } : {}),
+      ...(known.nextTermStart ? { nextTermStart: known.nextTermStart } : {}),
+      ...(known.nextTermEnd ? { nextTermEnd: known.nextTermEnd } : {}),
+    };
   });
 }
 
@@ -583,7 +631,21 @@ function asGovernors(value: unknown): GovernorRow[] {
     const record = row as Record<string, unknown>;
     if (typeof record.state !== 'string' || typeof record.name !== 'string') return [];
     const party = typeof record.party === 'string' && record.party.trim() ? record.party.trim() : null;
-    return [{ state: record.state, name: record.name, ...(party ? { party } : {}) }];
+    const termStart = isoDate(record.termStart);
+    const termEnd = isoDate(record.termEnd);
+    const nextTermStart = isoDate(record.nextTermStart);
+    const nextTermEnd = isoDate(record.nextTermEnd);
+    return [
+      {
+        state: record.state,
+        name: record.name,
+        ...(party ? { party } : {}),
+        ...(termStart ? { termStart } : {}),
+        ...(termEnd ? { termEnd } : {}),
+        ...(nextTermStart ? { nextTermStart } : {}),
+        ...(nextTermEnd ? { nextTermEnd } : {}),
+      },
+    ];
   });
 }
 

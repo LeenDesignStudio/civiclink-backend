@@ -426,7 +426,15 @@ export class GovernmentStore {
     const key = `gov:${state ?? 'us'}:${holder.fullName.toLowerCase()}`;
     const byKey = await this.db.official.findFirst({ where: { sourceRecordUrl: key }, select: { id: true } });
     if (byKey) {
-      if (holder.party) await this.db.official.update({ where: { id: byKey.id }, data: { party: holder.party } });
+      if (holder.party || holder.photoUrl) {
+        await this.db.official.update({
+          where: { id: byKey.id },
+          data: {
+            ...(holder.party ? { party: holder.party } : {}),
+            ...(holder.photoUrl ? { photoUrl: holder.photoUrl } : {}),
+          },
+        });
+      }
       return byKey.id;
     }
     if (state) {
@@ -441,8 +449,14 @@ export class GovernmentStore {
       });
       const only = named.length === 1 ? named[0] : undefined;
       if (only) {
-        if (holder.party && !only.party) {
-          await this.db.official.update({ where: { id: only.id }, data: { party: holder.party } });
+        if ((holder.party && !only.party) || holder.photoUrl) {
+          await this.db.official.update({
+            where: { id: only.id },
+            data: {
+              ...(holder.party && !only.party ? { party: holder.party } : {}),
+              ...(holder.photoUrl ? { photoUrl: holder.photoUrl } : {}),
+            },
+          });
         }
         return only.id;
       }
@@ -451,6 +465,7 @@ export class GovernmentStore {
       data: {
         fullName: holder.fullName,
         party: holder.party ?? null,
+        photoUrl: holder.photoUrl ?? null,
         slug: await this.freeOfficialSlug(slugFor(holder.fullName)),
         sourceId,
         sourceRecordUrl: key,

@@ -116,7 +116,7 @@ export function sourceCatalog(tigerYear = DEFAULT_TIGER_YEAR): SourceSeed[] {
       config: {},
     },
     {
-      name: 'Federal executives and governors',
+      name: 'The White House and National Governors Association',
       publisher: 'The White House and the National Governors Association',
       url: 'https://www.nga.org/governors/',
       termsUrl: 'https://www.nga.org/governors/',

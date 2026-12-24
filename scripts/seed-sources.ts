@@ -58,6 +58,16 @@ async function upsertSeed(seed: SourceSeed): Promise<void> {
     config: seed.config as Prisma.InputJsonValue,
     active: true,
   };
+  const existing = seed.collectorKey
+    ? await prisma.source.findFirst({ where: { collectorKey: seed.collectorKey }, select: { id: true } })
+    : null;
+  if (existing) {
+    await prisma.source.update({
+      where: { id: existing.id },
+      data: { name: seed.name, ...data },
+    });
+    return;
+  }
   await prisma.source.upsert({
     where: { name: seed.name },
     create: { name: seed.name, ...data },

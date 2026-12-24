@@ -97,8 +97,21 @@ describe('executive roster', () => {
       cabinet: { name: string; office: string }[];
     };
     const records = executiveRecords(saved);
-    expect(records.filter((row) => row.fields.officeName === 'Governor')).toHaveLength(50);
+    expect(
+      new Set(records.filter((row) => row.fields.officeName === 'Governor').map((row) => row.fields.officeKey)).size,
+    ).toBe(50);
     expect(records.some((row) => row.fields.fullName === 'Donald J. Trump')).toBe(true);
+    const maryland = records.filter((row) => row.fields.officeKey === 'seat:governor:24');
+    expect(maryland[0]?.fields).toMatchObject({
+      fullName: 'Wes Moore',
+      termStart: '2023-01-18',
+      termEnd: '2027-01-20',
+    });
+    expect(maryland[1]?.fields).toMatchObject({
+      fullName: 'Wes Moore',
+      termStart: '2027-01-20',
+      termEnd: '2031-01-15',
+    });
   });
 
   it('gives every saved governor a party', () => {
@@ -110,6 +123,15 @@ describe('executive roster', () => {
     expect(governors.every((row) => row.fields.party === 'Republican' || row.fields.party === 'Democratic')).toBe(true);
     expect(governors.find((row) => row.fields.state === 'AL')?.fields.party).toBe('Republican');
     expect(governors.find((row) => row.fields.state === 'NJ')?.fields.party).toBe('Democratic');
+    const current = [];
+    const seen = new Set();
+    for (const row of governors) {
+      const key = row.fields.officeKey ?? '';
+      if (seen.has(key)) continue;
+      seen.add(key);
+      current.push(row);
+    }
+    expect(current.every((row) => row.fields.termStart && row.fields.termEnd)).toBe(true);
   });
 
   it('keeps a saved party only while the same person is governor', () => {

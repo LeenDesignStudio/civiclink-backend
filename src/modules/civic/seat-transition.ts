@@ -36,6 +36,32 @@ export async function seatOfficial(db: Db, input: SeatInput, now: Date): Promise
   const future = termStart !== null && termStart.getTime() > now.getTime();
 
   if (current && current.officialId === officialId) {
+    const laterTerm =
+      future &&
+      termStart !== null &&
+      (current.termStart === null || termStart.getTime() > current.termStart.getTime()) &&
+      !sameDay(current.termStart, termStart);
+    if (laterTerm) {
+      // Re-elected incumbent: keep the current term and store the next one as waiting.
+      const incoming = await db.officeTerm.findFirst({
+        where: { officeId, officialId, isCurrent: false, termStart },
+      });
+      let changed = false;
+      if (!incoming) {
+        await db.officeTerm.create({
+          data: { officeId, officialId, status, isCurrent: false, termStart, termEnd },
+        });
+        changed = true;
+      } else if (!sameDay(incoming.termEnd, termEnd) || incoming.status !== status) {
+        await db.officeTerm.update({ where: { id: incoming.id }, data: { status, termEnd } });
+        changed = true;
+      }
+      if (!current.termEnd || current.termEnd.getTime() > termStart.getTime()) {
+        await db.officeTerm.update({ where: { id: current.id }, data: { termEnd: termStart } });
+        changed = true;
+      }
+      return changed;
+    }
     const sameStart = termStart === null || sameDay(current.termStart, termStart);
     const sameEnd = termEnd === null || sameDay(current.termEnd, termEnd);
     if (sameStart && sameEnd && current.status === status) return false;
