@@ -1,0 +1,69 @@
+{
+  "verifiedAt": "2026-12-24",
+  "institutions": [
+    {
+      "slug": "us-executive-branch",
+      "name": "Executive Branch",
+      "shortName": "Executive Branch",
+      "level": "FEDERAL",
+      "jurisdiction": { "type": "NATION", "geoid": "US" },
+      "kind": "Executive Office",
+      "branch": "EXECUTIVE",
+      "description": "The President, the Vice President and the Cabinet. They carry out federal law and run the federal departments and agencies.",
+      "representation": "Nationwide & Appointed",
+      "partisan": true,
+      "website": "https://www.whitehouse.gov/",
+      "sourceUrl": "https://www.whitehouse.gov/",
+      "displayOrder": 10,
+      "links": [{ "jurisdictionType": "NATION", "exclude": "\\b(Justice)\\b" }]
+    },
+    {
+      "slug": "us-senate",
+      "name": "United States Senate",
+      "shortName": "U.S. Senate",
+      "level": "FEDERAL",
+      "jurisdiction": { "type": "NATION", "geoid": "US" },
+      "kind": "Legislative Body",
+      "branch": "LEGISLATIVE",
+      "description": "The upper chamber of Congress. Each state elects two senators to six-year terms; the Senate passes federal laws and confirms the President's nominees.",
+      "representation": "Statewide",
+      "partisan": true,
+      "website": "https://www.senate.gov/",
+      "sourceUrl": "https://www.senate.gov/",
+      "displayOrder": 20,
+      "links": [{ "jurisdictionType": "STATE", "officeName": "^United States Senator\\b" }]
+    },
+    {
+      "slug": "us-house",
+      "name": "United States House of Representatives",
+      "shortName": "U.S. House",
+      "level": "FEDERAL",
+      "jurisdiction": { "type": "NATION", "geoid": "US" },
+      "kind": "Legislative Body",
+      "branch": "LEGISLATIVE",
+      "description": "The lower chamber of Congress. Members are elected by district to two-year terms and pass federal laws and the federal budget.",
+      "representation": "District",
+      "partisan": true,
+      "website": "https://www.house.gov/",
+      "sourceUrl": "https://www.house.gov/",
+      "displayOrder": 30,
+      "links": [{ "jurisdictionType": "CONGRESSIONAL_DISTRICT" }]
+    },
+    {
+      "slug": "us-supreme-court",
+      "name": "Supreme Court of the United States",
+      "shortName": "U.S. Supreme Court",
+      "level": "FEDERAL",
+      "jurisdiction": { "type": "NATION", "geoid": "US" },
+      "kind": "Court",
+      "branch": "JUDICIAL",
+      "description": "The highest court in the United States. Justices are nominated by the President, confirmed by the Senate, and decide cases about the Constitution and federal law.",
+      "representation": "Appointed",
+      "partisan": false,
+      "website": "https://www.supremecourt.gov/",
+      "sourceUrl": "https://www.supremecourt.gov/",
+      "displayOrder": 40,
+      "links": [{ "jurisdictionType": "NATION", "officeName": "\\bJustice\\b" }]
+    }
+  ]
+}

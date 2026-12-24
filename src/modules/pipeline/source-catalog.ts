@@ -132,6 +132,68 @@ export function sourceCatalog(tigerYear = DEFAULT_TIGER_YEAR): SourceSeed[] {
   ];
 }
 
+const boundaryFileSchema = z
+  .object({
+    name: z.string().trim().min(2).max(150),
+    publisher: z.string().trim().min(2).max(150),
+    url: https,
+    termsUrl: https,
+    method: z.literal('BULK'),
+    schedule: z.enum(['DAILY', 'WEEKLY', 'MONTHLY', 'QUARTERLY', 'ON_DEMAND']),
+    freshnessDays: z.number().int().min(1).max(3650),
+    levels: z.array(z.enum(LEVELS)).min(1).max(6),
+    collectorKey: z.literal('arcgis.boundaries'),
+    config: z
+      .object({
+        layerUrl: https,
+        state: z.string().trim().length(2),
+        county: z.string().trim().min(1).max(80),
+        jurisdictionGeoid: z.string().trim().regex(/^\d{5}$/),
+        jurisdictionType: z.enum(['COUNTY_COUNCIL_DISTRICT', 'SCHOOL_BOARD_DISTRICT', 'SPECIAL_DISTRICT']),
+        districtField: z.string().trim().regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/),
+        namePrefix: z.string().trim().min(2).max(80),
+        boundaryVintage: z.string().trim().min(2).max(20),
+        allowedHosts: z.array(z.string().trim().min(1).max(253)).min(1).max(5),
+      })
+      .strict(),
+  })
+  .strict();
+
+/** A district boundary layer file in data/boundary-sources (collector arcgis.boundaries). */
+export function parseBoundarySourceFile(text: string, filename: string): SourceSeed {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text) as unknown;
+  } catch {
+    throw new Error(`Invalid boundary source file: ${filename}`);
+  }
+  const result = boundaryFileSchema.safeParse(parsed);
+  if (!result.success) throw new Error(`Invalid boundary source file: ${filename}`);
+  const row = result.data;
+  return {
+    name: row.name,
+    publisher: row.publisher,
+    url: row.url,
+    termsUrl: row.termsUrl,
+    method: row.method,
+    schedule: row.schedule,
+    freshnessDays: row.freshnessDays,
+    levels: row.levels,
+    collectorKey: row.collectorKey,
+    config: {
+      urls: [row.config.layerUrl],
+      state: row.config.state.toUpperCase(),
+      county: row.config.county,
+      jurisdictionGeoid: row.config.jurisdictionGeoid,
+      jurisdictionType: row.config.jurisdictionType,
+      districtField: row.config.districtField,
+      namePrefix: row.config.namePrefix,
+      boundaryVintage: row.config.boundaryVintage,
+      allowedHosts: row.config.allowedHosts,
+    },
+  };
+}
+
 export function parsePageSourceFile(text: string, filename: string): SourceSeed {
   let parsed: unknown;
   try {

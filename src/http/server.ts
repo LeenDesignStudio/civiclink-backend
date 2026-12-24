@@ -32,6 +32,7 @@ import { maskError, requestAls } from '../graphql/errors.js';
 import { schema } from '../graphql/schema.js';
 import type { AppServices } from '../app/services.js';
 import { registerCmsMediaRoute } from './routes/cms-media.js';
+import { registerProfilePhotoRoutes } from './routes/profile-photo.js';
 import { registerHealthRoutes, type Readiness } from './routes/health.js';
 
 /** GraphiQL loads an inline script, Monaco workers, and assets from unpkg. API responses keep the strict Helmet policy. */
@@ -224,6 +225,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
 
   registerHealthRoutes(app, deps.readiness);
   registerCmsMediaRoute(app, deps);
+  registerProfilePhotoRoutes(app, deps);
 
   const stripe = new Stripe(env.STRIPE_SECRET_KEY);
   app.post('/webhooks/stripe', async (request, reply) => {

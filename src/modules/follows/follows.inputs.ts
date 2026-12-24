@@ -13,6 +13,18 @@ export const unfollowSchema = z
   })
   .strict();
 
+export const institutionFollowSchema = z
+  .object({
+    institutionId: z.uuid(),
+  })
+  .strict();
+
+export const districtFollowSchema = z
+  .object({
+    placeId: z.uuid(),
+  })
+  .strict();
+
 export const followsQuerySchema = z
   .object({
     first: z.number().int().optional(),

@@ -32,6 +32,14 @@ export interface SourceConfig {
    * `item` holds one `photo` and a `caption` naming the person ("Councilmember Kate Fulton").
    */
   photoPage?: { url: string; item: Selector; caption: Selector; photo: Selector };
+  /** arcgis.boundaries: the district type the layer holds (COUNTY_COUNCIL_DISTRICT, ...). */
+  jurisdictionType?: string;
+  /** arcgis.boundaries: the attribute holding the district number. */
+  districtField?: string;
+  /** arcgis.boundaries: "Council District" gives "Council District 4". */
+  namePrefix?: string;
+  /** arcgis.boundaries: stored as the boundary vintage, such as "2022". */
+  boundaryVintage?: string;
 }
 
 export interface PageSelectors {

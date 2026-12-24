@@ -1,0 +1,744 @@
+{
+  "verifiedAt": "2026-12-24",
+  "source": {
+    "name": "Maryland Manual On-Line",
+    "publisher": "Maryland State Archives",
+    "url": "https://msa.maryland.gov/msa/mdmanual/html/mmtoc.html"
+  },
+  "institutions": [
+    {
+      "slug": "md-montgomery-county-executive",
+      "name": "Office of the County Executive",
+      "shortName": "County Executive",
+      "level": "COUNTY",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "kind": "Executive Office",
+      "branch": "EXECUTIVE",
+      "description": "Montgomery County's chief executive. The county executive runs county departments, proposes the county budget, and signs or vetoes bills passed by the County Council.",
+      "representation": "Countywide",
+      "partisan": true,
+      "website": "https://www.montgomerycountymd.gov/exec/",
+      "phone": "(240) 777-2550",
+      "links": [
+        {
+          "jurisdictionType": "COUNTY",
+          "geoid": "24031",
+          "officeName": "^County Executive$"
+        }
+      ],
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "displayOrder": 10
+    },
+    {
+      "slug": "md-montgomery-county-council",
+      "name": "Montgomery County Council",
+      "shortName": "County Council",
+      "level": "COUNTY",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "kind": "Legislative Body",
+      "branch": "LEGISLATIVE",
+      "description": "The county's legislature. Eleven councilmembers, four elected countywide and seven by district, pass county laws, adopt the budget, and decide land use.",
+      "representation": "At-large & District",
+      "partisan": true,
+      "website": "https://www.montgomerycountymd.gov/council/",
+      "participation": "Meetings & Hearings",
+      "meetingsUrl": "https://www.montgomerycountymd.gov/council/calendar.html",
+      "sourceUrl": "https://www.montgomerycountymd.gov/government/legislative-branch/county-council/councilmembers",
+      "links": [
+        {
+          "jurisdictionType": "COUNTY",
+          "geoid": "24031",
+          "officeName": "^Councilmember\\b"
+        },
+        {
+          "jurisdictionType": "COUNTY_COUNCIL_DISTRICT",
+          "geoidPrefix": "24031-CC",
+          "officeName": "^Councilmember\\b"
+        }
+      ],
+      "displayOrder": 20
+    },
+    {
+      "slug": "md-montgomery-states-attorney",
+      "name": "Office of the State's Attorney for Montgomery County",
+      "shortName": "State's Attorney",
+      "level": "COUNTY",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "kind": "Executive Office",
+      "branch": "OTHER",
+      "description": "Prosecutes crimes in Montgomery County on behalf of the State of Maryland. The State's Attorney is elected countywide.",
+      "representation": "Countywide",
+      "partisan": true,
+      "website": "https://www.montgomerycountymd.gov/states-attorneys-office",
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "displayOrder": 30
+    },
+    {
+      "slug": "md-montgomery-sheriff",
+      "name": "Montgomery County Sheriff's Office",
+      "shortName": "Sheriff",
+      "level": "COUNTY",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "kind": "Agency",
+      "branch": "OTHER",
+      "description": "The sheriff's office serves the courts in Montgomery County. The sheriff is elected countywide.",
+      "representation": "Countywide",
+      "partisan": true,
+      "website": "https://www.montgomerycountymd.gov/sheriffs-office",
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "displayOrder": 31
+    },
+    {
+      "slug": "md-montgomery-county-attorney",
+      "name": "Office of the County Attorney",
+      "shortName": "County Attorney",
+      "level": "COUNTY",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "kind": "Agency",
+      "branch": "ADMINISTRATIVE",
+      "description": "The county government's lawyers: they advise county agencies and represent the county in court.",
+      "representation": "Appointed",
+      "website": "https://www.montgomerycountymd.gov/office-county-attorney",
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "displayOrder": 40
+    },
+    {
+      "slug": "md-montgomery-finance",
+      "name": "Department of Finance",
+      "shortName": "Finance",
+      "level": "COUNTY",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "kind": "Agency",
+      "branch": "ADMINISTRATIVE",
+      "description": "Manages the county's money, tax collection and borrowing.",
+      "representation": "Appointed",
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "displayOrder": 41
+    },
+    {
+      "slug": "md-montgomery-general-services",
+      "name": "Department of General Services",
+      "shortName": "General Services",
+      "level": "COUNTY",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "kind": "Agency",
+      "branch": "ADMINISTRATIVE",
+      "description": "Builds, maintains and runs county buildings, vehicles and purchasing support.",
+      "representation": "Appointed",
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "displayOrder": 42
+    },
+    {
+      "slug": "md-montgomery-tebs",
+      "name": "Department of Technology & Enterprise Business Solutions",
+      "shortName": "Technology",
+      "level": "COUNTY",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "kind": "Agency",
+      "branch": "ADMINISTRATIVE",
+      "description": "Runs the county government's technology, networks and digital services.",
+      "representation": "Appointed",
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "displayOrder": 43
+    },
+    {
+      "slug": "md-montgomery-hhs",
+      "name": "Department of Health & Human Services",
+      "shortName": "Health & Human Services",
+      "level": "COUNTY",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "kind": "Agency",
+      "branch": "ADMINISTRATIVE",
+      "description": "Runs the county's public health, behavioral health, and social services programs.",
+      "representation": "Appointed",
+      "website": "https://www.montgomerycountymd.gov/department-health-human-services",
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "displayOrder": 44
+    },
+    {
+      "slug": "md-montgomery-libraries",
+      "name": "Department of Public Libraries",
+      "shortName": "Public Libraries",
+      "level": "COUNTY",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "kind": "Agency",
+      "branch": "ADMINISTRATIVE",
+      "description": "Runs Montgomery County's public library branches and programs.",
+      "representation": "Appointed",
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "displayOrder": 45
+    },
+    {
+      "slug": "md-montgomery-dep",
+      "name": "Department of Environmental Protection",
+      "shortName": "Environmental Protection",
+      "level": "COUNTY",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "kind": "Agency",
+      "branch": "ADMINISTRATIVE",
+      "description": "Protects the county's air, water and land and runs recycling and solid waste programs.",
+      "representation": "Appointed",
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "displayOrder": 46
+    },
+    {
+      "slug": "md-montgomery-dhca",
+      "name": "Department of Housing & Community Affairs",
+      "shortName": "Housing & Community Affairs",
+      "level": "COUNTY",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "kind": "Agency",
+      "branch": "ADMINISTRATIVE",
+      "description": "Works on affordable housing, landlord-tenant matters and housing code enforcement.",
+      "representation": "Appointed",
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "displayOrder": 47
+    },
+    {
+      "slug": "md-montgomery-dps",
+      "name": "Department of Permitting Services",
+      "shortName": "Permitting Services",
+      "level": "COUNTY",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "kind": "Agency",
+      "branch": "ADMINISTRATIVE",
+      "description": "Issues building, land-use and related permits and inspects construction.",
+      "representation": "Appointed",
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "displayOrder": 48
+    },
+    {
+      "slug": "md-montgomery-correction",
+      "name": "Department of Correction & Rehabilitation",
+      "shortName": "Correction & Rehabilitation",
+      "level": "COUNTY",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "kind": "Agency",
+      "branch": "ADMINISTRATIVE",
+      "description": "Runs the county's correctional and pre-release facilities.",
+      "representation": "Appointed",
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "displayOrder": 49
+    },
+    {
+      "slug": "md-montgomery-oemhs",
+      "name": "Office of Emergency Management & Homeland Security",
+      "shortName": "Emergency Management",
+      "level": "COUNTY",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "kind": "Agency",
+      "branch": "ADMINISTRATIVE",
+      "description": "Plans for, and coordinates the county's response to, emergencies and disasters.",
+      "representation": "Appointed",
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "displayOrder": 50
+    },
+    {
+      "slug": "md-montgomery-fire",
+      "name": "Department of Fire & Rescue Service",
+      "shortName": "Fire & Rescue",
+      "level": "COUNTY",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "kind": "Agency",
+      "branch": "ADMINISTRATIVE",
+      "description": "Provides fire, rescue and emergency medical services across the county.",
+      "representation": "Appointed",
+      "website": "https://www.montgomerycountymd.gov/montgomery-county-fire-rescue-service",
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "displayOrder": 51
+    },
+    {
+      "slug": "md-montgomery-police",
+      "name": "Department of Police",
+      "shortName": "Police",
+      "level": "COUNTY",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "kind": "Agency",
+      "branch": "ADMINISTRATIVE",
+      "description": "The county police department.",
+      "representation": "Appointed",
+      "website": "https://www.montgomerycountymd.gov/montgomery-county-police-department",
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "displayOrder": 52
+    },
+    {
+      "slug": "md-montgomery-recreation",
+      "name": "Department of Recreation",
+      "shortName": "Recreation",
+      "level": "COUNTY",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "kind": "Agency",
+      "branch": "ADMINISTRATIVE",
+      "description": "Runs county recreation centers, aquatics and programs.",
+      "representation": "Appointed",
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "displayOrder": 53
+    },
+    {
+      "slug": "md-montgomery-transportation",
+      "name": "Department of Transportation",
+      "shortName": "Transportation",
+      "level": "COUNTY",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "kind": "Agency",
+      "branch": "ADMINISTRATIVE",
+      "description": "Maintains county roads and runs Ride On bus service and parking.",
+      "representation": "Appointed",
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "displayOrder": 54
+    },
+    {
+      "slug": "md-montgomery-ethics-commission",
+      "name": "Ethics Commission",
+      "shortName": "Ethics Commission",
+      "level": "COUNTY",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "kind": "Board",
+      "branch": "OTHER",
+      "description": "Administers the county's public ethics law, including financial disclosure and lobbying rules.",
+      "representation": "Appointed",
+      "website": "https://www.montgomerycountymd.gov/ethics-commission",
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "displayOrder": 55
+    },
+    {
+      "slug": "md-montgomery-police-accountability-board",
+      "name": "Police Accountability Board",
+      "shortName": "Police Accountability Board",
+      "level": "COUNTY",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "kind": "Board",
+      "branch": "OTHER",
+      "description": "Reviews matters involving police accountability and advises the county on policing policy.",
+      "representation": "Appointed",
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "displayOrder": 56
+    }
+  ],
+  "offices": [
+    {
+      "institution": "md-montgomery-county-executive",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "name": "Chief Administrative Officer",
+      "selectionMethod": "APPOINTED",
+      "officeType": "APPOINTED",
+      "constituencyType": "APPOINTED",
+      "branch": "OTHER",
+      "displayOrder": 11,
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "holder": {
+        "fullName": "Richard S. Madaleno, Jr.",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "md-montgomery-states-attorney",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "name": "State's Attorney",
+      "selectionMethod": "ELECTED",
+      "officeType": "ELECTED",
+      "constituencyType": "AT_LARGE",
+      "branch": "OTHER",
+      "displayOrder": 30,
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "holder": {
+        "fullName": "John J. McCarthy",
+        "termStatus": "ELECTED",
+        "party": "Democratic"
+      }
+    },
+    {
+      "institution": "md-montgomery-sheriff",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "name": "Sheriff",
+      "selectionMethod": "ELECTED",
+      "officeType": "ELECTED",
+      "constituencyType": "AT_LARGE",
+      "branch": "OTHER",
+      "displayOrder": 31,
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "holder": {
+        "fullName": "Maxwell C. Uy",
+        "termStatus": "ELECTED"
+      }
+    },
+    {
+      "institution": "md-montgomery-county-attorney",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "name": "County Attorney",
+      "selectionMethod": "APPOINTED",
+      "officeType": "DEPARTMENT",
+      "constituencyType": "APPOINTED",
+      "branch": "OTHER",
+      "displayOrder": 40,
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "holder": {
+        "fullName": "John P. Markovs",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "md-montgomery-finance",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "name": "Director, Department of Finance",
+      "selectionMethod": "APPOINTED",
+      "officeType": "DEPARTMENT",
+      "constituencyType": "APPOINTED",
+      "branch": "OTHER",
+      "displayOrder": 41,
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "holder": {
+        "fullName": "Michael J. Coveyou",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "md-montgomery-general-services",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "name": "Director, Department of General Services",
+      "selectionMethod": "APPOINTED",
+      "officeType": "DEPARTMENT",
+      "constituencyType": "APPOINTED",
+      "branch": "OTHER",
+      "displayOrder": 42,
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "holder": {
+        "fullName": "David E. Dise",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "md-montgomery-tebs",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "name": "Chief Information Officer, Department of Technology & Enterprise Business Solutions",
+      "selectionMethod": "APPOINTED",
+      "officeType": "DEPARTMENT",
+      "constituencyType": "APPOINTED",
+      "branch": "OTHER",
+      "displayOrder": 43,
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "holder": {
+        "fullName": "Gail M. Roper",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "md-montgomery-hhs",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "name": "Director, Department of Health & Human Services",
+      "selectionMethod": "APPOINTED",
+      "officeType": "DEPARTMENT",
+      "constituencyType": "APPOINTED",
+      "branch": "OTHER",
+      "displayOrder": 44,
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "holder": {
+        "fullName": "James C. Bridgers, Jr.",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "md-montgomery-libraries",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "name": "Director, Department of Public Libraries",
+      "selectionMethod": "APPOINTED",
+      "officeType": "DEPARTMENT",
+      "constituencyType": "APPOINTED",
+      "branch": "OTHER",
+      "displayOrder": 45,
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "holder": {
+        "fullName": "Darcell M. Graham",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "md-montgomery-dep",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "name": "Director, Department of Environmental Protection",
+      "selectionMethod": "APPOINTED",
+      "officeType": "DEPARTMENT",
+      "constituencyType": "APPOINTED",
+      "branch": "OTHER",
+      "displayOrder": 46,
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "holder": {
+        "fullName": "Jon Monger",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "md-montgomery-dhca",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "name": "Director, Department of Housing & Community Affairs",
+      "selectionMethod": "APPOINTED",
+      "officeType": "DEPARTMENT",
+      "constituencyType": "APPOINTED",
+      "branch": "OTHER",
+      "displayOrder": 47,
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "holder": {
+        "fullName": "Scott A. Bruton",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "md-montgomery-dps",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "name": "Director, Department of Permitting Services",
+      "selectionMethod": "APPOINTED",
+      "officeType": "DEPARTMENT",
+      "constituencyType": "APPOINTED",
+      "branch": "OTHER",
+      "displayOrder": 48,
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "holder": {
+        "fullName": "Rabbiah (Robbie) Sabbakhan",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "md-montgomery-correction",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "name": "Director, Department of Correction & Rehabilitation",
+      "selectionMethod": "APPOINTED",
+      "officeType": "DEPARTMENT",
+      "constituencyType": "APPOINTED",
+      "branch": "OTHER",
+      "displayOrder": 49,
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "holder": {
+        "fullName": "Benjamin Stevenson",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "md-montgomery-oemhs",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "name": "Director, Office of Emergency Management & Homeland Security",
+      "selectionMethod": "APPOINTED",
+      "officeType": "DEPARTMENT",
+      "constituencyType": "APPOINTED",
+      "branch": "OTHER",
+      "displayOrder": 50,
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "holder": {
+        "fullName": "Luke J. Hodgson",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "md-montgomery-fire",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "name": "Chief, Department of Fire & Rescue Service",
+      "selectionMethod": "APPOINTED",
+      "officeType": "DEPARTMENT",
+      "constituencyType": "APPOINTED",
+      "branch": "OTHER",
+      "displayOrder": 51,
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "holder": {
+        "fullName": "Corey A. Smedley",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "md-montgomery-police",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "name": "Chief, Department of Police",
+      "selectionMethod": "APPOINTED",
+      "officeType": "DEPARTMENT",
+      "constituencyType": "APPOINTED",
+      "branch": "OTHER",
+      "displayOrder": 52,
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "holder": {
+        "fullName": "Darren E. Francke",
+        "termStatus": "ACTING"
+      }
+    },
+    {
+      "institution": "md-montgomery-recreation",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "name": "Director, Department of Recreation",
+      "selectionMethod": "APPOINTED",
+      "officeType": "DEPARTMENT",
+      "constituencyType": "APPOINTED",
+      "branch": "OTHER",
+      "displayOrder": 53,
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "holder": {
+        "fullName": "Gabriel I. Albornoz",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "md-montgomery-transportation",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "name": "Director, Department of Transportation",
+      "selectionMethod": "APPOINTED",
+      "officeType": "DEPARTMENT",
+      "constituencyType": "APPOINTED",
+      "branch": "OTHER",
+      "displayOrder": 54,
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "holder": {
+        "fullName": "Christopher R. Conklin",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "md-montgomery-ethics-commission",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "name": "Chair, Ethics Commission",
+      "selectionMethod": "APPOINTED",
+      "officeType": "COMMISSION",
+      "constituencyType": "APPOINTED",
+      "branch": "OTHER",
+      "displayOrder": 55,
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "holder": {
+        "fullName": "Elizabeth K. Kellar",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "md-montgomery-police-accountability-board",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "name": "Chair, Police Accountability Board",
+      "selectionMethod": "APPOINTED",
+      "officeType": "COMMISSION",
+      "constituencyType": "APPOINTED",
+      "branch": "OTHER",
+      "displayOrder": 56,
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "holder": {
+        "fullName": "Paul L. Walker, Sr.",
+        "termStatus": "APPOINTED"
+      }
+    }
+  ]
+}

@@ -46,6 +46,16 @@ export interface NewSavedLocation {
   resolvedAt: Date;
 }
 
+/** A saved location re-resolved from a new lookup: everything but its label and name. */
+export interface SavedLocationAddress {
+  displayAddress: string;
+  normalizedAddress: string;
+  geocodePrecision: string | null;
+  jurisdictionIds: string[];
+  confidence: Confidence;
+  resolvedAt: Date;
+}
+
 export interface SavedLocationPatch {
   label: LocationLabel;
   customName: string | null;
@@ -62,4 +72,6 @@ export interface LocationsRepo {
   markDefault(userId: string, id: string, tx?: unknown): Promise<SavedLocationDto | null>;
   deleteOwned(userId: string, id: string, tx?: unknown): Promise<boolean>;
   promoteNewest(userId: string, tx?: unknown): Promise<SavedLocationDto | null>;
+  findDefault(userId: string, tx?: unknown): Promise<SavedLocationDto | null>;
+  replaceAddress(userId: string, id: string, address: SavedLocationAddress, tx?: unknown): Promise<SavedLocationDto | null>;
 }

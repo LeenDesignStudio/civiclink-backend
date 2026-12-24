@@ -1,4 +1,4 @@
-import type { FollowDto } from './follows.dto.js';
+import type { FollowDto, FollowedInstitution } from './follows.dto.js';
 
 /** See Locations `TxRunner`. Production `withTx` uses Serializable isolation. */
 export type TxRunner = <T>(
@@ -25,4 +25,10 @@ export interface FollowsRepo {
   insert(row: NewFollow, tx?: unknown): Promise<FollowDto>;
   deleteByUserOffice(userId: string, officeId: string): Promise<boolean>;
   listOwned(userId: string, page: FollowPage): Promise<FollowDto[]>;
+  /** Institution follows. Optional so stores written before institutions keep compiling. */
+  findActiveInstitution?(institutionId: string): Promise<FollowedInstitution['institution'] | null>;
+  findByUserInstitution?(userId: string, institutionId: string, tx?: unknown): Promise<FollowedInstitution | null>;
+  insertInstitution?(userId: string, institutionId: string, tx?: unknown): Promise<FollowedInstitution>;
+  deleteByUserInstitution?(userId: string, institutionId: string): Promise<boolean>;
+  listInstitutions?(userId: string): Promise<FollowedInstitution[]>;
 }

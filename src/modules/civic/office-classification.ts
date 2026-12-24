@@ -102,3 +102,73 @@ export function seatStatus(input: {
 export function officeTitle(name: string): string {
   return name.replace(/\s*\(Seat \d+\)$/i, '').replace(/,\s*Seat \d+$/i, '').trim() || name;
 }
+
+export const CONSTITUENCY_TYPES = ['NATIONWIDE', 'STATEWIDE', 'AT_LARGE', 'DISTRICT', 'APPOINTED'] as const;
+export type ConstituencyType = (typeof CONSTITUENCY_TYPES)[number];
+
+const DISTRICT_TYPES: ReadonlySet<JurisdictionType> = new Set([
+  'CONGRESSIONAL_DISTRICT',
+  'STATE_SENATE_DISTRICT',
+  'STATE_HOUSE_DISTRICT',
+  'COUNTY_COUNCIL_DISTRICT',
+  'SCHOOL_BOARD_DISTRICT',
+  'WARD',
+]);
+
+/** "Councilmember, District 3" and "Board of Education Member, District 2": a seat for one district. */
+const DISTRICT_SEAT = /\bDistrict\s+([0-9]{1,3}[A-Z]?)\b/;
+
+/**
+ * Who chooses the holder, seen from a resident. Appointed offices (the Maryland Treasurer, chosen
+ * by the General Assembly, and judges, appointed and then retained by voters) are APPOINTED. Elected
+ * offices are NATIONWIDE, STATEWIDE, DISTRICT (a district of the place) or AT_LARGE (the whole county,
+ * city, school system or special district votes).
+ */
+export function deriveConstituency(office: {
+  name: string;
+  selectionMethod: 'ELECTED' | 'APPOINTED';
+  jurisdiction: { type: JurisdictionType };
+}): ConstituencyType {
+  if (office.selectionMethod === 'APPOINTED') return 'APPOINTED';
+  const type = office.jurisdiction.type;
+  if (type === 'NATION') return 'NATIONWIDE';
+  if (type === 'STATE') return 'STATEWIDE';
+  if (DISTRICT_TYPES.has(type)) return 'DISTRICT';
+  if (DISTRICT_SEAT.test(office.name)) return 'DISTRICT';
+  return 'AT_LARGE';
+}
+
+/** The district number in a seat name ("Councilmember, District 3" is "3"). */
+export function districtSeat(name: string): string | null {
+  return DISTRICT_SEAT.exec(name)?.[1] ?? null;
+}
+
+export const PARTY_AFFILIATIONS = [
+  'DEMOCRATIC',
+  'REPUBLICAN',
+  'INDEPENDENT',
+  'NONPARTISAN',
+  'NO_PARTY_AFFILIATION',
+  'OTHER',
+  'UNKNOWN',
+] as const;
+export type PartyAffiliation = (typeof PARTY_AFFILIATIONS)[number];
+
+/**
+ * The holder's party as one value, keeping apart what a free-text party blurs:
+ * INDEPENDENT (runs as an independent), NONPARTISAN (the seat is filled without party labels),
+ * NO_PARTY_AFFILIATION (registered without a party: "unaffiliated", "unenrolled", "no party"), and
+ * UNKNOWN (CivicLink has no party on record for a partisan or unrecorded seat). Fusion tickets
+ * ("Democratic/Working Families", "Democratic-Farmer-Labor") count as the major party first named.
+ */
+export function partyAffiliation(party: string | null, partisanSeat: boolean | null): PartyAffiliation {
+  const text = party?.trim().toLowerCase() ?? '';
+  if (!text) return partisanSeat === false ? 'NONPARTISAN' : 'UNKNOWN';
+  if (/^democrat/.test(text)) return 'DEMOCRATIC';
+  if (/^republican/.test(text)) return 'REPUBLICAN';
+  if (/^non-?partisan/.test(text)) return 'NONPARTISAN';
+  if (/^(no party|unaffiliated|unenrolled|declined?|none\b)/.test(text)) return 'NO_PARTY_AFFILIATION';
+  if (/^independent\b/.test(text) && !/independence/.test(text)) return 'INDEPENDENT';
+  if (text === 'unknown') return 'UNKNOWN';
+  return 'OTHER';
+}

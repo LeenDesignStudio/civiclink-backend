@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { GovernmentStore } from '../src/modules/institutions/government-store.js';
 import { createPrisma, postgresMessage, prisma, withTx } from '../src/db/prisma.js';
 import { env } from '../src/config/env.js';
 import { isAppError } from '../src/lib/errors.js';
@@ -67,6 +68,7 @@ function pipelineService(): PipelineService {
     pace: createRequestPacer(1000),
     convertZip: convertTigerZip,
     withTx: (fn) => withTx((tx) => fn(tx), { client: db }),
+    afterRun: () => new GovernmentStore(db).afterPipelineRun(new Date()),
   });
 }
 

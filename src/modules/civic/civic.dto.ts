@@ -38,7 +38,13 @@ export type TermStatus = (typeof TERM_STATUSES)[number];
 export const COVERAGE_VALUES = ['COVERED', 'PARTIAL', 'NONE'] as const;
 export type Coverage = (typeof COVERAGE_VALUES)[number];
 
-import type { OfficeBranch, OfficeRepresentation, OfficeSeatStatus } from './office-classification.js';
+import type {
+  ConstituencyType,
+  OfficeBranch,
+  OfficeRepresentation,
+  OfficeSeatStatus,
+  PartyAffiliation,
+} from './office-classification.js';
 
 export interface SourceRef {
   name: string;
@@ -85,6 +91,25 @@ export interface CurrentHolderDto extends OfficialBioDto {
   termStart: Date | null;
   termEnd: Date | null;
   electedYear: number | null;
+  /** The party as one value: see partyAffiliation in office-classification. */
+  partyAffiliation?: PartyAffiliation;
+  /** Where this person stands in the seat's transition. */
+  tenure?: HolderTenure;
+}
+
+/**
+ * CURRENT: holds the seat. OUTGOING: holds it until a successor's term begins. ELECT: won or was
+ * named, term not begun. ACTING: serves temporarily.
+ */
+export type HolderTenure = 'CURRENT' | 'OUTGOING' | 'ELECT' | 'ACTING';
+
+/** The body or office an office's seat belongs to, as offices carry it. */
+export interface OfficeInstitutionRef {
+  id: string;
+  slug: string;
+  name: string;
+  shortName: string | null;
+  partisan: boolean | null;
 }
 
 export interface JurisdictionRef {
@@ -132,6 +157,13 @@ export interface OfficeProfile {
   /** The record's own page at the source, else the source's home page. */
   sourceUrl: string;
   lastVerifiedAt: Date;
+  /** The institution the seat belongs to; null until linked. */
+  institutionId?: string | null;
+  constituencyType?: ConstituencyType;
+  /** "House of Delegates — District 17" for a seat that represents one district; else null. */
+  districtLabel?: string | null;
+  /** Someone who won or was named to the seat and whose term has not begun. */
+  officialElect?: CurrentHolderDto | null;
 }
 
 export interface OfficialProfile extends OfficialBioDto {
@@ -226,6 +258,11 @@ export interface OfficeRecord {
   nextElection?: Date | null;
   lastVerifiedAt?: Date | null;
   sourceRecordUrl?: string | null;
+  institution?: OfficeInstitutionRef | null;
+  /** Set by an admin or a curated seed; null means derive it. */
+  constituencyType?: ConstituencyType | null;
+  /** A term not yet current: an official-elect, or a successor whose term began before the pipeline moved it. */
+  incomingTerm?: OfficeRecord['currentTerm'];
   currentTerm: {
     status: TermStatus;
     termStart: Date | null;
@@ -501,8 +538,15 @@ export interface DistrictBoundaryRecord {
   effectiveDate: Date | null;
 }
 
+/** LOW for overview maps, MEDIUM (the default) for a district view, HIGH for close zoom. */
+export const BOUNDARY_DETAILS = ['LOW', 'MEDIUM', 'HIGH'] as const;
+export type BoundaryDetail = (typeof BOUNDARY_DETAILS)[number];
+
 export interface DistrictBoundary extends DistrictBoundaryRecord {
   layer: MapLayer | null;
+  detail?: BoundaryDetail;
+  /** District card details, attached by the GraphQL layer. */
+  details?: import('../districts/districts.dto.js').PlaceDetails | null;
 }
 
 export interface CongressLeaderRecord {

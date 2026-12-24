@@ -15,6 +15,7 @@ export const RATE_CLASSES = [
   'admin',
   'alert_send',
   'test_notification',
+  'map_point',
 ] as const;
 
 export type RateClass = (typeof RATE_CLASSES)[number];
@@ -38,6 +39,8 @@ const WINDOWS: Record<RateClass, { points: number; duration: number }> = {
   admin: { points: 300, duration: 60 },
   alert_send: { points: 10, duration: 3600 },
   test_notification: { points: 3, duration: 3600 },
+  // Clicking the map to pick a district: one read per click, no geocoder cost.
+  map_point: { points: 120, duration: 600 },
 };
 
 /** Auth uses env overrides. Development defaults are looser than test, staging, and production. */
@@ -69,6 +72,11 @@ export const OPERATION_RATES: Record<string, RateClass> = {
   deleteSavedLocation: 'mutation',
   follow: 'mutation',
   unfollow: 'mutation',
+  followInstitution: 'mutation',
+  unfollowInstitution: 'mutation',
+  followDistrict: 'mutation',
+  unfollowDistrict: 'mutation',
+  districtsAtPoint: 'map_point',
   markNotificationsRead: 'mutation',
   deleteNotification: 'mutation',
   updateNotificationPreference: 'mutation',

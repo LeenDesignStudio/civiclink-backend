@@ -1,0 +1,20 @@
+{
+  "kind": "MUNICIPALITIES_BY_NAME",
+  "state": "MD",
+  "source": {
+    "name": "Maryland Municipal Boundaries (Maryland Department of Planning)",
+    "publisher": "Maryland Department of Planning",
+    "url": "https://mdgeodata.md.gov/imap/rest/services/Boundaries/MD_PoliticalBoundaries/FeatureServer/5",
+    "termsUrl": "https://imap.maryland.gov/",
+    "boundaryPriority": 10
+  },
+  "layerUrl": "https://mdgeodata.md.gov/imap/rest/services/Boundaries/MD_PoliticalBoundaries/FeatureServer/5",
+  "nameField": "MUN_NAME",
+  "dateField": "ANNEXATION_DATE",
+  "vintagePrefix": "MDP",
+  "allowedHosts": [
+    "mdgeodata.md.gov",
+    "geodata.md.gov"
+  ],
+  "undatedOnOrBefore": "1997-01-01"
+}

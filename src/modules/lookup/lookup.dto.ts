@@ -1,4 +1,6 @@
+import type { PlaceDetails } from '../districts/districts.dto.js';
 import { z } from 'zod';
+import type { GovernmentInstitutionDto } from '../institutions/institutions.dto.js';
 import {
   GOV_LEVELS,
   JURISDICTION_TYPES,
@@ -9,6 +11,7 @@ import {
   type ServicePreview,
 } from '../civic/civic.dto.js';
 import type { DistrictKind, MatchStatus } from './district-match.js';
+import { PRECISIONS, type Precision } from './clients/geocoder.js';
 
 export const CONFIDENCE_VALUES = ['EXACT', 'LIKELY', 'MULTIPLE', 'UNRESOLVED'] as const;
 export type Confidence = (typeof CONFIDENCE_VALUES)[number];
@@ -39,6 +42,8 @@ export interface LevelDetail {
   levels: LevelSnapshot[];
   /** Point lookups only: the geocoder was rooftop or street-range precise. Absent on older rows. */
   precise?: boolean | undefined;
+  /** Point lookups only: the geocoder's precision (ROOFTOP, RANGE_INTERPOLATED, ...). Absent on older rows. */
+  precision?: Precision | undefined;
 }
 
 export const levelDetailSchema = z
@@ -63,6 +68,7 @@ export const levelDetailSchema = z
         .strict(),
     ),
     precise: z.boolean().optional(),
+    precision: z.enum(PRECISIONS).optional(),
   })
   .strict();
 
@@ -96,6 +102,8 @@ export interface SavedLookup {
   levelDetail: unknown;
   latencyMs: number;
   expiresAt: Date | null;
+  /** Absent in tests that do not need it. */
+  createdAt?: Date;
 }
 
 export interface LocationCandidateDto {
@@ -121,6 +129,18 @@ export interface CivicCardPlace {
   type: JurisdictionType;
   state: string | null;
   matchStatus: MatchStatus;
+  /** A short sentence on why the place has this status. */
+  matchReason?: string | null | undefined;
+  /** District card details (codes, boundary version, source, elections, stats). */
+  details?: PlaceDetails | null | undefined;
+}
+
+/** How precisely the card's location was found. */
+export interface LocationMatch {
+  status: MatchStatus;
+  method: LookupMethod;
+  /** About how far the point may be from the true location. Null for ZIP and city lookups. */
+  accuracyMeters: number | null;
 }
 
 /** One district question on the card, always present, matched or not. */
@@ -128,6 +148,9 @@ export interface CivicCardDistrict {
   kind: DistrictKind;
   matchStatus: MatchStatus;
   places: CivicCardPlace[];
+  matchReason?: string | null | undefined;
+  /** Maryland-style shared Senate/House district, when both chambers match one number. */
+  legislativeDistrict?: { number: string; name: string } | null | undefined;
 }
 
 /** How a card is being shown: to its owner, or through a shared link. */
@@ -136,8 +159,27 @@ export interface CivicCardSharing {
   shared: boolean;
   /** The owner's display name, only when they chose to show it. */
   ownerName: string | null;
+  /** The owner's profile photo, only when shared and they chose to show it. */
+  ownerPhotoUrl: string | null;
+  /** Any of state, county or municipality is shown. */
   showsPlace: boolean;
+  /** Any of the four district kinds is shown. */
   showsDistricts: boolean;
+  showsPhoto: boolean;
+  showsState: boolean;
+  showsCounty: boolean;
+  showsMunicipality: boolean;
+  showsCongressionalDistrict: boolean;
+  showsStateLegislativeDistrict: boolean;
+  showsCountyCouncilDistrict: boolean;
+  showsSchoolDistrict: boolean;
+  showsRepresentatives: boolean;
+}
+
+/** An approximate point for the card's map: a ZIP code or city centre, or a point rounded to ~1 km. */
+export interface CommunityPoint {
+  lat: number;
+  lng: number;
 }
 
 export interface CivicCardLevel {
@@ -149,6 +191,8 @@ export interface CivicCardLevel {
   placeLabel: string | null;
   places: CivicCardPlace[];
   offices: CardOffice[];
+  /** The institutions serving this place at this level, with their seats on the card as officeIds. */
+  institutions: GovernmentInstitutionDto[];
 }
 
 export interface CivicCard {
@@ -161,6 +205,9 @@ export interface CivicCard {
   /** One entry per DistrictKind, in DISTRICT_KINDS order. Empty only when the owner hides districts. */
   districts: CivicCardDistrict[];
   sharing: CivicCardSharing;
+  /** Never the geocoded address point. Null when CivicLink has no area to centre on, or the owner hides it. */
+  communityPoint: CommunityPoint | null;
+  locationMatch?: LocationMatch | null | undefined;
 }
 
 export interface AnalyticsEventProps {

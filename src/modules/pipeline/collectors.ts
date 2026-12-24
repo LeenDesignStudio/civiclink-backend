@@ -13,6 +13,7 @@ import {
   type TigerFeature,
   type TigerLayerId,
 } from './tiger.js';
+import { arcgisBoundaryCollector } from './arcgis.js';
 import { firstHttps, reviewEmail } from './contacts.js';
 import {
   sha256Bytes,
@@ -622,6 +623,7 @@ export function collectorFor(key: string): Collector | undefined {
     openStatesCollector,
     executivesCollector,
     pageCollector,
+    arcgisBoundaryCollector,
   ].find((item) => item.key === key);
 }
 

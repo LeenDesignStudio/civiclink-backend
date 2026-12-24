@@ -3,7 +3,9 @@ import { withoutNulls } from '../follows/relay.graphql.js';
 import {
   ALERT_TOPIC_CHANNELS,
   ALERT_TOPICS,
+  CARD_SHARING_FLAGS,
   type AlertTopicPreference,
+  type CardSharingFlag,
   type CardSharingSettings,
 } from './resident-settings.dto.js';
 import type { ResidentSettingsService } from './resident-settings.service.js';
@@ -55,23 +57,50 @@ const UpdateAlertPreferencesPayload = builder
     }),
   });
 
+const SHARING_DESCRIPTIONS: Record<CardSharingFlag, string> = {
+  showName: "The owner's display name. Default off.",
+  showPhoto: "The owner's profile photo. Default off.",
+  showState: 'The state. Default on.',
+  showCounty: 'The county. Default on.',
+  showMunicipality: 'The city or town (and ward). Default on.',
+  showCongressionalDistrict: 'The U.S. House district. Default on.',
+  showStateLegislativeDistrict: 'State senate and state house (delegate) districts. Default on.',
+  showCountyCouncilDistrict: 'The county council district. Default on.',
+  showSchoolDistrict: 'School district, school board district and community college district. Default on.',
+  showRepresentatives:
+    'Elected officials and offices. Default off. Each office also needs the choice for its place (a delegate needs showStateLegislativeDistrict, the governor needs showState).',
+};
+
 const CardSharingRef = builder.objectRef<CardSharingSettings>('CardSharingSettings').implement({
   description:
-    'What a shared Civic Card (/card/{token} opened by anyone but its owner) shows. Street address, email and phone are never shown, whatever these say.',
+    'What a shared Civic Card (/card/{token} opened by anyone but its owner) shows. Street address, date of birth, email, phone, payment details and credentials are never shown, whatever these say.',
   fields: (t) => ({
-    showName: t.exposeBoolean('showName', { description: "The owner's display name. Default off." }),
-    showPlace: t.exposeBoolean('showPlace', { description: 'City, county and state. Default on.' }),
+    ...(Object.fromEntries(
+      CARD_SHARING_FLAGS.map((flag) => [flag, t.exposeBoolean(flag, { description: SHARING_DESCRIPTIONS[flag] })]),
+    ) as Record<CardSharingFlag, ReturnType<typeof t.exposeBoolean>>),
+    showPlace: t.exposeBoolean('showPlace', {
+      description: 'Derived: true when any of showState, showCounty or showMunicipality is on.',
+    }),
     showDistricts: t.exposeBoolean('showDistricts', {
-      description: 'District list and district offices (congressional, legislative, council, ward, school board). Default on.',
+      description: 'Derived: true when any of the four district choices is on.',
     }),
   }),
 });
 
 const UpdateCardSharingInput = builder.inputType('UpdateCardSharingSettingsInput', {
   fields: (t) => ({
-    showName: t.boolean({ required: false }),
-    showPlace: t.boolean({ required: false }),
-    showDistricts: t.boolean({ required: false }),
+    ...(Object.fromEntries(CARD_SHARING_FLAGS.map((flag) => [flag, t.boolean({ required: false })])) as Record<
+      CardSharingFlag,
+      ReturnType<typeof t.boolean>
+    >),
+    showPlace: t.boolean({
+      required: false,
+      description: 'Older choice: sets showState, showCounty and showMunicipality together.',
+    }),
+    showDistricts: t.boolean({
+      required: false,
+      description: 'Older choice: sets the four district choices together.',
+    }),
   }),
 });
 

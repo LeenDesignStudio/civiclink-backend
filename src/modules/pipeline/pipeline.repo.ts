@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { districtSeatTarget } from './arcgis.js';
+import { seatOfficial } from '../civic/seat-transition.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { GovLevel, JurisdictionType, PhotoStatus, type CivicEntityType } from '../../generated/prisma/enums.js';
 import { dbCall, postgresMessage, prisma, type Db } from '../../db/prisma.js';
@@ -307,7 +309,7 @@ export class PipelineRepo implements PipelineStore {
   async findCivic(matchKey: string): Promise<CivicRow | null> {
     const official = await dbCall(() =>
       this.db.official.findFirst({
-        where: { sourceRecordUrl: matchKey },
+        where: officialKeyWhere(matchKey),
         select: { id: true, fullName: true, party: true, website: true, displayName: true },
       }),
     );
@@ -499,7 +501,19 @@ export class PipelineRepo implements PipelineStore {
     if (!officeId) {
       if (!jurisdiction) throw new ValidationError('That jurisdiction is not loaded yet.');
       const name = body.officeName.slice(0, 150);
-      const existing = await dbCall(() => this.db.office.findFirst({ where: { jurisdictionId: jurisdiction.id, name } }));
+      // A district seat belongs on its district once the district is loaded (24031-CC3), so cards
+      // list only the resident's own district member. Until then it stays on the county.
+      const seat = await this.districtSeatJurisdiction(jurisdiction.id, name);
+      const home = seat ?? jurisdiction;
+      let existing = await dbCall(() => this.db.office.findFirst({ where: { jurisdictionId: home.id, name } }));
+      if (!existing && seat) {
+        const onParent = await dbCall(() => this.db.office.findFirst({ where: { jurisdictionId: jurisdiction.id, name } }));
+        if (onParent) {
+          existing = await dbCall(() =>
+            this.db.office.update({ where: { id: onParent.id }, data: { jurisdictionId: seat.id, lastUpdatedAt: now } }),
+          );
+        }
+      }
       if (existing) {
         officeId = existing.id;
       } else {
@@ -508,7 +522,7 @@ export class PipelineRepo implements PipelineStore {
             data: {
               name,
               slug: slugFor(`page-office:${body.jurisdictionGeoid}:${name}`),
-              jurisdictionId: jurisdiction.id,
+              jurisdictionId: home.id,
               selectionMethod: 'ELECTED',
               ...(body.displayOrder ? { displayOrder: body.displayOrder } : {}),
               phone: clipPhone(body.phone ?? null),
@@ -537,7 +551,15 @@ export class PipelineRepo implements PipelineStore {
       );
     }
     const matchKey = `page:${body.jurisdictionGeoid ?? 'office'}:${body.fullName.toLowerCase()}`;
-    let official = await dbCall(() => this.db.official.findFirst({ where: { sourceRecordUrl: matchKey } }));
+    let official = await dbCall(() => this.db.official.findFirst({ where: officialKeyWhere(matchKey) }));
+    if (!official && jurisdiction?.state) {
+      const person = await this.personInState(body.fullName, jurisdiction.state);
+      if (person) {
+        official = await dbCall(() =>
+          this.db.official.update({ where: { id: person.id }, data: { externalIds: withAlias(person.externalIds, matchKey) } }),
+        );
+      }
+    }
     if (!official) {
       official = await dbCall(() =>
         this.db.official.create({
@@ -563,19 +585,12 @@ export class PipelineRepo implements PipelineStore {
         }),
       );
     }
-    const current = await dbCall(() => this.db.officeTerm.findFirst({ where: { officeId, isCurrent: true } }));
-    if (!current || current.officialId !== official.id) {
-      if (current) {
-        await dbCall(() =>
-          this.db.officeTerm.update({ where: { id: current.id }, data: { isCurrent: false, termEnd: dateOnly(now) } }),
-        );
-      }
-      await dbCall(() =>
-        this.db.officeTerm.create({
-          data: { officeId, officialId: official.id, status: 'ELECTED', isCurrent: true },
-        }),
-      );
-    }
+    const seatedId = official.id;
+    await dbCall(() =>
+      this.db.$transaction((tx) =>
+        seatOfficial(tx, { officeId, officialId: seatedId, status: 'ELECTED', termStart: null, termEnd: null }, now),
+      ),
+    );
     if (body.address) {
       await this.writeOfficeAddress(officeId, 'Office', body.address, jurisdiction?.state ?? null);
     }
@@ -814,8 +829,23 @@ export class PipelineRepo implements PipelineStore {
           parent_id = COALESCE(EXCLUDED.parent_id, jurisdictions.parent_id),
           district_code = EXCLUDED.district_code,
           state = EXCLUDED.state,
-          boundary = EXCLUDED.boundary,
-          boundary_vintage = EXCLUDED.boundary_vintage,
+          -- A boundary from a better source (a county layer, the state's municipal layer) stays
+          -- when a lower-priority source such as TIGER/Line reloads the place.
+          boundary = CASE WHEN jurisdictions.boundary_source_id IS NOT NULL AND jurisdictions.boundary IS NOT NULL
+                AND COALESCE((SELECT boundary_priority FROM sources WHERE id = jurisdictions.boundary_source_id), 0)
+                  > COALESCE((SELECT boundary_priority FROM sources WHERE id = EXCLUDED.source_id), 0) THEN jurisdictions.boundary ELSE EXCLUDED.boundary END,
+          boundary_vintage = CASE WHEN jurisdictions.boundary_source_id IS NOT NULL AND jurisdictions.boundary IS NOT NULL
+                AND COALESCE((SELECT boundary_priority FROM sources WHERE id = jurisdictions.boundary_source_id), 0)
+                  > COALESCE((SELECT boundary_priority FROM sources WHERE id = EXCLUDED.source_id), 0) THEN jurisdictions.boundary_vintage ELSE EXCLUDED.boundary_vintage END,
+          boundary_effective_start = CASE WHEN jurisdictions.boundary_source_id IS NOT NULL AND jurisdictions.boundary IS NOT NULL
+                AND COALESCE((SELECT boundary_priority FROM sources WHERE id = jurisdictions.boundary_source_id), 0)
+                  > COALESCE((SELECT boundary_priority FROM sources WHERE id = EXCLUDED.source_id), 0) THEN jurisdictions.boundary_effective_start ELSE NULL END,
+          boundary_source_url = CASE WHEN jurisdictions.boundary_source_id IS NOT NULL AND jurisdictions.boundary IS NOT NULL
+                AND COALESCE((SELECT boundary_priority FROM sources WHERE id = jurisdictions.boundary_source_id), 0)
+                  > COALESCE((SELECT boundary_priority FROM sources WHERE id = EXCLUDED.source_id), 0) THEN jurisdictions.boundary_source_url ELSE NULL END,
+          boundary_source_id = CASE WHEN jurisdictions.boundary_source_id IS NOT NULL AND jurisdictions.boundary IS NOT NULL
+                AND COALESCE((SELECT boundary_priority FROM sources WHERE id = jurisdictions.boundary_source_id), 0)
+                  > COALESCE((SELECT boundary_priority FROM sources WHERE id = EXCLUDED.source_id), 0) THEN jurisdictions.boundary_source_id ELSE NULL END,
           source_id = CASE WHEN jurisdictions.override_active THEN jurisdictions.source_id ELSE EXCLUDED.source_id END,
           source_record_url = CASE WHEN jurisdictions.override_active THEN jurisdictions.source_record_url ELSE EXCLUDED.source_record_url END,
           last_updated_at = CASE WHEN jurisdictions.override_active THEN jurisdictions.last_updated_at ELSE EXCLUDED.last_updated_at END,
@@ -838,8 +868,74 @@ export class PipelineRepo implements PipelineStore {
     }
   }
 
+  /**
+   * The person a record is about. A key that names a seat rather than a person
+   * ("executive:county:24031") must not turn the outgoing holder's record into the new holder's:
+   * when the name differs, the old record is set aside under a former key and the new person is
+   * matched or created. A person not found by key is matched by exact name among officials who
+   * hold or held a seat in the same state, so someone who changes office keeps one record.
+   */
+  private async resolvePerson(record: NormalisedRecord) {
+    const byKey = await dbCall(() => this.db.official.findFirst({ where: officialKeyWhere(record.matchKey) }));
+    const fullName = record.fields.fullName ?? null;
+    if (byKey && fullName && SEAT_KEYS.test(record.matchKey) && !samePersonName(byKey.fullName, fullName)) {
+      const formerKey = `${record.matchKey}#former:${byKey.id}`.slice(0, 2048);
+      await dbCall(() =>
+        this.db.official.update({
+          where: { id: byKey.id },
+          data: { sourceRecordUrl: byKey.sourceRecordUrl === record.matchKey ? formerKey : byKey.sourceRecordUrl, externalIds: withoutAlias(byKey.externalIds, record.matchKey) },
+        }),
+      );
+    } else if (byKey) {
+      return byKey;
+    }
+    const state = record.fields.state ?? null;
+    if (!fullName || !state) return null;
+    return this.personInState(fullName, state);
+  }
+
+  /** The loaded district jurisdiction a district seat on this jurisdiction belongs on, if any. */
+  private async districtSeatJurisdiction(jurisdictionId: string, officeName: string): Promise<{ id: string } | null> {
+    const parent = await dbCall(() =>
+      this.db.jurisdiction.findUnique({ where: { id: jurisdictionId }, select: { type: true, geoid: true } }),
+    );
+    if (!parent) return null;
+    const target = districtSeatTarget(parent, officeName);
+    if (!target) return null;
+    return dbCall(() =>
+      this.db.jurisdiction.findFirst({
+        where: { type: target.type, geoid: target.geoid, status: 'ACTIVE' },
+        select: { id: true },
+      }),
+    );
+  }
+
+  private async freeOfficialSlug(base: string): Promise<string> {
+    for (let attempt = 1; attempt < 50; attempt += 1) {
+      const slug = attempt === 1 ? base : `${base.slice(0, 150)}-${attempt}`;
+      const taken = await dbCall(() => this.db.official.findFirst({ where: { slug }, select: { id: true } }));
+      if (!taken) return slug;
+    }
+    return `${base.slice(0, 140)}-${Date.now().toString(36)}`;
+  }
+
+  private async personInState(fullName: string, state: string) {
+    const candidates = await dbCall(() =>
+      this.db.official.findMany({
+        where: {
+          status: 'ACTIVE',
+          fullName: { equals: fullName.trim(), mode: 'insensitive' },
+          terms: { some: { office: { jurisdiction: { state } } } },
+        },
+        take: 2,
+      }),
+    );
+    // Two people with the same name in one state: do not guess.
+    return candidates.length === 1 ? (candidates[0] ?? null) : null;
+  }
+
   private async upsertOfficial(sourceId: string, record: NormalisedRecord, now: Date): Promise<'added' | 'changed' | 'unchanged'> {
-    const existing = await dbCall(() => this.db.official.findFirst({ where: { sourceRecordUrl: record.matchKey } }));
+    const existing = await this.resolvePerson(record);
     const photo = photoWrite(record.fields);
     const roles = leadershipWrite(record.fields.leadershipRoles);
     const data = {
@@ -852,14 +948,22 @@ export class PipelineRepo implements PipelineStore {
       sourceId,
       sourceRecordUrl: record.matchKey.slice(0, 2048),
       lastUpdatedAt: now,
-      externalIds: { matchKey: record.matchKey },
+      externalIds: { matchKey: record.matchKey } as Prisma.InputJsonValue,
     };
+    if (existing && existing.sourceRecordUrl !== record.matchKey) {
+      // The same person, first loaded from another source: keep that source's key and add this one.
+      data.sourceRecordUrl = existing.sourceRecordUrl ?? data.sourceRecordUrl;
+      data.externalIds = withAlias(existing.externalIds, record.matchKey);
+      data.sourceId = existing.sourceId;
+    }
     let officialId: string;
     let outcome: 'added' | 'changed' | 'unchanged';
     if (!existing) {
+      // A seat key's previous holder keeps the slug made from that key; the new person gets the next free one.
+      const freeSlug = await this.freeOfficialSlug(slugFor(record.matchKey));
       const created = await dbCall(() =>
         this.db.official.create({
-          data: { ...data, slug: slugFor(record.matchKey) },
+          data: { ...data, slug: freeSlug },
         }),
       );
       officialId = created.id;
@@ -1050,49 +1154,11 @@ export class PipelineRepo implements PipelineStore {
     const officeId = office.id;
     const termStart = dateOrNull(record.fields.termStart ?? null);
     const termEnd = dateOrNull(record.fields.termEnd ?? null);
+    // An official-elect waits for the term to begin; a person who changes seats keeps one record.
     const seated = await dbCall(() =>
-      this.db.$transaction(async (tx) => {
-        const current = await tx.officeTerm.findFirst({
-          where: { officeId, isCurrent: true },
-        });
-        let changed = false;
-        if (current && current.officialId !== officialId) {
-          await tx.officeTerm.update({
-            where: { id: current.id },
-            data: { isCurrent: false, termEnd: current.termEnd ?? dateOnly(now) },
-          });
-          changed = true;
-        }
-        const moved = await tx.officeTerm.updateMany({
-          where: { officialId, isCurrent: true, officeId: { not: officeId } },
-          data: { isCurrent: false, termEnd: dateOnly(now) },
-        });
-        if (moved.count > 0) changed = true;
-        const held = current && current.officialId === officialId ? current : null;
-        if (held) {
-          const sameStart = sameDay(held.termStart, termStart);
-          const sameEnd = sameDay(held.termEnd, termEnd);
-          if (!sameStart || !sameEnd) {
-            await tx.officeTerm.update({
-              where: { id: held.id },
-              data: { termStart, termEnd, status: termStatus },
-            });
-            changed = true;
-          }
-          return changed;
-        }
-        await tx.officeTerm.create({
-          data: {
-            officeId,
-            officialId,
-            status: termStatus,
-            isCurrent: true,
-            termStart,
-            termEnd,
-          },
-        });
-        return true;
-      }),
+      this.db.$transaction((tx) =>
+        seatOfficial(tx, { officeId, officialId, status: termStatus, termStart, termEnd }, now),
+      ),
     );
     const past = await this.writePastTerms(sourceId, officialId, record, officeKey, now);
     if (!office.overrideActive) {
@@ -1441,4 +1507,43 @@ function jurisdictionPatch(field: string, value: string | null): { name?: string
   if (field === 'name' && value) return { name: value.slice(0, 150) };
   if (field === 'website') return { website: value };
   throw new ValidationError('That field cannot be applied.');
+}
+
+/** Keys that name a seat, not a person: the holder can change while the key stays. */
+const SEAT_KEYS = /^executive:/;
+
+/** An official found by its own key, or by a key recorded when another source's record was merged into it. */
+function officialKeyWhere(matchKey: string): Prisma.OfficialWhereInput {
+  return { OR: [{ sourceRecordUrl: matchKey }, { externalIds: { path: ['aliases'], array_contains: [matchKey] } }] };
+}
+
+function aliasesOf(externalIds: Prisma.JsonValue): { base: Record<string, Prisma.JsonValue | undefined>; aliases: string[] } {
+  const base: Record<string, Prisma.JsonValue | undefined> =
+    externalIds && typeof externalIds === 'object' && !Array.isArray(externalIds) ? { ...externalIds } : {};
+  const raw = base.aliases;
+  const aliases = Array.isArray(raw) ? raw.filter((item): item is string => typeof item === 'string') : [];
+  return { base, aliases };
+}
+
+function withAlias(externalIds: Prisma.JsonValue, key: string): Prisma.InputJsonValue {
+  const { base, aliases } = aliasesOf(externalIds);
+  return { ...base, aliases: [...new Set([...aliases, key])].slice(-20) };
+}
+
+function withoutAlias(externalIds: Prisma.JsonValue, key: string): Prisma.InputJsonValue {
+  const { base, aliases } = aliasesOf(externalIds);
+  return { ...base, aliases: aliases.filter((item) => item !== key) };
+}
+
+/** "Marc Elrich" and "Marc B. Elrich, Jr." are the same name; "Will Jawando" and "Marc Elrich" are not. */
+export function samePersonName(left: string, right: string): boolean {
+  const core = (name: string): string => {
+    const words = name
+      .toLowerCase()
+      .replace(/[.,]/g, ' ')
+      .split(/\s+/)
+      .filter((word) => word && !/^(jr|sr|ii|iii|iv|dr|hon|esq|phd)$/.test(word) && word.length > 1);
+    return words.length >= 2 ? `${words[0]} ${words[words.length - 1]}` : words.join(' ');
+  };
+  return core(left) === core(right);
 }

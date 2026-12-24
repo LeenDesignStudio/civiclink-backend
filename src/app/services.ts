@@ -1,9 +1,11 @@
 import type { AdminReadService } from '../modules/admin-read/admin-read.service.js';
+import type { InstitutionsService } from '../modules/institutions/institutions.service.js';
 import type { AlertsService } from '../modules/alerts/alerts.service.js';
 import type { AdminUsersService } from '../modules/admin-users/admin-users.service.js';
 import type { AuditService } from '../modules/audit/audit.service.js';
 import type { BillingService } from '../modules/billing/billing.service.js';
 import type { CivicService } from '../modules/civic/civic.service.js';
+import type { DistrictsService } from '../modules/districts/districts.service.js';
 import type { ContactService } from '../modules/contact/contact.service.js';
 import type { CorrectionsService } from '../modules/corrections/corrections.service.js';
 import type { FollowsService } from '../modules/follows/follows.service.js';
@@ -16,10 +18,12 @@ import type { IntegrationSettingsService } from '../modules/integrations/integra
 import type { SourcesService } from '../modules/sources/sources.service.js';
 import type { ResidentSettingsService } from '../modules/resident-settings/resident-settings.service.js';
 import type { HelpService } from '../modules/help/help.service.js';
+import type { ProfilePhotoService } from '../modules/residents/profile-photo.js';
 
 export interface AppServices {
   civic: CivicService;
   lookup: LookupService;
+  districts: DistrictsService;
   residents: ResidentsService;
   locations: LocationsService;
   follows: FollowsService;
@@ -36,4 +40,6 @@ export interface AppServices {
   cms: CmsService;
   residentSettings: ResidentSettingsService;
   help: HelpService;
+  profilePhotos: ProfilePhotoService;
+  institutions: InstitutionsService;
 }

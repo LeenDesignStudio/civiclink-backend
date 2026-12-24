@@ -1,6 +1,8 @@
 import { builder, rememberScope } from '../../graphql/builder.js';
+import { GovernmentInstitutionType } from '../institutions/institutions.graphql.js';
 import { withoutNulls } from '../follows/relay.graphql.js';
-import { ConfidenceEnum } from '../locations/locations.graphql.js';
+import { ConfidenceEnum, SavedLocationType } from '../locations/locations.graphql.js';
+import type { ConfirmResidentAddressResult, LocationsService } from '../locations/locations.service.js';
 import type { ServicePreview } from '../civic/civic.dto.js';
 import {
   CoverageEnum,
@@ -17,7 +19,7 @@ import {
 } from './lookup.dto.js';
 import { LookupService } from './lookup.service.js';
 import { DISTRICT_KINDS, MATCH_STATUSES } from './district-match.js';
-import type { CivicCardDistrict, CivicCardSharing } from './lookup.dto.js';
+import type { CivicCardDistrict, CivicCardSharing, CommunityPoint } from './lookup.dto.js';
 
 export const MatchStatusEnum = builder.enumType('MatchStatus', {
   description:
@@ -33,7 +35,7 @@ export const DistrictKindEnum = builder.enumType('DistrictKind', {
 
 const publicScope = { public: true };
 
-const LookupMethodEnum = builder.enumType('LookupMethod', { values: LOOKUP_METHODS });
+export const LookupMethodEnum = builder.enumType('LookupMethod', { values: LOOKUP_METHODS });
 const ResolveStatusEnum = builder.enumType('ResolveLocationStatus', {
   values: ['RESOLVED', 'NEEDS_CONFIRMATION'] as const,
 });
@@ -80,7 +82,7 @@ const ReverseGeocodeRef = builder
     }),
   });
 
-const CivicCardPlaceRef = builder.objectRef<CivicCardPlace>('CivicCardPlace').implement({
+export const CivicCardPlaceRef = builder.objectRef<CivicCardPlace>('CivicCardPlace').implement({
   fields: (t) => ({
     id: t.exposeID('id'),
     name: t.exposeString('name'),
@@ -94,7 +96,7 @@ const CivicCardPlaceRef = builder.objectRef<CivicCardPlace>('CivicCardPlace').im
   }),
 });
 
-const CivicCardDistrictRef = builder.objectRef<CivicCardDistrict>('CivicCardDistrict').implement({
+export const CivicCardDistrictRef = builder.objectRef<CivicCardDistrict>('CivicCardDistrict').implement({
   description: 'One district question on the card. Every kind is listed, matched or not.',
   fields: (t) => ({
     kind: t.field({ type: DistrictKindEnum, resolve: (district) => district.kind }),
@@ -122,12 +124,36 @@ const CivicCardSharingRef = builder.objectRef<CivicCardSharing>('CivicCardSharin
       nullable: true,
       description: "The owner's display name, only when shared and the owner chose to show it.",
     }),
+    ownerPhotoUrl: t.exposeString('ownerPhotoUrl', {
+      nullable: true,
+      description: "The owner's profile photo (a path on this API), only when shared and the owner chose to show it.",
+    }),
     showsPlace: t.exposeBoolean('showsPlace', {
-      description: 'False when the owner hid city, county and state: displayLabel is empty and place labels are null.',
+      description: 'True when any of state, county or municipality is shown. With all three hidden, displayLabel is empty.',
     }),
     showsDistricts: t.exposeBoolean('showsDistricts', {
-      description: 'False when the owner hid districts: districts is empty and district offices are left out.',
+      description: 'True when any of the four district kinds is shown.',
     }),
+    showsPhoto: t.exposeBoolean('showsPhoto'),
+    showsState: t.exposeBoolean('showsState'),
+    showsCounty: t.exposeBoolean('showsCounty'),
+    showsMunicipality: t.exposeBoolean('showsMunicipality'),
+    showsCongressionalDistrict: t.exposeBoolean('showsCongressionalDistrict'),
+    showsStateLegislativeDistrict: t.exposeBoolean('showsStateLegislativeDistrict'),
+    showsCountyCouncilDistrict: t.exposeBoolean('showsCountyCouncilDistrict'),
+    showsSchoolDistrict: t.exposeBoolean('showsSchoolDistrict'),
+    showsRepresentatives: t.exposeBoolean('showsRepresentatives', {
+      description: 'False: levels[].offices is empty. True: offices are listed whose place is also shown.',
+    }),
+  }),
+});
+
+const CommunityPointRef = builder.objectRef<CommunityPoint>('CommunityPoint').implement({
+  description:
+    'An approximate point for the card map: the ZIP code area or city centre, or the address point rounded to two decimals (about 1 km). Never the exact address.',
+  fields: (t) => ({
+    lat: t.exposeFloat('lat'),
+    lng: t.exposeFloat('lng'),
   }),
 });
 
@@ -140,6 +166,12 @@ const CivicCardLevelRef = builder.objectRef<CivicCardLevel>('CivicCardLevel').im
     placeLabel: t.exposeString('placeLabel', { nullable: true }),
     places: t.field({ type: [CivicCardPlaceRef], resolve: (level) => level.places }),
     offices: t.field({ type: [OfficeRef], resolve: (level) => level.offices }),
+    institutions: t.field({
+      type: [GovernmentInstitutionType],
+      description:
+        'Institutions serving this place at this level (council, court, executive office, public authority). officeIds are their seats on this card.',
+      resolve: (level) => level.institutions,
+    }),
   }),
 });
 
@@ -163,12 +195,12 @@ const ServicePreviewRef = builder.objectRef<ServicePreview>('ServicePreview').im
   }),
 });
 
-const CivicCardRef = builder.objectRef<CivicCard>('CivicCard').implement({
+export const CivicCardRef = builder.objectRef<CivicCard>('CivicCard').implement({
   fields: (t) => ({
     token: t.exposeString('token'),
     displayLabel: t.exposeString('displayLabel', {
       description:
-        "The searched place. Only the signed-in owner sees a street address; through a shared link (and for cards with no owner) it is the city, county and state, or empty when the owner hides the place.",
+        "The searched place. Only the signed-in owner sees a street address; through a shared link (and for cards with no owner) it is the shown parts of city, county and state, or empty when the owner hides all three.",
     }),
     method: t.field({ type: LookupMethodEnum, resolve: (card) => card.method }),
     confidence: t.field({ type: ConfidenceEnum, resolve: (card) => card.confidence }),
@@ -180,10 +212,17 @@ const CivicCardRef = builder.objectRef<CivicCard>('CivicCard').implement({
     districts: t.field({
       type: [CivicCardDistrictRef],
       description:
-        'One entry per DistrictKind (CONGRESSIONAL, STATE_SENATE, STATE_HOUSE, COUNTY_COUNCIL, MUNICIPALITY, SCHOOL, SPECIAL), each with its own matchStatus. Empty only on a shared card whose owner hides districts.',
+        'One entry per DistrictKind (CONGRESSIONAL, STATE_SENATE, STATE_HOUSE, COUNTY_COUNCIL, MUNICIPALITY, SCHOOL, SPECIAL), each with its own matchStatus. On a shared card, kinds the owner hides are left out (SPECIAL shows only when all four district kinds do).',
       resolve: (card) => card.districts,
     }),
     sharing: t.field({ type: CivicCardSharingRef, resolve: (card) => card.sharing }),
+    communityPoint: t.field({
+      type: CommunityPointRef,
+      nullable: true,
+      description:
+        'Approximate map point. Null when CivicLink has no area to centre on, or on a shared card whose owner hides any of state, county or municipality.',
+      resolve: (card) => card.communityPoint,
+    }),
   }),
 });
 
@@ -276,3 +315,54 @@ builder.queryField('adminResidentCivicCard', (t) =>
   }),
 );
 rememberScope('Query', 'adminResidentCivicCard', residentCardScope);
+
+const ConfirmResidentAddressInput = builder.inputType('ConfirmResidentAddressInput', {
+  description: 'Give query (the street address) or candidateToken (a candidate from an earlier NEEDS_CONFIRMATION), not both.',
+  fields: (t) => ({
+    query: t.string({ required: false }),
+    candidateToken: t.string({ required: false }),
+  }),
+});
+
+const ConfirmResidentAddressPayload = builder
+  .objectRef<ConfirmResidentAddressResult>('ConfirmResidentAddressPayload')
+  .implement({
+    fields: (t) => ({
+      status: t.field({ type: ResolveStatusEnum, resolve: (result) => result.status }),
+      candidates: t.field({
+        type: [LocationCandidateRef],
+        description: 'With NEEDS_CONFIRMATION: call again with the chosen candidateToken.',
+        resolve: (result) => result.candidates,
+      }),
+      savedLocation: t.field({
+        type: SavedLocationType,
+        nullable: true,
+        description: 'The default saved location after the update.',
+        resolve: (result) => result.savedLocation,
+      }),
+      civicCard: t.field({
+        type: CivicCardRef,
+        nullable: true,
+        description: 'The new card. Keep its token in place of any card token stored before.',
+        resolve: (result) => result.civicCard,
+      }),
+    }),
+  });
+
+const residentActiveScope = { residentActive: true };
+
+builder.mutationField('confirmResidentAddress', (t) =>
+  t.field({
+    type: ConfirmResidentAddressPayload,
+    authScopes: residentActiveScope,
+    description:
+      "Confirms or changes the signed-in resident's home address: resolves it again, updates the default saved location (or saves a first Home) and the profile address, and returns the new Civic Card. A rooftop match not near a district line gives confidence EXACT. A ZIP code or city alone is refused.",
+    args: { input: t.arg({ type: ConfirmResidentAddressInput, required: true }) },
+    resolve: (_root, args, ctx) =>
+      (ctx.services as { locations: LocationsService }).locations.confirmResidentAddress(
+        ctx,
+        withoutNulls(args.input),
+      ),
+  }),
+);
+rememberScope('Mutation', 'confirmResidentAddress', residentActiveScope);

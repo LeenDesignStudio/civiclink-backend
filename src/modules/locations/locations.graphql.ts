@@ -13,7 +13,7 @@ export const ConfidenceEnum = builder.enumType('Confidence', {
   values: ['EXACT', 'LIKELY', 'MULTIPLE', 'UNRESOLVED'] as const,
 });
 
-const SavedLocationType = builder.objectRef<SavedLocationDto>('SavedLocation').implement({
+export const SavedLocationType = builder.objectRef<SavedLocationDto>('SavedLocation').implement({
   fields: (t) => ({
     id: t.exposeID('id'),
     label: t.expose('label', { type: LocationLabelEnum }),

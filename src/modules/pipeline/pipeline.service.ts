@@ -74,6 +74,11 @@ export interface PipelineDeps {
   pace?: { wait(): Promise<void> };
   convertZip?: (request: ZipConvertRequest) => Promise<Uint8Array>;
   activity?: ActivityRecorder;
+  /**
+   * Runs after a successful run: links new offices to institutions, moves district seats onto
+   * loaded districts, promotes terms whose start has passed. Failures are reported, not fatal.
+   */
+  afterRun?: () => Promise<void>;
 }
 
 export class PipelineService {
@@ -405,6 +410,13 @@ export class PipelineService {
       },
       this.clock.now(),
     );
+    if (this.deps.afterRun) {
+      try {
+        await this.deps.afterRun();
+      } catch (err) {
+        process.stderr.write(`pipeline afterRun failed: ${err instanceof Error ? err.message : String(err)}\n`);
+      }
+    }
   }
 
   private async fail(runId: string, error: string): Promise<void> {

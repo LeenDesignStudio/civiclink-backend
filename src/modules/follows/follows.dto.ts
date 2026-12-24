@@ -21,3 +21,18 @@ export interface FollowDto {
   office: FollowOffice;
   holder: FollowHolder | null;
 }
+
+/** A followed government institution (a council, a court, a public authority). */
+export interface FollowedInstitution {
+  id: string;
+  institutionId: string;
+  createdAt: Date;
+  institution: {
+    id: string;
+    slug: string;
+    name: string;
+    shortName: string | null;
+    level: GovLevel;
+    kind: string;
+  };
+}

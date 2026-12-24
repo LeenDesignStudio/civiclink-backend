@@ -1,0 +1,22 @@
+{
+  "name": "Montgomery County Board of Education Districts",
+  "publisher": "Montgomery County, Maryland (TEBS), from Board of Elections legal descriptions",
+  "url": "https://geohub.montgomerycountymd.gov/mapping1/rest/services/Boundaries/Board_Of_Education/FeatureServer/0",
+  "termsUrl": "https://www.montgomeryschoolsmd.org/boe/about/redistricting/",
+  "method": "BULK",
+  "schedule": "QUARTERLY",
+  "freshnessDays": 180,
+  "levels": ["EDUCATION"],
+  "collectorKey": "arcgis.boundaries",
+  "config": {
+    "layerUrl": "https://geohub.montgomerycountymd.gov/mapping1/rest/services/Boundaries/Board_Of_Education/FeatureServer/0",
+    "state": "MD",
+    "county": "Montgomery",
+    "jurisdictionGeoid": "24031",
+    "jurisdictionType": "SCHOOL_BOARD_DISTRICT",
+    "districtField": "BDED",
+    "namePrefix": "Board of Education District",
+    "boundaryVintage": "2022",
+    "allowedHosts": ["geohub.montgomerycountymd.gov"]
+  }
+}

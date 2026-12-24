@@ -4,10 +4,19 @@ import path from 'node:path';
 import { Prisma } from '../src/generated/prisma/client.js';
 import { prisma } from '../src/db/prisma.js';
 import { env } from '../src/config/env.js';
-import { parsePageSourceFile, sourceCatalog, type SourceSeed } from '../src/modules/pipeline/source-catalog.js';
+import {
+  parseBoundarySourceFile,
+  parsePageSourceFile,
+  sourceCatalog,
+  type SourceSeed,
+} from '../src/modules/pipeline/source-catalog.js';
 
 async function main(): Promise<void> {
-  const seeds = [...sourceCatalog(env.TIGER_YEAR), ...(await pageSeeds())];
+  const seeds = [
+    ...sourceCatalog(env.TIGER_YEAR),
+    ...(await fileSeeds('page-sources', parsePageSourceFile)),
+    ...(await fileSeeds('boundary-sources', parseBoundarySourceFile)),
+  ];
   const names = new Set<string>();
   for (const seed of seeds) {
     if (names.has(seed.name)) throw new Error(`Duplicate source name: ${seed.name}`);
@@ -17,8 +26,11 @@ async function main(): Promise<void> {
   }
 }
 
-async function pageSeeds(): Promise<SourceSeed[]> {
-  const dir = path.join(process.cwd(), 'data', 'page-sources');
+async function fileSeeds(
+  folder: string,
+  parse: (text: string, filename: string) => SourceSeed,
+): Promise<SourceSeed[]> {
+  const dir = path.join(process.cwd(), 'data', folder);
   let names: string[];
   try {
     names = await readdir(dir);
@@ -28,7 +40,7 @@ async function pageSeeds(): Promise<SourceSeed[]> {
   const seeds: SourceSeed[] = [];
   for (const name of names.filter((item) => item.endsWith('.json')).sort()) {
     const text = await readFile(path.join(dir, name), 'utf8');
-    seeds.push(parsePageSourceFile(text, name));
+    seeds.push(parse(text, name));
   }
   return seeds;
 }

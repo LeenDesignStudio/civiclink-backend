@@ -1,0 +1,554 @@
+{
+  "verifiedAt": "2026-12-24",
+  "authorities": [
+    {
+      "slug": "md-state-board-of-elections",
+      "name": "Maryland State Board of Elections",
+      "jurisdiction": {
+        "type": "STATE",
+        "geoid": "24"
+      },
+      "url": "https://elections.maryland.gov/",
+      "phone": "410-269-2840",
+      "pollingPlaceLookupUrl": "https://voterservices.elections.maryland.gov/PollingPlaceSearch",
+      "sourceUrl": "https://elections.maryland.gov/about/contact.html"
+    },
+    {
+      "slug": "md-allegany-county-board-of-elections",
+      "name": "Allegany County Board of Elections",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24001"
+      },
+      "url": "http://alleganygov.org/158/election-office",
+      "phone": "301-777-5931",
+      "pollingPlaceLookupUrl": "https://voterservices.elections.maryland.gov/PollingPlaceSearch",
+      "sourceUrl": "https://elections.maryland.gov/about/county_boards.html"
+    },
+    {
+      "slug": "md-anne-arundel-county-board-of-elections",
+      "name": "Anne Arundel County Board of Elections",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24003"
+      },
+      "url": "https://www.aacounty.org/boards-and-commissions/board-of-elections/",
+      "phone": "410-222-6600",
+      "pollingPlaceLookupUrl": "https://voterservices.elections.maryland.gov/PollingPlaceSearch",
+      "sourceUrl": "https://elections.maryland.gov/about/county_boards.html"
+    },
+    {
+      "slug": "md-baltimore-city-board-of-elections",
+      "name": "Baltimore City Board of Elections",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24510"
+      },
+      "url": "https://boe.baltimorecity.gov",
+      "phone": "410-396-5550",
+      "pollingPlaceLookupUrl": "https://voterservices.elections.maryland.gov/PollingPlaceSearch",
+      "sourceUrl": "https://elections.maryland.gov/about/county_boards.html"
+    },
+    {
+      "slug": "md-baltimore-county-board-of-elections",
+      "name": "Baltimore County Board of Elections",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24005"
+      },
+      "url": "http://www.baltimorecountymd.gov/agencies/elections/index.html",
+      "phone": "410-887-5700",
+      "pollingPlaceLookupUrl": "https://voterservices.elections.maryland.gov/PollingPlaceSearch",
+      "sourceUrl": "https://elections.maryland.gov/about/county_boards.html"
+    },
+    {
+      "slug": "md-calvert-county-board-of-elections",
+      "name": "Calvert County Board of Elections",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24009"
+      },
+      "url": "https://www.calvertcountymd.gov/154/2022-election",
+      "phone": "410-535-2214",
+      "pollingPlaceLookupUrl": "https://voterservices.elections.maryland.gov/PollingPlaceSearch",
+      "sourceUrl": "https://elections.maryland.gov/about/county_boards.html"
+    },
+    {
+      "slug": "md-caroline-county-board-of-elections",
+      "name": "Caroline County Board of Elections",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24011"
+      },
+      "url": "http://www.carolinemdelections.org",
+      "phone": "410-479-8145",
+      "pollingPlaceLookupUrl": "https://voterservices.elections.maryland.gov/PollingPlaceSearch",
+      "sourceUrl": "https://elections.maryland.gov/about/county_boards.html"
+    },
+    {
+      "slug": "md-carroll-county-board-of-elections",
+      "name": "Carroll County Board of Elections",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24013"
+      },
+      "url": "https://elections.carrollcountymd.gov",
+      "phone": "410-386-2080",
+      "pollingPlaceLookupUrl": "https://voterservices.elections.maryland.gov/PollingPlaceSearch",
+      "sourceUrl": "https://elections.maryland.gov/about/county_boards.html"
+    },
+    {
+      "slug": "md-cecil-county-board-of-elections",
+      "name": "Cecil County Board of Elections",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24015"
+      },
+      "url": "https://www.cecilcountymd.gov/170/Board-of-Elections",
+      "phone": "410-996-5310",
+      "pollingPlaceLookupUrl": "https://voterservices.elections.maryland.gov/PollingPlaceSearch",
+      "sourceUrl": "https://elections.maryland.gov/about/county_boards.html"
+    },
+    {
+      "slug": "md-charles-county-board-of-elections",
+      "name": "Charles County Board of Elections",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24017"
+      },
+      "url": "https://www.charlescountymd.gov/government/board-of-elections",
+      "phone": "301-934-8972",
+      "pollingPlaceLookupUrl": "https://voterservices.elections.maryland.gov/PollingPlaceSearch",
+      "sourceUrl": "https://elections.maryland.gov/about/county_boards.html"
+    },
+    {
+      "slug": "md-dorchester-county-board-of-elections",
+      "name": "Dorchester County Board of Elections",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24019"
+      },
+      "url": "https://www.docomdelections.org/",
+      "phone": "410-228-2560",
+      "pollingPlaceLookupUrl": "https://voterservices.elections.maryland.gov/PollingPlaceSearch",
+      "sourceUrl": "https://elections.maryland.gov/about/county_boards.html"
+    },
+    {
+      "slug": "md-frederick-county-board-of-elections",
+      "name": "Frederick County Board of Elections",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24021"
+      },
+      "url": "https://www.frederickcountymd.gov/elections",
+      "phone": "301-600-8683",
+      "pollingPlaceLookupUrl": "https://voterservices.elections.maryland.gov/PollingPlaceSearch",
+      "sourceUrl": "https://elections.maryland.gov/about/county_boards.html"
+    },
+    {
+      "slug": "md-garrett-county-board-of-elections",
+      "name": "Garrett County Board of Elections",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24023"
+      },
+      "url": "https://www.garrettcountymd.gov/elections",
+      "phone": "301-334-6985",
+      "pollingPlaceLookupUrl": "https://voterservices.elections.maryland.gov/PollingPlaceSearch",
+      "sourceUrl": "https://elections.maryland.gov/about/county_boards.html"
+    },
+    {
+      "slug": "md-harford-county-board-of-elections",
+      "name": "Harford County Board of Elections",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24025"
+      },
+      "url": "https://www.harfordvotes.gov",
+      "phone": "410-638-3565",
+      "pollingPlaceLookupUrl": "https://voterservices.elections.maryland.gov/PollingPlaceSearch",
+      "sourceUrl": "https://elections.maryland.gov/about/county_boards.html"
+    },
+    {
+      "slug": "md-howard-county-board-of-elections",
+      "name": "Howard County Board of Elections",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24027"
+      },
+      "url": "https://www.howardcountymd.gov/board-elections",
+      "phone": "410-313-5820",
+      "pollingPlaceLookupUrl": "https://voterservices.elections.maryland.gov/PollingPlaceSearch",
+      "sourceUrl": "https://elections.maryland.gov/about/county_boards.html"
+    },
+    {
+      "slug": "md-kent-county-board-of-elections",
+      "name": "Kent County Board of Elections",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24029"
+      },
+      "url": "http://www.kentcountyelections.org",
+      "phone": "410-778-0038",
+      "pollingPlaceLookupUrl": "https://voterservices.elections.maryland.gov/PollingPlaceSearch",
+      "sourceUrl": "https://elections.maryland.gov/about/county_boards.html"
+    },
+    {
+      "slug": "md-montgomery-county-board-of-elections",
+      "name": "Montgomery County Board of Elections",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24031"
+      },
+      "url": "https://www.777vote.org",
+      "phone": "240-777-8500",
+      "pollingPlaceLookupUrl": "https://voterservices.elections.maryland.gov/PollingPlaceSearch",
+      "sourceUrl": "https://elections.maryland.gov/about/county_boards.html"
+    },
+    {
+      "slug": "md-prince-georges-county-board-of-elections",
+      "name": "Prince George's County Board of Elections",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24033"
+      },
+      "url": "https://www.princegeorgescountymd.gov/559/board-of-elections",
+      "phone": "301-341-7300",
+      "pollingPlaceLookupUrl": "https://voterservices.elections.maryland.gov/PollingPlaceSearch",
+      "sourceUrl": "https://elections.maryland.gov/about/county_boards.html"
+    },
+    {
+      "slug": "md-queen-annes-county-board-of-elections",
+      "name": "Queen Anne's County Board of Elections",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24035"
+      },
+      "url": "http://www.qacelections.com/",
+      "phone": "410-758-0832",
+      "pollingPlaceLookupUrl": "https://voterservices.elections.maryland.gov/PollingPlaceSearch",
+      "sourceUrl": "https://elections.maryland.gov/about/county_boards.html"
+    },
+    {
+      "slug": "md-st-marys-county-board-of-elections",
+      "name": "St. Mary's County Board of Elections",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24037"
+      },
+      "url": "https://www.stmarysmd.com/supervisorofelections/",
+      "phone": "301-475-4200 x1625",
+      "pollingPlaceLookupUrl": "https://voterservices.elections.maryland.gov/PollingPlaceSearch",
+      "sourceUrl": "https://elections.maryland.gov/about/county_boards.html"
+    },
+    {
+      "slug": "md-somerset-county-board-of-elections",
+      "name": "Somerset County Board of Elections",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24039"
+      },
+      "url": "https://www.somersetmd.us/government/board_of_elections.php",
+      "phone": "410-651-0767",
+      "pollingPlaceLookupUrl": "https://voterservices.elections.maryland.gov/PollingPlaceSearch",
+      "sourceUrl": "https://elections.maryland.gov/about/county_boards.html"
+    },
+    {
+      "slug": "md-talbot-county-board-of-elections",
+      "name": "Talbot County Board of Elections",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24041"
+      },
+      "url": "http://www.talbotcountymd.gov/index.php?page=Election_Board",
+      "phone": "410-770-8099",
+      "pollingPlaceLookupUrl": "https://voterservices.elections.maryland.gov/PollingPlaceSearch",
+      "sourceUrl": "https://elections.maryland.gov/about/county_boards.html"
+    },
+    {
+      "slug": "md-washington-county-board-of-elections",
+      "name": "Washington County Board of Elections",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24043"
+      },
+      "url": "http://www.washco-mdelections.org/",
+      "phone": "240-313-2050",
+      "pollingPlaceLookupUrl": "https://voterservices.elections.maryland.gov/PollingPlaceSearch",
+      "sourceUrl": "https://elections.maryland.gov/about/county_boards.html"
+    },
+    {
+      "slug": "md-wicomico-county-board-of-elections",
+      "name": "Wicomico County Board of Elections",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24045"
+      },
+      "url": "http://www.wicomicocounty.org",
+      "phone": "410-548-4830",
+      "pollingPlaceLookupUrl": "https://voterservices.elections.maryland.gov/PollingPlaceSearch",
+      "sourceUrl": "https://elections.maryland.gov/about/county_boards.html"
+    },
+    {
+      "slug": "md-worcester-county-board-of-elections",
+      "name": "Worcester County Board of Elections",
+      "jurisdiction": {
+        "type": "COUNTY",
+        "geoid": "24047"
+      },
+      "url": "http://www.co.worcester.md.us/departments/board-elections",
+      "phone": "410-632-1320",
+      "pollingPlaceLookupUrl": "https://voterservices.elections.maryland.gov/PollingPlaceSearch",
+      "sourceUrl": "https://elections.maryland.gov/about/county_boards.html"
+    }
+  ],
+  "elections": [
+    {
+      "date": "2028-11-07",
+      "type": "GENERAL",
+      "name": "2028 Presidential General Election",
+      "sourceUrl": "https://www.law.cornell.edu/uscode/text/3/21",
+      "seats": [
+        {
+          "jurisdictionType": "NATION",
+          "officeName": "^(President|Vice President) of the United States$"
+        }
+      ]
+    },
+    {
+      "date": "2028-11-07",
+      "type": "GENERAL",
+      "name": "2028 Presidential General Election",
+      "sourceUrl": "https://www.law.cornell.edu/uscode/text/2/7",
+      "seats": [
+        {
+          "jurisdictionType": "CONGRESSIONAL_DISTRICT",
+          "state": "MD",
+          "officeName": "^United States Representative$"
+        }
+      ]
+    },
+    {
+      "date": "2028-11-07",
+      "type": "GENERAL",
+      "name": "2028 Presidential General Election",
+      "sourceUrl": "https://www.law.cornell.edu/uscode/text/2/1",
+      "seats": [
+        {
+          "jurisdictionType": "STATE",
+          "geoid": "24",
+          "officeName": "^United States Senator, Class 3$"
+        }
+      ]
+    },
+    {
+      "date": "2028-11-07",
+      "type": "GENERAL",
+      "name": "2028 Presidential General Election",
+      "sourceUrl": "https://www.montgomeryschoolsmd.org/boe/members/",
+      "note": "Montgomery Board of Education seats whose terms expire in 2028 (MCPS members page).",
+      "seats": [
+        {
+          "jurisdictionType": "SCHOOL_BOARD_DISTRICT",
+          "geoidPrefix": "24031-SB",
+          "officeName": "^Board of Education Member, District [24]$"
+        },
+        {
+          "jurisdictionType": "SCHOOL_DISTRICT",
+          "geoid": "2400480",
+          "officeName": "^Board of Education Member, At-Large",
+          "holderName": "^Rita Montoya$"
+        }
+      ]
+    },
+    {
+      "date": "2030-11-05",
+      "type": "GENERAL",
+      "name": "2030 Gubernatorial General Election",
+      "sourceUrl": "https://www.law.cornell.edu/uscode/text/2/1",
+      "seats": [
+        {
+          "jurisdictionType": "STATE",
+          "geoid": "24",
+          "officeName": "^United States Senator, Class 1$"
+        }
+      ]
+    },
+    {
+      "date": "2030-11-05",
+      "type": "GENERAL",
+      "name": "2030 Gubernatorial General Election",
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/43const/html/17art17.html",
+      "note": "State and county officers: Md. Const. Art. XVII, sec. 2.",
+      "seats": [
+        {
+          "jurisdictionType": "STATE",
+          "geoid": "24",
+          "officeName": "^(Governor|Lieutenant Governor|Attorney General|Comptroller)$"
+        },
+        {
+          "jurisdictionType": "STATE_SENATE_DISTRICT",
+          "state": "MD",
+          "officeName": "^State Senator"
+        },
+        {
+          "jurisdictionType": "STATE_HOUSE_DISTRICT",
+          "state": "MD",
+          "officeName": "^State Delegate"
+        },
+        {
+          "jurisdictionType": "COUNTY",
+          "geoid": "24031",
+          "officeName": "^(County Executive|Councilmember, At-Large|State's Attorney|Sheriff)"
+        },
+        {
+          "jurisdictionType": "COUNTY_COUNCIL_DISTRICT",
+          "geoidPrefix": "24031-CC",
+          "officeName": "^Councilmember, District"
+        }
+      ]
+    },
+    {
+      "date": "2030-11-05",
+      "type": "GENERAL",
+      "name": "2030 Gubernatorial General Election",
+      "sourceUrl": "https://www.montgomeryschoolsmd.org/boe/members/",
+      "note": "Montgomery Board of Education seats whose terms expire in 2030 (MCPS members page).",
+      "seats": [
+        {
+          "jurisdictionType": "SCHOOL_BOARD_DISTRICT",
+          "geoidPrefix": "24031-SB",
+          "officeName": "^Board of Education Member, District [135]$"
+        },
+        {
+          "jurisdictionType": "SCHOOL_DISTRICT",
+          "geoid": "2400480",
+          "officeName": "^Board of Education Member, At-Large",
+          "holderName": "^Omar Lazo$"
+        }
+      ]
+    }
+  ],
+  "terms": [
+    {
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/07leg/html/gaf.html",
+      "note": "Four years from the second Wednesday of January after the 2022 election (Const. Art. III, sec. 6); the 2026 winners take office January 13, 2027.",
+      "termEnd": "2027-01-13",
+      "seats": [
+        {
+          "jurisdictionType": "STATE_SENATE_DISTRICT",
+          "state": "MD",
+          "officeName": "^State Senator"
+        },
+        {
+          "jurisdictionType": "STATE_HOUSE_DISTRICT",
+          "state": "MD",
+          "officeName": "^State Delegate"
+        }
+      ]
+    },
+    {
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/mol.html",
+      "note": "Maryland Manual: Montgomery County Council, elected to 4-year terms; terms expire 2030.",
+      "termEndYear": 2030,
+      "party": "Democratic",
+      "seats": [
+        {
+          "jurisdictionType": "COUNTY",
+          "geoid": "24031",
+          "officeName": "^Councilmember, At-Large"
+        },
+        {
+          "jurisdictionType": "COUNTY_COUNCIL_DISTRICT",
+          "geoidPrefix": "24031-CC",
+          "officeName": "^Councilmember, District"
+        }
+      ]
+    },
+    {
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/36loc/mo/html/moe.html",
+      "note": "Maryland Manual: Will Jawando (D), County Executive, 2030.",
+      "termEndYear": 2030,
+      "party": "Democratic",
+      "seats": [
+        {
+          "jurisdictionType": "COUNTY",
+          "geoid": "24031",
+          "officeName": "^County Executive$",
+          "holderName": "^Will Jawando$"
+        }
+      ]
+    },
+    {
+      "sourceUrl": "https://www.montgomeryschoolsmd.org/boe/members/",
+      "termEndYear": 2028,
+      "seats": [
+        {
+          "jurisdictionType": "SCHOOL_BOARD_DISTRICT",
+          "geoidPrefix": "24031-SB",
+          "officeName": "^Board of Education Member, District [24]$"
+        },
+        {
+          "jurisdictionType": "SCHOOL_DISTRICT",
+          "geoid": "2400480",
+          "officeName": "^Board of Education Member, At-Large",
+          "holderName": "^Rita Montoya$"
+        }
+      ]
+    },
+    {
+      "sourceUrl": "https://www.montgomeryschoolsmd.org/boe/members/",
+      "termEndYear": 2030,
+      "seats": [
+        {
+          "jurisdictionType": "SCHOOL_BOARD_DISTRICT",
+          "geoidPrefix": "24031-SB",
+          "officeName": "^Board of Education Member, District [135]$"
+        },
+        {
+          "jurisdictionType": "SCHOOL_DISTRICT",
+          "geoid": "2400480",
+          "officeName": "^Board of Education Member, At-Large",
+          "holderName": "^Omar Lazo$"
+        }
+      ]
+    },
+    {
+      "sourceUrl": "https://elections.maryland.gov/elections/2026/general_results/gen_results_2026_1.html",
+      "note": "Party as listed in the official 2026 general election results.",
+      "party": "Democratic",
+      "seats": [
+        {
+          "jurisdictionType": "STATE",
+          "geoid": "24",
+          "officeName": "^(Governor|Lieutenant Governor)$",
+          "holderName": "^(Wes Moore|Aruna K\\. Miller)$"
+        }
+      ]
+    },
+    {
+      "sourceUrl": "https://elections.maryland.gov/elections/2026/general_results/gen_results_2026_2.html",
+      "party": "Democratic",
+      "seats": [
+        {
+          "jurisdictionType": "STATE",
+          "geoid": "24",
+          "officeName": "^Comptroller$",
+          "holderName": "^Brooke E\\. Lierman$"
+        }
+      ]
+    },
+    {
+      "sourceUrl": "https://elections.maryland.gov/elections/2026/general_results/gen_results_2026_3.html",
+      "party": "Democratic",
+      "seats": [
+        {
+          "jurisdictionType": "STATE",
+          "geoid": "24",
+          "officeName": "^Attorney General$",
+          "holderName": "^Anthony G\\. Brown$"
+        }
+      ]
+    }
+  ]
+}

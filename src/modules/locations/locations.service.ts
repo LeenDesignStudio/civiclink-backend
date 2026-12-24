@@ -4,8 +4,15 @@ import type { Clock } from '../../lib/clock.js';
 import { fromZod, LocationLabelTakenError, LookupNotFoundError, NotFoundError, SavedLocationLimitError, ValidationError } from '../../lib/errors.js';
 import type { Entitlements } from '../billing/entitlements.service.js';
 import type { SavedLocationDto } from './locations.dto.js';
-import { savedLocationIdSchema, saveLocationSchema, updateSavedLocationSchema } from './locations.inputs.js';
+import {
+  confirmResidentAddressSchema,
+  savedLocationIdSchema,
+  saveLocationSchema,
+  updateSavedLocationSchema,
+} from './locations.inputs.js';
 import type { LocationsRepo, LookupReader, LookupRecord, SavedLocationGeometry, TxRunner } from './locations.ports.js';
+import type { CivicCard, LocationCandidateDto, ResolveLocationResult } from '../lookup/lookup.dto.js';
+import { classifyLocation } from '../lookup/classify.js';
 
 const ID_PATHS = new Set(['id', 'officeId', 'officialId', 'entityId', 'planId', 'assigneeId']);
 
@@ -19,6 +26,33 @@ export function parseInput<T>(schema: z.ZodType<T>, input: unknown): T {
   throw fromZod(result.error);
 }
 
+/** Resolves an address for the signed-in resident and builds its card. Wired to LookupService. */
+export interface AddressResolver {
+  resolve(ctx: ServiceContext, query: string): Promise<ResolveLocationResult>;
+  confirmCandidate(ctx: ServiceContext, candidateToken: string): Promise<ResolveLocationResult>;
+  card(ctx: ServiceContext, token: string): Promise<CivicCard>;
+}
+
+/** The address fields on the resident's profile (Me.address, city, state, zipCode, country). */
+export interface ResidentAddressWriter {
+  save(userId: string, address: ParsedAddress): Promise<void>;
+}
+
+export interface ParsedAddress {
+  address: string;
+  city: string;
+  state: string;
+  zipCode: string | null;
+  country: string;
+}
+
+export interface ConfirmResidentAddressResult {
+  status: 'RESOLVED' | 'NEEDS_CONFIRMATION';
+  candidates: LocationCandidateDto[];
+  savedLocation: SavedLocationDto | null;
+  civicCard: CivicCard | null;
+}
+
 export interface LocationsDeps {
   repo: LocationsRepo;
   lookups: LookupReader;
@@ -26,6 +60,9 @@ export interface LocationsDeps {
   entitlements: Entitlements;
   withTx: TxRunner;
   clock: Clock;
+  /** Absent in tests that do not confirm addresses. */
+  resolver?: AddressResolver;
+  residentAddress?: ResidentAddressWriter;
 }
 
 /**
@@ -128,6 +165,75 @@ export class LocationsService {
     return row;
   }
 
+  /**
+   * The signed-in resident confirms or changes their home address. The address is resolved again
+   * (a fresh geocode, so a rooftop match gives an EXACT card), the default saved location takes the
+   * new address and point (a first location is saved as the default Home), and the profile address
+   * follows when the geocoder returned a street address. Returns the new card; its token replaces
+   * any card token the app kept.
+   */
+  async confirmResidentAddress(ctx: ServiceContext, input: unknown): Promise<ConfirmResidentAddressResult> {
+    ctx.authz.require('self.locations:manage');
+    const userId = ctx.authz.requireResident({ active: true });
+    const resolver = this.deps.resolver;
+    if (!resolver) throw new LookupNotFoundError();
+    const parsed = parseInput(confirmResidentAddressSchema, input);
+    let result: ResolveLocationResult;
+    if (parsed.query !== undefined) {
+      if (classifyLocation({ query: parsed.query }) !== 'ADDRESS') {
+        throw new ValidationError('Enter your street address, not only a ZIP code or city.', [
+          { path: 'query', code: 'custom', message: 'Enter your street address, not only a ZIP code or city.' },
+        ]);
+      }
+      result = await resolver.resolve(ctx, parsed.query);
+    } else {
+      result = await resolver.confirmCandidate(ctx, parsed.candidateToken ?? '');
+    }
+    if (result.status === 'NEEDS_CONFIRMATION' || !result.token) {
+      return { status: 'NEEDS_CONFIRMATION', candidates: result.candidates, savedLocation: null, civicCard: null };
+    }
+    const lookup = await this.deps.lookups.findByToken(result.token);
+    if (!this.usable(lookup, this.deps.clock.now())) throw new LookupNotFoundError();
+    if (lookup.method !== 'ADDRESS' && lookup.method !== 'DEVICE') {
+      throw new ValidationError('Enter your street address, not only a ZIP code or city.', [
+        { path: 'candidateToken', code: 'custom', message: 'Enter your street address, not only a ZIP code or city.' },
+      ]);
+    }
+    const limits = await this.deps.entitlements.limits(userId);
+    const savedLocation = await this.deps.withTx(
+      async (tx) => {
+        const current = await this.deps.repo.findDefault(userId, tx);
+        if (!current) {
+          const count = await this.deps.repo.countOwned(userId, tx);
+          if (count >= limits.maxSavedLocations) throw new SavedLocationLimitError(limits.maxSavedLocations);
+          const homeTaken = await this.deps.repo.findLabel(userId, 'HOME', tx);
+          return this.insertFromLookup(userId, lookup, homeTaken ? 'OTHER' : 'HOME', homeTaken ? 'Home address' : null, true, count, tx);
+        }
+        const updated = await this.deps.repo.replaceAddress(
+          userId,
+          current.id,
+          {
+            displayAddress: lookup.displayLabel,
+            normalizedAddress: lookup.displayLabel,
+            geocodePrecision: lookup.geocodePrecision,
+            jurisdictionIds: [...lookup.jurisdictionIds],
+            confidence: lookup.confidence,
+            resolvedAt: lookup.createdAt,
+          },
+          tx,
+        );
+        if (!updated) throw new NotFoundError();
+        if (lookup.hasPoint) await this.deps.geometry.copyPoint(updated.id, lookup.token, tx);
+        return updated;
+      },
+      { isolation: 'Serializable' },
+    );
+    const address = parseUsAddress(lookup.displayLabel, lookup.geocodePrecision);
+    if (address && this.deps.residentAddress) await this.deps.residentAddress.save(userId, address);
+    const civicCard = await resolver.card(ctx, result.token);
+    return { status: 'RESOLVED', candidates: [], savedLocation, civicCard };
+  }
+
   async updateSavedLocation(ctx: ServiceContext, input: unknown): Promise<{ savedLocation: SavedLocationDto }> {
     ctx.authz.require('self.locations:manage');
     const userId = ctx.authz.requireResident({ active: true });
@@ -204,4 +310,26 @@ export class LocationsService {
     if ((lookup.method === 'ZIP' || lookup.method === 'CITY_STATE') && !lookup.hasArea) return false;
     return true;
   }
+}
+
+/**
+ * Splits a geocoder label for a street address ("656 Ivy League Ln, Rockville, MD 20850, USA") into
+ * profile fields. Only rooftop or street-range matches carry a street line worth saving; anything
+ * else, or a label of another shape, leaves the profile as it was.
+ */
+export function parseUsAddress(label: string, precision: string | null): ParsedAddress | null {
+  if (precision !== 'ROOFTOP' && precision !== 'RANGE_INTERPOLATED') return null;
+  const parts = label.split(',').map((part) => part.trim()).filter(Boolean);
+  if (parts.length < 4 || !/^(USA|United States)$/i.test(parts[parts.length - 1] ?? '')) return null;
+  const stateZip = /^([A-Z]{2})(?:\s+(\d{5})(?:-\d{4})?)?$/.exec(parts[parts.length - 2] ?? '');
+  const city = parts[parts.length - 3];
+  const street = parts.slice(0, -3).join(', ');
+  if (!stateZip?.[1] || !city || !street) return null;
+  return {
+    address: street.slice(0, 200),
+    city: city.slice(0, 100),
+    state: stateZip[1],
+    zipCode: stateZip[2] ?? null,
+    country: 'US',
+  };
 }

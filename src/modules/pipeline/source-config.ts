@@ -46,6 +46,10 @@ export function sourceConfigFromJson(value: unknown): SourceConfig {
   if (officeId) config.officeId = officeId;
   const jurisdictionGeoid = text(record.jurisdictionGeoid);
   if (jurisdictionGeoid) config.jurisdictionGeoid = jurisdictionGeoid;
+  for (const key of ['jurisdictionType', 'districtField', 'namePrefix', 'boundaryVintage'] as const) {
+    const value = text(record[key]);
+    if (value) config[key] = value;
+  }
   const selectors = selectorsOf(record.selectors);
   if (selectors) config.selectors = selectors;
   return config;

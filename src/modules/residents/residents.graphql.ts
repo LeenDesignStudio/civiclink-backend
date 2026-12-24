@@ -31,6 +31,12 @@ const MeRef = builder.objectRef<MeDto>('Me').implement({
     state: t.exposeString('state', { nullable: true }),
     country: t.exposeString('country', { nullable: true }),
     zipCode: t.exposeString('zipCode', { nullable: true }),
+    photoUrl: t.string({
+      nullable: true,
+      description:
+        'Profile photo, a path on this API (/media/profile-photos/{key}). Upload with POST /profile-photo, remove with DELETE /profile-photo.',
+      resolve: (me, _args, ctx) => ctx.services.profilePhotos.urlFor(me.id),
+    }),
     subscription: t.field({
       type: SubscriptionSummaryRef,
       nullable: true,

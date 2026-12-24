@@ -67,6 +67,70 @@ That upserts Census TIGER/Line, unitedstates/congress-legislators, Open States p
 the federal executive and governor roster,
 then every JSON file in `data/page-sources/`.
 
+## 2a. Seed the government catalog
+
+```bash
+pnpm db:seed:government
+```
+
+Run it after `pnpm db:deploy`, `pnpm db:seed:sources` and the boundary runs
+(`pnpm pipeline:run arcgis.boundaries` places the Montgomery council districts). It reads every
+file in `data/government/` (federal, then `*-state.json`, then the rest) and:
+
+- upserts institutions by `slug` (`lastVerifiedAt` is the file's `verifiedAt` when the institution
+  has a `sourceUrl`; fields without a verified value stay null);
+- creates the special-district or public-authority areas a file lists, with a boundary only when
+  `boundaryFrom` names jurisdictions whose union is the legal service area (WMATA's Maryland transit
+  zone: Montgomery and Prince George's counties). An area without a boundary never matches a
+  location, so SPECIAL stays DATA_UNAVAILABLE there;
+- upserts curated offices by jurisdiction and name and seats their holders. One person keeps one
+  record: an existing official with the same name and a seat in the same state is reused. A winner
+  whose term starts later is stored as a waiting term; the incumbent keeps the seat until then;
+- moves district seats still on their county ("Councilmember, District 3") onto the loaded
+  district (`24031-CC3`, `24031-SB2`);
+- links every active office to exactly one institution: the catalog's `links` first, then a
+  generic body (state chambers by their official names, the Governor's office, otherwise
+  "{title}, {place}");
+- promotes waiting terms whose start has passed.
+
+It prints counts and exits with code 1 when any office is left unlinked. It is idempotent: a
+second run reports zero changes. Pipeline runs (CLI and worker) repeat the last three steps after
+each successful run, so new offices are linked without a reseed.
+
+To add an institution or office, edit the JSON file and re-run. Use only the official name and a
+URL you have opened; leave a field out rather than guessing. An admin override on an office keeps
+its values; the seed then only sets its institution and constituency.
+
+## 2b. District Map Explorer layers, elections and Census figures
+
+Run these after the TIGER and `arcgis.boundaries` runs, in this order:
+
+```bash
+pnpm boundaries:load        # Maryland municipal boundaries from the Maryland Department of Planning
+pnpm db:seed:government     # also loads data/elections/*.json and applies due district plans
+pnpm stats:load             # Census land area; population too when CENSUS_API_KEY is set
+```
+
+- `pnpm boundaries:load` reads `data/boundary-layers/*.json`. The Maryland file replaces the TIGER
+  shape of all 157 incorporated places with the MDP layer (annexation pieces joined), records the
+  latest annexation date as `boundary_effective_start` (dates on or before 1997-01-01 are MDP's
+  "original boundary" marker and are left null) and links the layer as the boundary source. It exits
+  with code 1 if any MDP place does not match a CivicLink municipality. A later TIGER run does not
+  overwrite it: a source with a higher `boundaryPriority` keeps its boundary.
+- The Montgomery County Board of Education districts are a bulk source
+  (`data/boundary-sources/md-mcps-board-districts.json`, `arcgis.boundaries`), loaded by
+  `pnpm db:seed:sources` then `pnpm pipeline:run arcgis.boundaries`.
+- `data/elections/*.json` holds election authorities (name, website, phone and polling place search,
+  each from the authority's own page), next election dates by seat, published term ends and party
+  labels. Every entry names its source URL. The seed exits with code 1 when a seat selector matches
+  nothing. It also records on each current term the boundary edition the holder was elected on and
+  calls `promote_boundary_versions(today)`, which moves an adopted plan from
+  `jurisdiction_boundary_versions` onto its district on its effective date (the old shape goes to
+  the history table). Holders keep their seats until their terms end.
+- `pnpm stats:load` reads the Census 2025 Gazetteer files (congressional and state legislative
+  districts, counties, places, unified school districts) for land area. With `CENSUS_API_KEY` it
+  also loads ACS 2020–2024 5-year total population (B01003). Without the key, population stays null.
+
 ## 3. Run the pilot
 
 Dry-run prints `added`, `changed`, `retired`, and `pending` and does not write.
@@ -139,6 +203,13 @@ One collector:
 pnpm pipeline:run tiger.boundaries --state MD --dry-run
 pnpm pipeline:run page.directory --state MD --county "Montgomery"
 pnpm pipeline:run civic.executives
+```
+
+`arcgis.boundaries` loads district layers TIGER/Line does not have, such as county council districts, from the county's own ArcGIS feature layer. Each layer is a file in `data/boundary-sources/` (seeded by `pnpm db:seed:sources`), naming the layer URL, the parent county GEOID, the district type, the attribute that holds the district number, and the boundary vintage. Districts get the geoid `{county}-CC{n}` (council) or `{county}-SB{n}` (school board) and the name `{namePrefix} {n}`:
+
+```bash
+pnpm pipeline:run arcgis.boundaries --dry-run
+pnpm pipeline:run arcgis.boundaries
 ```
 
 `civic.executives` reads the current governors page and the White House Cabinet page, and adds the President, Vice President, and Supreme Court. When those pages cannot be reached, it uses the saved roster in `data/executives.json`. Run it once for the country, after the state boundaries exist. County and city officials are still the `page.directory` sources. No national file lists them.

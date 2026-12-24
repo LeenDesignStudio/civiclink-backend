@@ -1,0 +1,477 @@
+{
+  "verifiedAt": "2026-12-24",
+  "jurisdictions": [
+    {
+      "type": "SPECIAL_DISTRICT",
+      "geoid": "wmata-transit-zone-md",
+      "name": "Washington Metropolitan Area Transit Zone (Maryland)",
+      "state": "MD",
+      "kindLabel": "Public Authority Service Area",
+      "boundaryFrom": [
+        {
+          "type": "COUNTY",
+          "geoid": "24031"
+        },
+        {
+          "type": "COUNTY",
+          "geoid": "24033"
+        }
+      ],
+      "boundaryVintage": "WMATA-COMPACT",
+      "boundarySourceUrl": "https://www.wmata.com/about/board/upload/Compact_Annotated_2009_final.pdf"
+    },
+    {
+      "type": "SPECIAL_DISTRICT",
+      "geoid": "wssd-md",
+      "name": "Washington Suburban Sanitary District",
+      "state": "MD"
+    },
+    {
+      "type": "SPECIAL_DISTRICT",
+      "geoid": "mncppc-montgomery",
+      "name": "M-NCPPC Montgomery County service area",
+      "state": "MD"
+    }
+  ],
+  "institutions": [
+    {
+      "slug": "wmata",
+      "name": "Washington Metropolitan Area Transit Authority",
+      "shortName": "WMATA (Metro)",
+      "level": "SPECIAL",
+      "jurisdiction": {
+        "type": "SPECIAL_DISTRICT",
+        "geoid": "wmata-transit-zone-md"
+      },
+      "kind": "Public Authority",
+      "branch": "ADMINISTRATIVE",
+      "description": "An interstate compact agency of Maryland, Virginia and the District of Columbia that runs Metrorail and Metrobus. Its board of directors is appointed, not elected.",
+      "representation": "Appointed",
+      "participation": "Public meetings",
+      "website": "https://www.wmata.com/",
+      "sourceUrl": "https://www.wmata.com/about/board/",
+      "displayOrder": 10
+    },
+    {
+      "slug": "wssc-water",
+      "name": "WSSC Water",
+      "shortName": "WSSC Water",
+      "level": "SPECIAL",
+      "jurisdiction": {
+        "type": "SPECIAL_DISTRICT",
+        "geoid": "wssd-md"
+      },
+      "kind": "Public Authority",
+      "branch": "ADMINISTRATIVE",
+      "website": "https://www.wsscwater.com/",
+      "displayOrder": 20
+    },
+    {
+      "slug": "mncppc",
+      "name": "Maryland-National Capital Park and Planning Commission",
+      "shortName": "M-NCPPC",
+      "level": "SPECIAL",
+      "jurisdiction": {
+        "type": "SPECIAL_DISTRICT",
+        "geoid": "mncppc-montgomery"
+      },
+      "kind": "Public Authority",
+      "branch": "ADMINISTRATIVE",
+      "description": "A bi-county agency for parks and land-use planning in Montgomery and Prince George's counties.",
+      "representation": "Appointed",
+      "website": "https://www.mncppc.org/",
+      "sourceUrl": "https://www.mncppc.org/",
+      "displayOrder": 30
+    },
+    {
+      "slug": "md-montgomery-planning-board",
+      "name": "Montgomery County Planning Board",
+      "shortName": "Planning Board",
+      "level": "SPECIAL",
+      "jurisdiction": {
+        "type": "SPECIAL_DISTRICT",
+        "geoid": "mncppc-montgomery"
+      },
+      "kind": "Board",
+      "branch": "ADMINISTRATIVE",
+      "description": "The five-member board, part of M-NCPPC, that advances land-use plans, approves development applications, and reviews park plans in Montgomery County.",
+      "representation": "Appointed",
+      "participation": "Meetings & Testimony",
+      "website": "https://montgomeryplanningboard.org/meet-the-board/",
+      "meetingsUrl": "https://montgomeryplanningboard.org/agendas/",
+      "publicCommentUrl": "https://montgomeryplanningboard.org/meetings/signup-to-testify/",
+      "sourceUrl": "https://montgomeryplanningboard.org/meet-the-board/",
+      "displayOrder": 31
+    }
+  ],
+  "offices": [
+    {
+      "institution": "wmata",
+      "jurisdiction": {
+        "type": "SPECIAL_DISTRICT",
+        "geoid": "wmata-transit-zone-md"
+      },
+      "name": "Principal Director, Maryland (Seat 1)",
+      "seatLabel": "Appointed by the Maryland Secretary of Transportation",
+      "selectionMethod": "APPOINTED",
+      "officeType": "COMMISSION",
+      "constituencyType": "APPOINTED",
+      "branch": "OTHER",
+      "displayOrder": 10,
+      "sourceUrl": "https://www.wmata.com/about/board/",
+      "holder": {
+        "fullName": "Joe McAndrew",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "wmata",
+      "jurisdiction": {
+        "type": "SPECIAL_DISTRICT",
+        "geoid": "wmata-transit-zone-md"
+      },
+      "name": "Principal Director, Maryland (Seat 2)",
+      "seatLabel": "Appointed by WSTC",
+      "selectionMethod": "APPOINTED",
+      "officeType": "COMMISSION",
+      "constituencyType": "APPOINTED",
+      "branch": "OTHER",
+      "displayOrder": 11,
+      "sourceUrl": "https://www.wmata.com/about/board/",
+      "holder": {
+        "fullName": "Leslie Ford Weber",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "wmata",
+      "jurisdiction": {
+        "type": "SPECIAL_DISTRICT",
+        "geoid": "wmata-transit-zone-md"
+      },
+      "name": "Alternate Director, Maryland",
+      "seatLabel": "Appointed by WSTC",
+      "selectionMethod": "APPOINTED",
+      "officeType": "COMMISSION",
+      "constituencyType": "APPOINTED",
+      "branch": "OTHER",
+      "displayOrder": 12,
+      "sourceUrl": "https://www.wmata.com/about/board/",
+      "holder": {
+        "fullName": "Michael Goldman",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "wmata",
+      "jurisdiction": {
+        "type": "SPECIAL_DISTRICT",
+        "geoid": "wmata-transit-zone-md"
+      },
+      "name": "Principal Director, Virginia (Seat 1)",
+      "seatLabel": "Appointed by NVTC",
+      "selectionMethod": "APPOINTED",
+      "officeType": "COMMISSION",
+      "constituencyType": "APPOINTED",
+      "branch": "OTHER",
+      "displayOrder": 13,
+      "sourceUrl": "https://www.wmata.com/about/board/",
+      "holder": {
+        "fullName": "Walter Alcorn",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "wmata",
+      "jurisdiction": {
+        "type": "SPECIAL_DISTRICT",
+        "geoid": "wmata-transit-zone-md"
+      },
+      "name": "Principal Director, Virginia (Seat 2)",
+      "seatLabel": "Appointed by NVTC",
+      "selectionMethod": "APPOINTED",
+      "officeType": "COMMISSION",
+      "constituencyType": "APPOINTED",
+      "branch": "OTHER",
+      "displayOrder": 14,
+      "sourceUrl": "https://www.wmata.com/about/board/",
+      "holder": {
+        "fullName": "Kate Garman Burns",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "wmata",
+      "jurisdiction": {
+        "type": "SPECIAL_DISTRICT",
+        "geoid": "wmata-transit-zone-md"
+      },
+      "name": "Alternate Director, Virginia (Seat 1)",
+      "seatLabel": "Appointed by NVTC",
+      "selectionMethod": "APPOINTED",
+      "officeType": "COMMISSION",
+      "constituencyType": "APPOINTED",
+      "branch": "OTHER",
+      "displayOrder": 15,
+      "sourceUrl": "https://www.wmata.com/about/board/",
+      "holder": {
+        "fullName": "Canek Aguirre",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "wmata",
+      "jurisdiction": {
+        "type": "SPECIAL_DISTRICT",
+        "geoid": "wmata-transit-zone-md"
+      },
+      "name": "Alternate Director, Virginia (Seat 2)",
+      "seatLabel": "Appointed by NVTC",
+      "selectionMethod": "APPOINTED",
+      "officeType": "COMMISSION",
+      "constituencyType": "APPOINTED",
+      "branch": "OTHER",
+      "displayOrder": 16,
+      "sourceUrl": "https://www.wmata.com/about/board/",
+      "holder": {
+        "fullName": "Matt de Ferranti",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "wmata",
+      "jurisdiction": {
+        "type": "SPECIAL_DISTRICT",
+        "geoid": "wmata-transit-zone-md"
+      },
+      "name": "Principal Director, District of Columbia (Seat 1)",
+      "seatLabel": "Appointed by the DC Council",
+      "selectionMethod": "APPOINTED",
+      "officeType": "COMMISSION",
+      "constituencyType": "APPOINTED",
+      "branch": "OTHER",
+      "displayOrder": 17,
+      "sourceUrl": "https://www.wmata.com/about/board/",
+      "holder": {
+        "fullName": "Tracy Hadden Loh",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "wmata",
+      "jurisdiction": {
+        "type": "SPECIAL_DISTRICT",
+        "geoid": "wmata-transit-zone-md"
+      },
+      "name": "Principal Director, District of Columbia (Seat 2)",
+      "seatLabel": "Appointed by the District of Columbia government",
+      "selectionMethod": "APPOINTED",
+      "officeType": "COMMISSION",
+      "constituencyType": "APPOINTED",
+      "branch": "OTHER",
+      "displayOrder": 18,
+      "sourceUrl": "https://www.wmata.com/about/board/",
+      "holder": {
+        "fullName": "Valerie Santos",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "wmata",
+      "jurisdiction": {
+        "type": "SPECIAL_DISTRICT",
+        "geoid": "wmata-transit-zone-md"
+      },
+      "name": "Alternate Director, District of Columbia",
+      "seatLabel": "Appointed by the DC Council",
+      "selectionMethod": "APPOINTED",
+      "officeType": "COMMISSION",
+      "constituencyType": "APPOINTED",
+      "branch": "OTHER",
+      "displayOrder": 19,
+      "sourceUrl": "https://www.wmata.com/about/board/",
+      "holder": {
+        "fullName": "Spring Worth",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "wmata",
+      "jurisdiction": {
+        "type": "SPECIAL_DISTRICT",
+        "geoid": "wmata-transit-zone-md"
+      },
+      "name": "Principal Director, Federal Government (Seat 1)",
+      "seatLabel": "Appointed by the U.S. Secretary of Transportation",
+      "selectionMethod": "APPOINTED",
+      "officeType": "COMMISSION",
+      "constituencyType": "APPOINTED",
+      "branch": "OTHER",
+      "displayOrder": 20,
+      "sourceUrl": "https://www.wmata.com/about/board/",
+      "holder": {
+        "fullName": "Darien B. Flowers",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "wmata",
+      "jurisdiction": {
+        "type": "SPECIAL_DISTRICT",
+        "geoid": "wmata-transit-zone-md"
+      },
+      "name": "Principal Director, Federal Government (Seat 2)",
+      "seatLabel": "Appointed by the U.S. Secretary of Transportation",
+      "selectionMethod": "APPOINTED",
+      "officeType": "COMMISSION",
+      "constituencyType": "APPOINTED",
+      "branch": "OTHER",
+      "displayOrder": 21,
+      "sourceUrl": "https://www.wmata.com/about/board/",
+      "holder": {
+        "fullName": "Anthony Bedell",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "wmata",
+      "jurisdiction": {
+        "type": "SPECIAL_DISTRICT",
+        "geoid": "wmata-transit-zone-md"
+      },
+      "name": "Alternate Director, Federal Government (Seat 1)",
+      "seatLabel": "Appointed by the U.S. Secretary of Transportation",
+      "selectionMethod": "APPOINTED",
+      "officeType": "COMMISSION",
+      "constituencyType": "APPOINTED",
+      "branch": "OTHER",
+      "displayOrder": 22,
+      "sourceUrl": "https://www.wmata.com/about/board/",
+      "holder": {
+        "fullName": "Michael Sargent",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "wmata",
+      "jurisdiction": {
+        "type": "SPECIAL_DISTRICT",
+        "geoid": "wmata-transit-zone-md"
+      },
+      "name": "Alternate Director, Federal Government (Seat 2)",
+      "seatLabel": "Appointed by the U.S. Secretary of Transportation",
+      "selectionMethod": "APPOINTED",
+      "officeType": "COMMISSION",
+      "constituencyType": "APPOINTED",
+      "branch": "OTHER",
+      "displayOrder": 23,
+      "sourceUrl": "https://www.wmata.com/about/board/",
+      "holder": {
+        "fullName": "Finch Fulton",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "md-montgomery-planning-board",
+      "jurisdiction": {
+        "type": "SPECIAL_DISTRICT",
+        "geoid": "mncppc-montgomery"
+      },
+      "name": "Chair, Montgomery County Planning Board",
+      "selectionMethod": "APPOINTED",
+      "officeType": "COMMISSION",
+      "constituencyType": "APPOINTED",
+      "branch": "OTHER",
+      "displayOrder": 10,
+      "sourceUrl": "https://montgomeryplanningboard.org/meet-the-board/",
+      "holder": {
+        "fullName": "Artie Harris",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "md-montgomery-planning-board",
+      "jurisdiction": {
+        "type": "SPECIAL_DISTRICT",
+        "geoid": "mncppc-montgomery"
+      },
+      "name": "Vice Chair, Montgomery County Planning Board",
+      "selectionMethod": "APPOINTED",
+      "officeType": "COMMISSION",
+      "constituencyType": "APPOINTED",
+      "branch": "OTHER",
+      "displayOrder": 11,
+      "sourceUrl": "https://montgomeryplanningboard.org/meet-the-board/",
+      "holder": {
+        "fullName": "Josh Linden",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "md-montgomery-planning-board",
+      "jurisdiction": {
+        "type": "SPECIAL_DISTRICT",
+        "geoid": "mncppc-montgomery"
+      },
+      "name": "Member, Montgomery County Planning Board (Seat 1)",
+      "selectionMethod": "APPOINTED",
+      "officeType": "COMMISSION",
+      "constituencyType": "APPOINTED",
+      "branch": "OTHER",
+      "displayOrder": 12,
+      "sourceUrl": "https://montgomeryplanningboard.org/meet-the-board/",
+      "holder": {
+        "fullName": "Mitra Pedoeem",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "md-montgomery-planning-board",
+      "jurisdiction": {
+        "type": "SPECIAL_DISTRICT",
+        "geoid": "mncppc-montgomery"
+      },
+      "name": "Member, Montgomery County Planning Board (Seat 2)",
+      "selectionMethod": "APPOINTED",
+      "officeType": "COMMISSION",
+      "constituencyType": "APPOINTED",
+      "branch": "OTHER",
+      "displayOrder": 13,
+      "sourceUrl": "https://montgomeryplanningboard.org/meet-the-board/",
+      "holder": {
+        "fullName": "James Hedrick",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "md-montgomery-planning-board",
+      "jurisdiction": {
+        "type": "SPECIAL_DISTRICT",
+        "geoid": "mncppc-montgomery"
+      },
+      "name": "Member, Montgomery County Planning Board (Seat 3)",
+      "selectionMethod": "APPOINTED",
+      "officeType": "COMMISSION",
+      "constituencyType": "APPOINTED",
+      "branch": "OTHER",
+      "displayOrder": 14,
+      "sourceUrl": "https://montgomeryplanningboard.org/meet-the-board/",
+      "holder": {
+        "fullName": "Shawn Bartley",
+        "termStatus": "APPOINTED"
+      }
+    }
+  ],
+  "sources": {
+    "wmata": {
+      "name": "WMATA Board of Directors",
+      "publisher": "Washington Metropolitan Area Transit Authority",
+      "url": "https://www.wmata.com/about/board/"
+    },
+    "md-montgomery-planning-board": {
+      "name": "Montgomery County Planning Board",
+      "publisher": "Maryland-National Capital Park and Planning Commission",
+      "url": "https://montgomeryplanningboard.org/meet-the-board/"
+    }
+  }
+}

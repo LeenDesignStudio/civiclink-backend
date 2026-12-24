@@ -4,8 +4,14 @@ import { fromZod, NotFoundError } from '../../lib/errors.js';
 import {
   ALERT_TOPIC_CHANNELS,
   ALERT_TOPICS,
+  CARD_SHARING_FLAGS,
+  DISTRICT_FLAGS,
   fillAlertTopicPreferences,
+  PLACE_FLAGS,
+  withDerivedSharing,
   type AlertTopicPreference,
+  type CardSharingFlag,
+  type CardSharingFlags,
   type CardSharingSettings,
 } from './resident-settings.dto.js';
 import type { ResidentSettingsStore } from './resident-settings.repo.js';
@@ -29,7 +35,10 @@ const saveAlertTopicsSchema = z
 
 const cardSharingSchema = z
   .object({
-    showName: z.boolean().optional(),
+    ...(Object.fromEntries(CARD_SHARING_FLAGS.map((flag) => [flag, z.boolean().optional()])) as Record<
+      CardSharingFlag,
+      z.ZodOptional<z.ZodBoolean>
+    >),
     showPlace: z.boolean().optional(),
     showDistricts: z.boolean().optional(),
   })
@@ -65,19 +74,29 @@ export class ResidentSettingsService {
   async cardSharing(ctx: ServiceContext): Promise<CardSharingSettings> {
     ctx.authz.require('self.profile:read');
     const userId = ctx.authz.requireResident();
-    const settings = await this.deps.store.cardSharing(userId);
-    if (!settings) throw new NotFoundError();
-    return settings;
+    const flags = await this.deps.store.cardSharing(userId);
+    if (!flags) throw new NotFoundError();
+    return withDerivedSharing(flags);
   }
 
+  /**
+   * Fields left out keep their value. The older showPlace and showDistricts set all of their parts
+   * (state, county and municipality; the four district kinds); a granular field given in the same
+   * call wins over them.
+   */
   async updateCardSharing(ctx: ServiceContext, input: unknown): Promise<CardSharingSettings> {
     ctx.authz.require('self.profile:update');
     const userId = ctx.authz.requireResident({ active: true });
     const parsed = parse(cardSharingSchema, input);
-    const patch: Partial<CardSharingSettings> = {};
-    if (parsed.showName !== undefined) patch.showName = parsed.showName;
-    if (parsed.showPlace !== undefined) patch.showPlace = parsed.showPlace;
-    if (parsed.showDistricts !== undefined) patch.showDistricts = parsed.showDistricts;
-    return this.deps.store.saveCardSharing(userId, patch);
+    const patch: Partial<CardSharingFlags> = {};
+    if (parsed.showPlace !== undefined) for (const flag of PLACE_FLAGS) patch[flag] = parsed.showPlace;
+    if (parsed.showDistricts !== undefined)
+      for (const flag of DISTRICT_FLAGS) patch[flag] = parsed.showDistricts;
+    for (const flag of CARD_SHARING_FLAGS) {
+      const value = (parsed as Partial<Record<CardSharingFlag, boolean>>)[flag];
+      if (value !== undefined) patch[flag] = value;
+    }
+    return withDerivedSharing(await this.deps.store.saveCardSharing(userId, patch));
   }
+
 }

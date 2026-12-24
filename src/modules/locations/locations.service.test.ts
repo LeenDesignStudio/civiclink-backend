@@ -14,11 +14,14 @@ import type {
   LookupReader,
   LookupRecord,
   NewSavedLocation,
+  SavedLocationAddress,
   SavedLocationGeometry,
   SavedLocationPatch,
   TxRunner,
 } from './locations.ports.js';
-import { LocationsService } from './locations.service.js';
+import { LocationsService, parseUsAddress, type AddressResolver, type ParsedAddress } from './locations.service.js';
+import type { CivicCard, ResolveLocationResult } from '../lookup/lookup.dto.js';
+import { ValidationError } from '../../lib/errors.js';
 
 const USER_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const USER_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -106,6 +109,18 @@ class MemoryLocations implements LocationsRepo {
     if (!row) return Promise.resolve(null);
     row.label = patch.label;
     row.customName = patch.customName;
+    return Promise.resolve(strip(row));
+  }
+
+  findDefault(userId: string): Promise<SavedLocationDto | null> {
+    const row = this.rows.find((item) => item.userId === userId && item.isDefault);
+    return Promise.resolve(row ? strip(row) : null);
+  }
+
+  replaceAddress(userId: string, id: string, address: SavedLocationAddress): Promise<SavedLocationDto | null> {
+    const row = this.rows.find((item) => item.userId === userId && item.id === id);
+    if (!row) return Promise.resolve(null);
+    Object.assign(row, address);
     return Promise.resolve(strip(row));
   }
 
@@ -279,5 +294,105 @@ describe('LocationsService', () => {
     await expect(expired.saveLocation(resident(USER_A), { lookupToken: 'stale', label: 'HOME' })).rejects.toBeInstanceOf(
       LookupNotFoundError,
     );
+  });
+});
+
+describe('confirmResidentAddress', () => {
+  const STREET = '656 Ivy League Ln, Rockville, MD 20850, USA';
+
+  function setup(result: ResolveLocationResult, precision = 'ROOFTOP') {
+    const repo = new MemoryLocations();
+    const saved: Array<{ userId: string; address: ParsedAddress }> = [];
+    const asked: string[] = [];
+    const geometry: SavedLocationGeometry = { copyPoint: () => Promise.resolve() };
+    const confirmed: LookupRecord = {
+      ...lookup('confirmed-token'),
+      displayLabel: STREET,
+      geocodePrecision: precision,
+      confidence: precision === 'ROOFTOP' ? 'EXACT' : 'LIKELY',
+    };
+    const resolver: AddressResolver = {
+      resolve: (_ctx, query) => {
+        asked.push(query);
+        return Promise.resolve(result);
+      },
+      confirmCandidate: (_ctx, token) => {
+        asked.push(`candidate:${token}`);
+        return Promise.resolve(result);
+      },
+      card: (_ctx, token) => Promise.resolve({ token, confidence: confirmed.confidence } as CivicCard),
+    };
+    const svc = new LocationsService({
+      repo,
+      lookups: new MemoryLookups([lookup('home-token'), confirmed]),
+      geometry,
+      entitlements: { limits: () => Promise.resolve({ maxSavedLocations: 5, maxFollows: 50 }) },
+      withTx: lockingTx(),
+      clock: new FakeClock(new Date('2026-10-06T12:00:00.000Z')),
+      resolver,
+      residentAddress: {
+        save: (userId, address) => {
+          saved.push({ userId, address });
+          return Promise.resolve();
+        },
+      },
+    });
+    return { svc, repo, saved, asked };
+  }
+
+  const resolved: ResolveLocationResult = { status: 'RESOLVED', token: 'confirmed-token', confidence: 'EXACT', candidates: [] };
+
+  it('updates the default location and profile address, and returns the new card', async () => {
+    const { svc, repo, saved } = setup(resolved);
+    await svc.saveSignupHome(USER_A, 'home-token');
+    const result = await svc.confirmResidentAddress(resident(USER_A), { query: '656 Ivy League Ln, Rockville, MD' });
+    expect(result.status).toBe('RESOLVED');
+    expect(result.civicCard).toMatchObject({ token: 'confirmed-token', confidence: 'EXACT' });
+    expect(result.savedLocation).toMatchObject({ label: 'HOME', isDefault: true, displayAddress: STREET, confidence: 'EXACT', geocodePrecision: 'ROOFTOP' });
+    expect(repo.rows).toHaveLength(1);
+    expect(saved).toEqual([
+      { userId: USER_A, address: { address: '656 Ivy League Ln', city: 'Rockville', state: 'MD', zipCode: '20850', country: 'US' } },
+    ]);
+  });
+
+  it('saves a first Home when the resident has no saved location', async () => {
+    const { svc, repo } = setup(resolved);
+    const result = await svc.confirmResidentAddress(resident(USER_B), { query: '656 Ivy League Ln, Rockville, MD' });
+    expect(result.savedLocation).toMatchObject({ label: 'HOME', isDefault: true });
+    expect(repo.rows).toHaveLength(1);
+  });
+
+  it('passes candidates back, and accepts the chosen one', async () => {
+    const choice: ResolveLocationResult = {
+      status: 'NEEDS_CONFIRMATION',
+      token: null,
+      confidence: null,
+      candidates: [{ displayLabel: 'A', candidateToken: 'candidate-token-1' }],
+    };
+    const { svc, asked } = setup(choice);
+    const result = await svc.confirmResidentAddress(resident(USER_A), { query: '12 Main St, Springfield' });
+    expect(result).toMatchObject({ status: 'NEEDS_CONFIRMATION', civicCard: null, savedLocation: null });
+    await svc.confirmResidentAddress(resident(USER_A), { candidateToken: 'candidate-token-1' });
+    expect(asked).toEqual(['12 Main St, Springfield', 'candidate:candidate-token-1']);
+  });
+
+  it('refuses a ZIP code or city alone, and both inputs at once', async () => {
+    const { svc } = setup(resolved);
+    await expect(svc.confirmResidentAddress(resident(USER_A), { query: '20850' })).rejects.toBeInstanceOf(ValidationError);
+    await expect(
+      svc.confirmResidentAddress(resident(USER_A), { query: '656 Ivy League Ln', candidateToken: 'candidate-token-1' }),
+    ).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it('leaves the profile address alone for an approximate match', async () => {
+    const { svc, saved } = setup(resolved, 'APPROXIMATE');
+    await svc.confirmResidentAddress(resident(USER_A), { query: '656 Ivy League Ln, Rockville, MD' });
+    expect(saved).toEqual([]);
+  });
+
+  it('parses only street-level US labels', () => {
+    expect(parseUsAddress(STREET, 'ROOFTOP')).toMatchObject({ address: '656 Ivy League Ln', state: 'MD', zipCode: '20850' });
+    expect(parseUsAddress('Rockville, MD 20850, USA', 'ROOFTOP')).toBeNull();
+    expect(parseUsAddress(STREET, 'GEOMETRIC_CENTER')).toBeNull();
   });
 });

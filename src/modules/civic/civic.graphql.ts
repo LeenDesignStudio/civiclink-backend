@@ -25,9 +25,17 @@ import {
   type UsaAtAGlance,
   type DistrictBoundary,
   MAP_LAYERS,
+  BOUNDARY_DETAILS,
 } from './civic.dto.js';
 import { CivicService } from './civic.service.js';
-import { OFFICE_BRANCHES, OFFICE_REPRESENTATIONS, OFFICE_SEAT_STATUSES } from './office-classification.js';
+import {
+  CONSTITUENCY_TYPES,
+  OFFICE_BRANCHES,
+  OFFICE_REPRESENTATIONS,
+  OFFICE_SEAT_STATUSES,
+  PARTY_AFFILIATIONS,
+  partyAffiliation,
+} from './office-classification.js';
 
 const publicScope = { public: true };
 
@@ -47,20 +55,35 @@ export const OfficeRepresentationEnum = builder.enumType('OfficeRepresentation',
     "DIRECT: represents or serves the resident's own district or area (U.S. Representative, state legislators, county, city, school and special districts). STATEWIDE: answers to the whole state (Governor, U.S. Senators, statewide officers). NATIONAL_LEADERSHIP: President, Vice President and Cabinet. JUDICIAL: courts at any level.",
   values: OFFICE_REPRESENTATIONS,
 });
+export const ConstituencyTypeEnum = builder.enumType('ConstituencyType', {
+  description:
+    'Who chooses the holder. NATIONWIDE, STATEWIDE: the whole country or state votes. AT_LARGE: the whole county, city, school system or district votes. DISTRICT: one district of it votes. APPOINTED: appointed or chosen by another body (the Maryland Treasurer is elected by the General Assembly; judges are appointed, then retained by voters).',
+  values: CONSTITUENCY_TYPES,
+});
+export const PartyAffiliationEnum = builder.enumType('PartyAffiliation', {
+  description:
+    'The holder\'s party as one value. INDEPENDENT: ran as an independent. NONPARTISAN: the seat is filled without party labels. NO_PARTY_AFFILIATION: registered without a party (unaffiliated, unenrolled). UNKNOWN: no party on record. Fusion tickets count as the major party named first.',
+  values: PARTY_AFFILIATIONS,
+});
+export const HolderTenureEnum = builder.enumType('HolderTenure', {
+  description:
+    'CURRENT: holds the seat. OUTGOING: holds it until a successor\'s term begins. ELECT: won or was named, term not begun. ACTING: serves temporarily.',
+  values: ['CURRENT', 'OUTGOING', 'ELECT', 'ACTING'] as const,
+});
 export const OfficeSeatStatusEnum = builder.enumType('OfficeSeatStatus', {
   description:
     'ACTIVE: held (or held by someone CivicLink does not know yet, see holderUnknown). VACANT: nobody holds it. ACTING: an acting holder. ELECT: the holder on record has not started the term yet.',
   values: OFFICE_SEAT_STATUSES,
 });
 
-const SourceRefType = builder.objectRef<SourceRef>('CivicSource').implement({
+export const SourceRefType = builder.objectRef<SourceRef>('CivicSource').implement({
   fields: (t) => ({
     name: t.exposeString('name'),
     url: t.field({ type: 'URL', resolve: (source) => source.url }),
   }),
 });
 
-const JurisdictionRefType = builder.objectRef<JurisdictionRef>('JurisdictionRef').implement({
+export const JurisdictionRefType = builder.objectRef<JurisdictionRef>('JurisdictionRef').implement({
   fields: (t) => ({
     id: t.exposeID('id'),
     name: t.exposeString('name'),
@@ -159,6 +182,16 @@ const HolderType = builder.objectRef<NonNullable<OfficeProfile['currentHolder']>
     termEnd: t.field({ type: 'DateTime', nullable: true, resolve: (holder) => holder.termEnd }),
     ...officialBioFields(t),
     electedYear: t.int({ nullable: true, resolve: (holder) => holder.electedYear }),
+    partyAffiliation: t.field({
+      type: PartyAffiliationEnum,
+      description: 'Party as one value; party keeps the source\'s wording.',
+      resolve: (holder) => holder.partyAffiliation ?? 'UNKNOWN',
+    }),
+    tenure: t.field({
+      type: HolderTenureEnum,
+      description: 'Where this person stands in the seat\'s transition.',
+      resolve: (holder) => holder.tenure ?? 'CURRENT',
+    }),
   }),
 });
 
@@ -234,6 +267,27 @@ export const OfficeRef = builder.objectRef<OfficeProfile>('Office').implement({
       description: 'When the record was last confirmed against its source.',
       resolve: (office) => office.lastVerifiedAt,
     }),
+    institutionId: t.id({
+      nullable: true,
+      description: 'The GovernmentInstitution this seat belongs to (a council, a court, an executive office).',
+      resolve: (office) => office.institutionId ?? null,
+    }),
+    constituencyType: t.field({
+      type: ConstituencyTypeEnum,
+      resolve: (office) => office.constituencyType ?? 'AT_LARGE',
+    }),
+    districtLabel: t.string({
+      nullable: true,
+      description: 'For a seat that represents one district: "House of Delegates — District 17", "County Council — District 3".',
+      resolve: (office) => office.districtLabel ?? null,
+    }),
+    officialElect: t.field({
+      type: HolderType,
+      nullable: true,
+      description:
+        'Someone who won or was named to the seat and whose term has not begun. currentHolder keeps the incumbent (tenure OUTGOING) until then.',
+      resolve: (office) => office.officialElect ?? null,
+    }),
   }),
 });
 
@@ -244,6 +298,11 @@ const OfficialRef = builder.objectRef<OfficialProfile>('Official').implement({
     fullName: t.exposeString('fullName'),
     displayName: t.exposeString('displayName', { nullable: true }),
     party: t.exposeString('party', { nullable: true }),
+    partyAffiliation: t.field({
+      type: PartyAffiliationEnum,
+      description: 'Party as one value. NONPARTISAN appears on an office holder, where the seat is known; here a missing party is UNKNOWN.',
+      resolve: (official) => partyAffiliation(official.party, null),
+    }),
     photoUrl: t.field({ type: 'URL', nullable: true, resolve: (official) => official.photoUrl }),
     website: t.field({ type: 'URL', nullable: true, resolve: (official) => official.website }),
     source: t.field({ type: SourceRefType, resolve: (official) => official.source }),
@@ -488,12 +547,18 @@ builder.queryField('legalVersions', (t) =>
 );
 rememberScope('Query', 'legalVersions', publicScope);
 
-const MapLayerEnum = builder.enumType('MapLayer', {
+export const MapLayerEnum = builder.enumType('MapLayer', {
   description: '"My Districts" layer toggles. STATE_LEGISLATIVE covers both state senate and state house districts.',
   values: MAP_LAYERS,
 });
 
-const DistrictBoundaryRef = builder.objectRef<DistrictBoundary>('DistrictBoundary').implement({
+export const BoundaryDetailEnum = builder.enumType('BoundaryDetail', {
+  description:
+    'Shape detail for districtBoundary. LOW: simplified to about 1/400 of the place\'s width, 4 decimals. MEDIUM: about 1/2000, 5 decimals. HIGH: about 1/10000, 6 decimals.',
+  values: BOUNDARY_DETAILS,
+});
+
+export const DistrictBoundaryRef = builder.objectRef<DistrictBoundary>('DistrictBoundary').implement({
   fields: (t) => ({
     placeId: t.exposeID('placeId', { description: 'The CivicCardPlace id the boundary belongs to.' }),
     type: t.field({ type: JurisdictionTypeEnum, resolve: (boundary) => boundary.type }),
@@ -534,9 +599,36 @@ builder.queryField('districtBoundary', (t) =>
     args: {
       placeId: t.arg.id({ required: true }),
       asOf: t.arg({ type: 'DateTime', required: false }),
+      detail: t.arg({
+        type: BoundaryDetailEnum,
+        required: false,
+        description: 'LOW for overview maps, MEDIUM (default, the shape this query always returned) for a district view, HIGH for close zoom.',
+      }),
     },
     resolve: (_root, args, ctx) =>
-      civic(ctx).districtBoundary(ctx, { placeId: args.placeId, asOf: args.asOf ?? null }),
+      civic(ctx).districtBoundary(ctx, { placeId: args.placeId, asOf: args.asOf ?? null, detail: args.detail ?? null }),
   }),
 );
+
+builder.queryField('districtBoundaries', (t) =>
+  t.field({
+    type: [DistrictBoundaryRef],
+    nullable: { list: false, items: true },
+    authScopes: publicScope,
+    description:
+      'Several boundaries in one request (at most 20), in the order of placeIds. An item is null when CivicLink holds no boundary for that place.',
+    args: {
+      placeIds: t.arg.idList({ required: true }),
+      asOf: t.arg({ type: 'DateTime', required: false }),
+      detail: t.arg({ type: BoundaryDetailEnum, required: false }),
+    },
+    resolve: (_root, args, ctx) =>
+      civic(ctx).districtBoundaries(ctx, {
+        placeIds: args.placeIds.map(String),
+        asOf: args.asOf ?? null,
+        detail: args.detail ?? null,
+      }),
+  }),
+);
+rememberScope('Query', 'districtBoundaries', publicScope);
 rememberScope('Query', 'districtBoundary', publicScope);

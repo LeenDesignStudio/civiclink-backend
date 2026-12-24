@@ -20,18 +20,62 @@ export interface AlertTopicPreference {
   enabled: boolean;
 }
 
-/** What a shared Civic Card shows. Street address, email and phone are never on it. */
-export interface CardSharingSettings {
-  showName: boolean;
+/** The stored choices: what a shared Civic Card shows. */
+export const CARD_SHARING_FLAGS = [
+  'showName',
+  'showPhoto',
+  'showState',
+  'showCounty',
+  'showMunicipality',
+  'showCongressionalDistrict',
+  'showStateLegislativeDistrict',
+  'showCountyCouncilDistrict',
+  'showSchoolDistrict',
+  'showRepresentatives',
+] as const;
+export type CardSharingFlag = (typeof CARD_SHARING_FLAGS)[number];
+export type CardSharingFlags = Record<CardSharingFlag, boolean>;
+
+/**
+ * What a shared Civic Card shows. Street address, date of birth, email, phone, payment details and
+ * credentials are never on it. showPlace and showDistricts are the older, coarse choices, derived
+ * from the granular ones: true when any of their parts is shown.
+ */
+export interface CardSharingSettings extends CardSharingFlags {
   showPlace: boolean;
   showDistricts: boolean;
 }
 
-export const DEFAULT_CARD_SHARING: CardSharingSettings = {
+export const PLACE_FLAGS = ['showState', 'showCounty', 'showMunicipality'] as const satisfies readonly CardSharingFlag[];
+export const DISTRICT_FLAGS = [
+  'showCongressionalDistrict',
+  'showStateLegislativeDistrict',
+  'showCountyCouncilDistrict',
+  'showSchoolDistrict',
+] as const satisfies readonly CardSharingFlag[];
+
+export const DEFAULT_CARD_SHARING_FLAGS: CardSharingFlags = {
   showName: false,
-  showPlace: true,
-  showDistricts: true,
+  showPhoto: false,
+  showState: true,
+  showCounty: true,
+  showMunicipality: true,
+  showCongressionalDistrict: true,
+  showStateLegislativeDistrict: true,
+  showCountyCouncilDistrict: true,
+  showSchoolDistrict: true,
+  showRepresentatives: false,
 };
+
+export function withDerivedSharing(flags: CardSharingFlags): CardSharingSettings {
+  return {
+    ...flags,
+    showPlace: PLACE_FLAGS.some((flag) => flags[flag]),
+    showDistricts: DISTRICT_FLAGS.some((flag) => flags[flag]),
+  };
+}
+
+export const DEFAULT_CARD_SHARING: CardSharingSettings = withDerivedSharing(DEFAULT_CARD_SHARING_FLAGS);
 
 /**
  * Defaults for a topic and channel the resident has not set. Everything shows in the app.

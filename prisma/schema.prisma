@@ -91,6 +91,24 @@ enum RecordStatus {
   RETIRED
 }
 
+/// Branch of government an institution belongs to. ADMINISTRATIVE: agencies and public authorities.
+enum InstitutionBranch {
+  EXECUTIVE
+  LEGISLATIVE
+  JUDICIAL
+  ADMINISTRATIVE
+  OTHER
+}
+
+/// Who an office answers to. Null on offices: derived (src/modules/civic/office-classification.ts).
+enum ConstituencyType {
+  NATIONWIDE
+  STATEWIDE
+  AT_LARGE
+  DISTRICT
+  APPOINTED
+}
+
 /// Result of the weekly image check. NONE means no https image was published.
 enum PhotoStatus {
   NONE
@@ -375,8 +393,15 @@ model User {
   zipCode         String?    @map("zip_code") @db.VarChar(10)
   /// What a shared Civic Card shows. Street address, email and phone are never shown.
   shareShowName      Boolean @default(false) @map("share_show_name")
-  shareShowPlace     Boolean @default(true) @map("share_show_place")
-  shareShowDistricts Boolean @default(true) @map("share_show_districts")
+  shareShowPhoto                    Boolean    @default(false) @map("share_show_photo")
+  shareShowState                    Boolean    @default(true) @map("share_show_state")
+  shareShowCounty                   Boolean    @default(true) @map("share_show_county")
+  shareShowMunicipality             Boolean    @default(true) @map("share_show_municipality")
+  shareShowCongressionalDistrict    Boolean    @default(true) @map("share_show_congressional_district")
+  shareShowStateLegislativeDistrict Boolean    @default(true) @map("share_show_state_legislative_district")
+  shareShowCountyCouncilDistrict    Boolean    @default(true) @map("share_show_county_council_district")
+  shareShowSchoolDistrict           Boolean    @default(true) @map("share_show_school_district")
+  shareShowRepresentatives          Boolean    @default(false) @map("share_show_representatives")
   lastLoginAt     DateTime?  @map("last_login_at") @db.Timestamptz(3)
   createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -386,6 +411,8 @@ model User {
   savedLocations          SavedLocation[]
   lookups                 Lookup[]
   follows                 Follow[]
+  institutionFollows      InstitutionFollow[]
+  districtFollows         DistrictFollow[]
   corrections             Correction[]
   notifications           Notification[]
   notificationPreferences NotificationPreference[]
@@ -394,10 +421,24 @@ model User {
   subscriptions           Subscription[]
   deletionRequests        DeletionRequest[]
   stripeCustomer          StripeCustomer?
+  photo                   UserPhoto?
 
   @@index([email])
   @@index([status])
   @@map("users")
+}
+
+/// A resident's profile photo, served at /media/profile-photos/{key}. key changes on every upload.
+model UserPhoto {
+  userId      String   @id @map("user_id") @db.Uuid
+  key         String   @unique @db.VarChar(40)
+  contentType String   @map("content_type") @db.VarChar(20)
+  bytes       Bytes
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_photos")
 }
 
 model AuthIdentity {
@@ -566,6 +607,10 @@ model Source {
   offices       Office[]
   officials     Official[]
   services      Service[]
+  /// Higher wins when two sources supply a boundary for the same place (TIGER/Line is 0).
+  boundaryPriority Int            @default(0) @map("boundary_priority")
+  boundaryJurisdictions Jurisdiction[] @relation("JurisdictionBoundarySource")
+  boundaryVersions JurisdictionBoundaryVersion[]
 
   @@map("sources")
 }
@@ -644,14 +689,32 @@ model Jurisdiction {
   overriddenBy      String?           @map("overridden_by") @db.Uuid
   overriddenAt      DateTime?         @map("overridden_at") @db.Timestamptz(3)
   sourceChangedSinceOverride Boolean  @default(false) @map("source_changed_since_override")
+  /// Official name ("Maryland's 8th Congressional District"). Null: derived from type and code.
+  officialName      String?           @map("official_name") @db.VarChar(160)
+  /// Short code ("MD-08"). Null: derived.
+  displayCode       String?           @map("display_code") @db.VarChar(40)
+  /// What the place is ("Public Authority Service Area"). Null: derived from the type.
+  kindLabel         String?           @map("kind_label") @db.VarChar(60)
+  /// The source of the current boundary when it is not the jurisdiction's own source.
+  boundarySourceId  String?           @map("boundary_source_id") @db.Uuid
+  boundarySourceUrl String?           @map("boundary_source_url") @db.VarChar(2048)
+  /// First day the current boundary applied. Null: read from the vintage.
+  boundaryEffectiveStart DateTime?    @map("boundary_effective_start") @db.Date
+  boundaryVerifiedAt DateTime?        @map("boundary_verified_at") @db.Timestamptz(3)
   status            RecordStatus      @default(ACTIVE)
   createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
 
+  boundarySource Source?      @relation("JurisdictionBoundarySource", fields: [boundarySourceId], references: [id], onDelete: SetNull)
+  boundaryVersions JurisdictionBoundaryVersion[]
+  districtFollows DistrictFollow[]
+  electionAuthority ElectionAuthority?
+  stats        PlaceStats?
   parent       Jurisdiction?  @relation("JurisdictionTree", fields: [parentId], references: [id], onDelete: Restrict)
   children     Jurisdiction[] @relation("JurisdictionTree")
   source       Source         @relation(fields: [sourceId], references: [id], onDelete: Restrict)
   offices      Office[]
+  institutions    GovernmentInstitution[]
   serviceLinks ServiceLink[]
   boundaryHistory JurisdictionBoundaryHistory[]
   helpTopics   HelpTopicOffice[]
@@ -678,6 +741,9 @@ model Office {
   /// Null: derived from the office name and jurisdiction.
   representation    OfficeRepresentation?
   nextElection      DateTime?         @map("next_election") @db.Date
+  /// GENERAL, PRIMARY or SPECIAL.
+  nextElectionType  String?           @map("next_election_type") @db.VarChar(20)
+  nextElectionSourceUrl String?       @map("next_election_source_url") @db.VarChar(2048)
   /// When someone last confirmed the record against its source. Null: never confirmed separately.
   lastVerifiedAt    DateTime?         @map("last_verified_at") @db.Timestamptz(3)
   parentRetired     Boolean           @default(false) @map("parent_retired")
@@ -698,11 +764,16 @@ model Office {
   overriddenBy      String?           @map("overridden_by") @db.Uuid
   overriddenAt      DateTime?         @map("overridden_at") @db.Timestamptz(3)
   sourceChangedSinceOverride Boolean  @default(false) @map("source_changed_since_override")
+  /// The body or office this seat belongs to. Set by `pnpm db:seed:government` and after each pipeline run.
+  institutionId              String?               @map("institution_id") @db.Uuid
+  /// Null: derived from the jurisdiction and selection method.
+  constituencyType           ConstituencyType?     @map("constituency_type")
   status            RecordStatus      @default(ACTIVE)
   createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   jurisdiction Jurisdiction    @relation(fields: [jurisdictionId], references: [id], onDelete: Restrict)
+  institution  GovernmentInstitution? @relation(fields: [institutionId], references: [id], onDelete: SetNull)
   source       Source          @relation(fields: [sourceId], references: [id], onDelete: Restrict)
   addresses    OfficeAddress[]
   terms        OfficeTerm[]
@@ -713,8 +784,63 @@ model Office {
 
   @@unique([jurisdictionId, name])
   @@index([jurisdictionId, status])
+  @@index([institutionId])
   @@index([status, lastUpdatedAt], map: "offices_status_last_updated_at_idx")
   @@map("offices")
+}
+
+/// A legislature, executive office, court, agency, board or public authority. Offices are its seats.
+model GovernmentInstitution {
+  id               String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug             String            @unique @db.VarChar(120)
+  name             String            @db.VarChar(150)
+  shortName        String?           @map("short_name") @db.VarChar(60)
+  level            GovLevel
+  jurisdictionId   String            @map("jurisdiction_id") @db.Uuid
+  /// "Legislative Body", "Executive Office", "Court", "Agency", "Board" or "Public Authority".
+  kind             String            @db.VarChar(40)
+  branch           InstitutionBranch
+  description      String?           @db.VarChar(400)
+  representation   String?           @db.VarChar(60)
+  participation    String?           @db.VarChar(80)
+  /// False: members are chosen in nonpartisan elections or appointed without party. Null: not recorded.
+  partisan         Boolean?
+  website          String?           @db.VarChar(2048)
+  phone            String?           @db.VarChar(20)
+  email            String?           @db.Citext
+  contactUrl       String?           @map("contact_url") @db.VarChar(2048)
+  meetingsUrl      String?           @map("meetings_url") @db.VarChar(2048)
+  legislationUrl   String?           @map("legislation_url") @db.VarChar(2048)
+  publicCommentUrl String?           @map("public_comment_url") @db.VarChar(2048)
+  sourceUrl        String?           @map("source_url") @db.VarChar(2048)
+  displayOrder     Int               @default(100) @map("display_order")
+  lastVerifiedAt   DateTime?         @map("last_verified_at") @db.Timestamptz(3)
+  status           RecordStatus      @default(ACTIVE)
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  jurisdiction Jurisdiction        @relation(fields: [jurisdictionId], references: [id], onDelete: Restrict)
+  offices      Office[]
+  follows      InstitutionFollow[]
+
+  @@unique([jurisdictionId, name])
+  @@index([level, status])
+  @@map("government_institutions")
+}
+
+model InstitutionFollow {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  institutionId String   @map("institution_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user        User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  institution GovernmentInstitution @relation(fields: [institutionId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, institutionId])
+  @@index([institutionId])
+  @@map("institution_follows")
 }
 
 /// Boundaries a jurisdiction had before its current one (jurisdictions.boundary). A trigger
@@ -852,6 +978,10 @@ model OfficeTerm {
   /// Year this person first took this office in the current continuous run. Null when no start date was published.
   electedYear Int?       @map("elected_year")
   isCurrent   Boolean    @default(true) @map("is_current")
+  /// The year the term ends when the source gives only the year ("Terms expire 2030").
+  termEndYear Int?       @map("term_end_year") @db.SmallInt
+  /// The boundary version the holder was elected under ("2022"); kept until the term ends.
+  boundaryVersion String? @map("boundary_version") @db.VarChar(40)
   createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt  DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -1354,4 +1484,79 @@ model LegalDocument {
 
   @@unique([kind, version])
   @@map("legal_documents")
+}
+
+/// An adopted boundary that takes effect later (a redistricting plan).
+model JurisdictionBoundaryVersion {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  jurisdictionId String    @map("jurisdiction_id") @db.Uuid
+  version        String    @db.VarChar(60)
+  planName       String?   @map("plan_name") @db.VarChar(160)
+  effectiveStart DateTime  @map("effective_start") @db.Date
+  electionsFrom  DateTime? @map("elections_from") @db.Date
+  adoptedOn      DateTime? @map("adopted_on") @db.Date
+  sourceId       String    @map("source_id") @db.Uuid
+  sourceUrl      String?   @map("source_url") @db.VarChar(2048)
+  geom           Unsupported("geometry(MultiPolygon, 4326)")
+  promotedAt     DateTime? @map("promoted_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  jurisdiction Jurisdiction @relation(fields: [jurisdictionId], references: [id], onDelete: Cascade)
+  source       Source       @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+
+  @@unique([jurisdictionId, effectiveStart])
+  @@map("jurisdiction_boundary_versions")
+}
+
+model DistrictFollow {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  jurisdictionId String   @map("jurisdiction_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jurisdiction Jurisdiction @relation(fields: [jurisdictionId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, jurisdictionId])
+  @@index([jurisdictionId])
+  @@map("district_follows")
+}
+
+/// The office that runs elections for a state, county or municipality.
+model ElectionAuthority {
+  id                    String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug                  String       @unique @db.VarChar(120)
+  name                  String       @db.VarChar(160)
+  jurisdictionId        String       @unique @map("jurisdiction_id") @db.Uuid
+  url                   String?      @db.VarChar(2048)
+  phone                 String?      @db.VarChar(20)
+  pollingPlaceLookupUrl String?      @map("polling_place_lookup_url") @db.VarChar(2048)
+  sourceUrl             String       @map("source_url") @db.VarChar(2048)
+  lastVerifiedAt        DateTime?    @map("last_verified_at") @db.Timestamptz(3)
+  status                RecordStatus @default(ACTIVE)
+  createdAt             DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  jurisdiction Jurisdiction @relation(fields: [jurisdictionId], references: [id], onDelete: Cascade)
+
+  @@map("election_authorities")
+}
+
+/// Census figures for a place; each figure keeps its own source and year.
+model PlaceStats {
+  jurisdictionId       String   @id @map("jurisdiction_id") @db.Uuid
+  population           Int?
+  populationSourceName String?  @map("population_source_name") @db.VarChar(160)
+  populationSourceUrl  String?  @map("population_source_url") @db.VarChar(2048)
+  populationYear       Int?     @map("population_year") @db.SmallInt
+  areaSqMi             Float?   @map("area_sq_mi")
+  areaSourceName       String?  @map("area_source_name") @db.VarChar(160)
+  areaSourceUrl        String?  @map("area_source_url") @db.VarChar(2048)
+  areaYear             Int?     @map("area_year") @db.SmallInt
+  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  jurisdiction Jurisdiction @relation(fields: [jurisdictionId], references: [id], onDelete: Cascade)
+
+  @@map("place_stats")
 }

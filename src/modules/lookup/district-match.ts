@@ -95,6 +95,9 @@ export function emptyKindStatus(
 ): MatchStatus {
   if (!state) return 'DATA_UNAVAILABLE';
   if (NOT_APPLICABLE_IN_STATE[state]?.includes(kind)) return 'NOT_APPLICABLE';
+  // Special districts and public authorities are loaded one at a time (WMATA's transit zone, not
+  // yet WSSC Water), so holding some never shows that a location is outside all of them.
+  if (kind === 'SPECIAL') return 'DATA_UNAVAILABLE';
   if (!typesInState) return 'DATA_UNAVAILABLE';
   return DISTRICT_KIND_TYPES[kind].some((type) => typesInState.has(type)) ? 'NOT_APPLICABLE' : 'DATA_UNAVAILABLE';
 }

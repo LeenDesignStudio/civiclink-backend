@@ -1,0 +1,79 @@
+{
+  "verifiedAt": "2026-12-24",
+  "source": {
+    "name": "Montgomery County Public Schools",
+    "publisher": "Montgomery County Public Schools",
+    "url": "https://www.montgomeryschoolsmd.org/"
+  },
+  "institutions": [
+    {
+      "slug": "md-mcps-board-of-education",
+      "name": "Montgomery County Board of Education",
+      "shortName": "Board of Education",
+      "level": "EDUCATION",
+      "jurisdiction": {
+        "type": "SCHOOL_DISTRICT",
+        "geoid": "2400480"
+      },
+      "kind": "Board",
+      "branch": "OTHER",
+      "description": "Sets policy and adopts the budget for Montgomery County Public Schools. Elected members serve four-year terms; a student member also sits on the board.",
+      "representation": "At-large & District",
+      "participation": "Board meetings",
+      "website": "https://www.montgomeryschoolsmd.org/boe/",
+      "meetingsUrl": "https://www.montgomeryschoolsmd.org/boe/meetings/",
+      "sourceUrl": "https://www.montgomeryschoolsmd.org/boe/",
+      "displayOrder": 10,
+      "links": [
+        {
+          "jurisdictionType": "SCHOOL_DISTRICT",
+          "geoid": "2400480",
+          "officeName": "^Board of Education Member\\b"
+        },
+        {
+          "jurisdictionType": "SCHOOL_BOARD_DISTRICT",
+          "geoidPrefix": "24031-SB",
+          "officeName": "^Board of Education Member\\b"
+        }
+      ]
+    },
+    {
+      "slug": "md-mcps-superintendent",
+      "name": "Office of the Superintendent",
+      "shortName": "Superintendent",
+      "level": "EDUCATION",
+      "jurisdiction": {
+        "type": "SCHOOL_DISTRICT",
+        "geoid": "2400480"
+      },
+      "kind": "Executive Office",
+      "branch": "OTHER",
+      "description": "Runs Montgomery County Public Schools day to day: 211 schools with more than 155,000 students and 25,000 staff.",
+      "representation": "Appointed",
+      "website": "https://www.montgomeryschoolsmd.org/superintendent/",
+      "sourceUrl": "https://www.montgomeryschoolsmd.org/superintendent/",
+      "displayOrder": 20
+    }
+  ],
+  "offices": [
+    {
+      "institution": "md-mcps-superintendent",
+      "jurisdiction": {
+        "type": "SCHOOL_DISTRICT",
+        "geoid": "2400480"
+      },
+      "name": "Superintendent of Schools",
+      "selectionMethod": "APPOINTED",
+      "officeType": "APPOINTED",
+      "constituencyType": "APPOINTED",
+      "branch": "OTHER",
+      "displayOrder": 5,
+      "sourceUrl": "https://www.montgomeryschoolsmd.org/superintendent/",
+      "holder": {
+        "fullName": "Thomas W. Taylor",
+        "termStatus": "APPOINTED",
+        "termStart": "2024-07-01"
+      }
+    }
+  ]
+}

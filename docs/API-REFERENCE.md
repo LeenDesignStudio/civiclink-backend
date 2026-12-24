@@ -256,10 +256,22 @@ Generated from the GraphQL schema. Do not edit by hand — run `pnpm docs:api`.
 - Returns: `ResolveLocationResult`
 - Scope: `{"public":true}`
 
+### `districtBoundaries`
+
+- Arguments: `asOf: DateTime, detail: BoundaryDetail, placeIds: [ID!]!`
+- Returns: `[DistrictBoundary]!`
+- Scope: `{"public":true}`
+
 ### `districtBoundary`
 
-- Arguments: `asOf: DateTime, placeId: ID!`
+- Arguments: `asOf: DateTime, detail: BoundaryDetail, placeId: ID!`
 - Returns: `DistrictBoundary`
+- Scope: `{"public":true}`
+
+### `districtsAtPoint`
+
+- Arguments: `lat: Float!, lng: Float!`
+- Returns: `[CivicCardPlace!]`
 - Scope: `{"public":true}`
 
 ### `follows`
@@ -267,6 +279,12 @@ Generated from the GraphQL schema. Do not edit by hand — run `pnpm docs:api`.
 - Arguments: `after: String, first: Int`
 - Returns: `FollowConnection`
 - Scope: `{"residentActive":true}`
+
+### `governmentInstitution`
+
+- Arguments: `slug: String!`
+- Returns: `GovernmentInstitution`
+- Scope: `{"public":true}`
 
 ### `governors`
 
@@ -474,6 +492,12 @@ Generated from the GraphQL schema. Do not edit by hand — run `pnpm docs:api`.
 - Returns: `ChangeMyPasswordPayload`
 - Scope: `{"permission":"admin.dashboard:read"}`
 
+### `confirmResidentAddress`
+
+- Arguments: `input: ConfirmResidentAddressInput!`
+- Returns: `ConfirmResidentAddressPayload`
+- Scope: `{"residentActive":true}`
+
 ### `createCheckoutSession`
 
 - Arguments: `input: CreateCheckoutSessionInput!`
@@ -538,6 +562,18 @@ Generated from the GraphQL schema. Do not edit by hand — run `pnpm docs:api`.
 
 - Arguments: `input: FollowInput!`
 - Returns: `FollowPayload`
+- Scope: `{"residentActive":true}`
+
+### `followDistrict`
+
+- Arguments: `input: DistrictFollowInput, placeId: UUID`
+- Returns: `DistrictFollowPayload`
+- Scope: `{"residentActive":true}`
+
+### `followInstitution`
+
+- Arguments: `input: InstitutionFollowInput, institutionId: UUID`
+- Returns: `InstitutionFollowPayload`
 - Scope: `{"residentActive":true}`
 
 ### `inviteAdmin`
@@ -748,6 +784,18 @@ Generated from the GraphQL schema. Do not edit by hand — run `pnpm docs:api`.
 
 - Arguments: `input: UnfollowInput!`
 - Returns: `UnfollowPayload`
+- Scope: `{"residentActive":true}`
+
+### `unfollowDistrict`
+
+- Arguments: `input: DistrictFollowInput, placeId: UUID`
+- Returns: `DistrictUnfollowPayload`
+- Scope: `{"residentActive":true}`
+
+### `unfollowInstitution`
+
+- Arguments: `input: InstitutionFollowInput, institutionId: UUID`
+- Returns: `InstitutionUnfollowPayload`
 - Scope: `{"residentActive":true}`
 
 ### `updateAdminRole`

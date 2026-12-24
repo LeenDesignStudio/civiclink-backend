@@ -1,4 +1,5 @@
 import './config/load-integration-env.js';
+import { GovernmentStore } from './modules/institutions/government-store.js';
 import { pathToFileURL } from 'node:url';
 import { AdminAuthRepo } from './auth/admin-auth.repo.js';
 import { env } from './config/env.js';
@@ -102,6 +103,7 @@ export async function startWorker(): Promise<{ stop: () => Promise<void> }> {
     convertZip: convertTigerZip,
     withTx: (fn) => withTx((tx) => fn(tx)),
     activity: adminRead,
+    afterRun: () => new GovernmentStore(prisma).afterPipelineRun(new Date()),
   });
   const retention = new RetentionService(new RetentionRepo(prisma), systemClock);
   const billing = new BillingService({

@@ -44,8 +44,11 @@ import type {
   GovernmentCounts,
   UsaAtAGlance,
   DistrictBoundary,
+  BoundaryDetail,
+  CurrentHolderDto,
 } from './civic.dto.js';
 import { MAP_LAYER_BY_TYPE } from './civic.dto.js';
+import { isSuccessor } from './seat-transition.js';
 import type { AdminCursor, AdminSort, CivicStore, ListServicesArgs } from './civic.repo.js';
 import {
   adminJurisdictionListSchema,
@@ -66,7 +69,15 @@ import {
   parseUpsertServiceCategory,
 } from './civic.inputs.js';
 import type { LookupContext } from '../lookup/lookup.dto.js';
-import { classifyOffice, officeTitle, seatStatus } from './office-classification.js';
+import {
+  classifyOffice,
+  deriveConstituency,
+  districtSeat,
+  officeTitle,
+  partyAffiliation,
+  seatStatus,
+  type ConstituencyType,
+} from './office-classification.js';
 import { stateCode } from '../../lib/states.js';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -198,36 +209,91 @@ export function publicDistrictLabel(name: string, districtCode: string | null): 
   return '';
 }
 
+type HeldTerm = NonNullable<OfficeRecord['currentTerm']>;
+
+/**
+ * Who holds the seat now and who is waiting for it. A successor whose term has begun holds the seat
+ * even if the pipeline has not yet promoted the term; until then the incumbent keeps it and the
+ * successor is the official-elect. An election result never replaces an incumbent early.
+ */
+export function seatHolders(
+  record: Pick<OfficeRecord, 'currentTerm' | 'incomingTerm'>,
+  now: Date,
+): { holder: HeldTerm | null; elect: HeldTerm | null } {
+  const active = (term: HeldTerm | null | undefined): HeldTerm | null =>
+    term && term.official.status === 'ACTIVE' ? term : null;
+  const current = active(record.currentTerm);
+  const incoming = active(record.incomingTerm);
+  if (!incoming?.termStart) return { holder: current, elect: null };
+  if (current && incoming.official.id === current.official.id) return { holder: current, elect: null };
+  // Only a successor recorded as one (the incumbent's term ends the day it begins) counts; other
+  // non-current terms are history or seats a source renumbered.
+  if (current && !isSuccessor(current, incoming)) return { holder: current, elect: null };
+  if (incoming.termStart.getTime() > now.getTime()) return { holder: current, elect: incoming };
+  return { holder: incoming, elect: null };
+}
+
+function holderDto(
+  term: HeldTerm,
+  partisan: boolean | null,
+  tenure: CurrentHolderDto['tenure'],
+): CurrentHolderDto {
+  return {
+    id: term.official.id,
+    slug: term.official.slug,
+    fullName: term.official.fullName,
+    displayName: term.official.displayName,
+    party: term.official.party,
+    photoUrl: term.official.photoUrl,
+    bio: term.official.bio,
+    education: term.official.education,
+    birthState: term.official.birthState,
+    phone: term.official.phone,
+    email: term.official.email,
+    positions: term.official.positions,
+    termStart: term.termStart,
+    termEnd: term.termEnd,
+    electedYear: term.electedYear,
+    partyAffiliation: partyAffiliation(term.official.party, partisan),
+    ...(tenure ? { tenure } : {}),
+  };
+}
+
+/** "House of Delegates — District 17": the chamber or body and the district a seat represents. */
+export function districtLabel(record: Pick<OfficeRecord, 'name' | 'seatLabel' | 'jurisdiction' | 'institution'>, constituency: ConstituencyType): string | null {
+  if (constituency !== 'DISTRICT') return null;
+  const district = districtSeat(record.name) ?? districtSeat(record.jurisdiction.name) ?? record.seatLabel?.trim() ?? null;
+  if (!district || !/^[0-9]{1,3}[A-Z]?$/i.test(district)) return null;
+  const body = record.institution?.shortName ?? record.institution?.name ?? null;
+  return body ? `${body} — District ${district.toUpperCase()}` : `District ${district.toUpperCase()}`;
+}
+
 export function toPublicOffice(record: OfficeRecord, now: Date, lookup: LookupContext | null): OfficeProfile {
-  const holder = record.currentTerm?.official.status === 'ACTIVE' ? record.currentTerm : null;
+  const { holder, elect } = seatHolders(record, now);
+  const partisan = record.institution?.partisan ?? null;
   let holderUnknown = false;
   let vacant = false;
   let currentHolder: OfficeProfile['currentHolder'] = null;
   let termStatus: TermStatus | null = null;
   if (holder) {
-    currentHolder = {
-      id: holder.official.id,
-      slug: holder.official.slug,
-      fullName: holder.official.fullName,
-      displayName: holder.official.displayName,
-      party: holder.official.party,
-      photoUrl: holder.official.photoUrl,
-      bio: holder.official.bio,
-      education: holder.official.education,
-      birthState: holder.official.birthState,
-      phone: holder.official.phone,
-      email: holder.official.email,
-      positions: holder.official.positions,
-      termStart: holder.termStart,
-      termEnd: holder.termEnd,
-      electedYear: holder.electedYear,
-    };
+    const tenure: CurrentHolderDto['tenure'] =
+      holder.status === 'ACTING'
+        ? 'ACTING'
+        : holder.termStart && holder.termStart.getTime() > now.getTime()
+          ? 'ELECT'
+          : elect
+            ? 'OUTGOING'
+            : 'CURRENT';
+    currentHolder = holderDto(holder, partisan, tenure);
     termStatus = holder.status;
-  } else if (record.holderUnknown) {
+  } else if (record.holderUnknown && !elect) {
     holderUnknown = true;
   } else {
     vacant = true;
   }
+  const constituencyType =
+    record.constituencyType ??
+    deriveConstituency({ name: record.name, selectionMethod: record.selectionMethod, jurisdiction: record.jurisdiction });
   return {
     id: record.id,
     slug: record.slug,
@@ -269,6 +335,10 @@ export function toPublicOffice(record: OfficeRecord, now: Date, lookup: LookupCo
     }),
     termStart: currentHolder?.termStart ?? null,
     termEnd: currentHolder?.termEnd ?? null,
+    institutionId: record.institution?.id ?? null,
+    constituencyType,
+    districtLabel: districtLabel(record, constituencyType),
+    officialElect: elect ? holderDto(elect, partisan, 'ELECT') : null,
     nextElection: record.nextElection ?? null,
     // The pipeline keeps record keys ("seat:president") in sourceRecordUrl, so only a web address
     // is used; otherwise the source's own page.
@@ -317,6 +387,9 @@ export const CONGRESS_LEADER_ROLES: ReadonlyArray<{ role: string; chamber: Congr
 
 const COUNTS_TTL_MS = 10 * 60 * 1000;
 
+const BOUNDARY_TTL_MS = 10 * 60 * 1000;
+const BOUNDARY_CACHE_MAX = 500;
+
 export class CivicService {
   private readonly repo: CivicStore;
   private readonly lookups: LookupReader;
@@ -325,6 +398,8 @@ export class CivicService {
   private readonly enqueue?: (job: string, payload: Record<string, unknown>, singletonKey?: string) => Promise<void>;
 
   private countsCache: { at: number; value: GovernmentCounts } | null = null;
+
+  private readonly boundaryCache = new Map<string, { at: number; value: DistrictBoundary | null }>();
 
   constructor(deps: CivicServiceDeps) {
     this.repo = deps.repo;
@@ -390,7 +465,7 @@ export class CivicService {
   /** A place's boundary for the "My Districts" map. Null when the place has no boundary on record. */
   async districtBoundary(
     ctx: ServiceContext,
-    input: { placeId: string; asOf?: Date | null | undefined },
+    input: { placeId: string; asOf?: Date | null | undefined; detail?: BoundaryDetail | null | undefined },
   ): Promise<DistrictBoundary | null> {
     ctx.authz.require('public.civic:read');
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.placeId)) {
@@ -398,9 +473,38 @@ export class CivicService {
         { path: 'placeId', code: 'custom', message: 'That place id is not valid.' },
       ]);
     }
-    const record = await this.repo.districtBoundary(input.placeId, input.asOf ?? null);
-    if (!record) return null;
-    return { ...record, layer: MAP_LAYER_BY_TYPE[record.type] ?? null };
+    const detail = input.detail ?? 'MEDIUM';
+    const asOf = input.asOf ?? null;
+    // Boundaries change a few times a decade; a short cache spares PostGIS re-simplifying the
+    // same county for every visitor.
+    const key = `${input.placeId.toLowerCase()}|${asOf ? asOf.toISOString().slice(0, 10) : ''}|${detail}`;
+    const now = this.clock.now().getTime();
+    const cached = this.boundaryCache.get(key);
+    if (cached && now - cached.at < BOUNDARY_TTL_MS) return cached.value;
+    const record = await this.repo.districtBoundary(input.placeId, asOf, detail);
+    const value = record ? { ...record, layer: MAP_LAYER_BY_TYPE[record.type] ?? null, detail } : null;
+    if (this.boundaryCache.size >= BOUNDARY_CACHE_MAX) {
+      const oldest = this.boundaryCache.keys().next().value;
+      if (oldest !== undefined) this.boundaryCache.delete(oldest);
+    }
+    this.boundaryCache.set(key, { at: now, value });
+    return value;
+  }
+
+  /** Several boundaries in one request (at most 20), in the order asked. */
+  async districtBoundaries(
+    ctx: ServiceContext,
+    input: { placeIds: string[]; asOf?: Date | null | undefined; detail?: BoundaryDetail | null | undefined },
+  ): Promise<Array<DistrictBoundary | null>> {
+    ctx.authz.require('public.civic:read');
+    if (input.placeIds.length > 20) {
+      throw new ValidationError('Ask for at most 20 boundaries at a time.', [
+        { path: 'placeIds', code: 'too_big', message: 'Ask for at most 20 boundaries at a time.' },
+      ]);
+    }
+    return Promise.all(
+      input.placeIds.map((placeId) => this.districtBoundary(ctx, { placeId, asOf: input.asOf, detail: input.detail })),
+    );
   }
 
   private async governmentCounts(now: Date): Promise<GovernmentCounts> {

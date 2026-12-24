@@ -2,13 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { Authz, anonymousPrincipal, type Principal } from '../../authz/authz.js';
 import type { ServiceContext } from '../../graphql/context.js';
 import { UnauthenticatedError, ValidationError } from '../../lib/errors.js';
-import { DEFAULT_CARD_SHARING, type AlertTopicPreference, type CardSharingSettings } from './resident-settings.dto.js';
+import {
+  DEFAULT_CARD_SHARING,
+  DEFAULT_CARD_SHARING_FLAGS,
+  type AlertTopicPreference,
+  type CardSharingFlags,
+} from './resident-settings.dto.js';
 import type { ResidentSettingsStore } from './resident-settings.repo.js';
 import { ResidentSettingsService } from './resident-settings.service.js';
 
 class MemoryStore implements ResidentSettingsStore {
   readonly alerts = new Map<string, AlertTopicPreference[]>();
-  readonly sharing = new Map<string, CardSharingSettings>([['user-1', { ...DEFAULT_CARD_SHARING }]]);
+  readonly sharing = new Map<string, CardSharingFlags>([['user-1', { ...DEFAULT_CARD_SHARING_FLAGS }]]);
 
   alertTopicPreferences(userId: string) {
     return Promise.resolve([...(this.alerts.get(userId) ?? [])]);
@@ -29,8 +34,8 @@ class MemoryStore implements ResidentSettingsStore {
     return Promise.resolve(this.sharing.get(userId) ?? null);
   }
 
-  saveCardSharing(userId: string, patch: Partial<CardSharingSettings>) {
-    const next = { ...(this.sharing.get(userId) ?? DEFAULT_CARD_SHARING), ...patch };
+  saveCardSharing(userId: string, patch: Partial<CardSharingFlags>) {
+    const next = { ...(this.sharing.get(userId) ?? DEFAULT_CARD_SHARING_FLAGS), ...patch };
     this.sharing.set(userId, next);
     return Promise.resolve(next);
   }
@@ -82,12 +87,33 @@ describe('ResidentSettingsService', () => {
 
   it('reads and partly updates what a shared card shows', async () => {
     const service = new ResidentSettingsService({ store: new MemoryStore() });
-    await expect(service.cardSharing(resident())).resolves.toEqual({ showName: false, showPlace: true, showDistricts: true });
-    await expect(service.updateCardSharing(resident(), { showName: true })).resolves.toEqual({
+    await expect(service.cardSharing(resident())).resolves.toEqual(DEFAULT_CARD_SHARING);
+    expect(DEFAULT_CARD_SHARING).toMatchObject({ showPhoto: false, showRepresentatives: false, showPlace: true, showDistricts: true });
+    await expect(service.updateCardSharing(resident(), { showName: true, showCounty: false })).resolves.toMatchObject({
       showName: true,
+      showCounty: false,
+      showState: true,
       showPlace: true,
-      showDistricts: true,
     });
     await expect(service.updateCardSharing(resident(), { showAddress: true })).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it('keeps the older place and district choices working: they set all of their parts', async () => {
+    const service = new ResidentSettingsService({ store: new MemoryStore() });
+    const off = await service.updateCardSharing(resident(), { showPlace: false, showDistricts: false });
+    expect(off).toMatchObject({
+      showState: false,
+      showCounty: false,
+      showMunicipality: false,
+      showCongressionalDistrict: false,
+      showStateLegislativeDistrict: false,
+      showCountyCouncilDistrict: false,
+      showSchoolDistrict: false,
+      showPlace: false,
+      showDistricts: false,
+    });
+    // A granular field in the same call wins over the coarse one.
+    const mixed = await service.updateCardSharing(resident(), { showPlace: true, showCounty: false });
+    expect(mixed).toMatchObject({ showState: true, showCounty: false, showMunicipality: true, showPlace: true });
   });
 });

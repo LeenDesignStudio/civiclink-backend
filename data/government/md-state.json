@@ -1,0 +1,402 @@
+{
+  "verifiedAt": "2026-12-24",
+  "source": {
+    "name": "Maryland Manual On-Line",
+    "publisher": "Maryland State Archives",
+    "url": "https://msa.maryland.gov/msa/mdmanual/html/mmtoc.html"
+  },
+  "institutions": [
+    {
+      "slug": "md-governor",
+      "name": "Office of the Governor",
+      "shortName": "Governor",
+      "level": "STATE",
+      "jurisdiction": {
+        "type": "STATE",
+        "geoid": "24"
+      },
+      "kind": "Executive Office",
+      "branch": "EXECUTIVE",
+      "description": "Maryland's chief executive. The governor carries out state law, proposes the state budget, and signs or vetoes bills passed by the General Assembly.",
+      "representation": "Statewide",
+      "partisan": true,
+      "website": "https://governor.maryland.gov/",
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/08conoff/html/01gov.html",
+      "displayOrder": 10,
+      "links": [
+        {
+          "jurisdictionType": "STATE",
+          "geoid": "24",
+          "officeName": "^Governor$"
+        }
+      ]
+    },
+    {
+      "slug": "md-lieutenant-governor",
+      "name": "Office of the Lieutenant Governor",
+      "shortName": "Lt. Governor",
+      "level": "STATE",
+      "jurisdiction": {
+        "type": "STATE",
+        "geoid": "24"
+      },
+      "kind": "Executive Office",
+      "branch": "EXECUTIVE",
+      "description": "Assists the governor and is first in line to succeed if the governor's office becomes vacant. Elected statewide together with the governor.",
+      "representation": "Statewide",
+      "partisan": true,
+      "website": "https://governor.maryland.gov/leadership/ltgovernor/Pages/default.aspx",
+      "phone": "(410) 974-3901",
+      "email": "lt.governor@maryland.gov",
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/08conoff/ltgov/html/02ltgov.html",
+      "displayOrder": 11
+    },
+    {
+      "slug": "md-attorney-general",
+      "name": "Office of the Attorney General",
+      "shortName": "Attorney General",
+      "level": "STATE",
+      "jurisdiction": {
+        "type": "STATE",
+        "geoid": "24"
+      },
+      "kind": "Executive Office",
+      "branch": "EXECUTIVE",
+      "description": "Maryland's chief legal officer. Represents the state and its agencies in court and enforces consumer protection laws.",
+      "representation": "Statewide",
+      "partisan": true,
+      "website": "https://oag.maryland.gov/pages/oag.aspx",
+      "phone": "(410) 576-6300",
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/08conoff/attorney/html/06ag.html",
+      "displayOrder": 12
+    },
+    {
+      "slug": "md-comptroller",
+      "name": "Comptroller of Maryland",
+      "shortName": "Comptroller",
+      "level": "STATE",
+      "jurisdiction": {
+        "type": "STATE",
+        "geoid": "24"
+      },
+      "kind": "Executive Office",
+      "branch": "EXECUTIVE",
+      "description": "Collects Maryland's taxes and keeps the state's accounts. The comptroller is elected statewide.",
+      "representation": "Statewide",
+      "partisan": true,
+      "website": "https://www.marylandcomptroller.gov/",
+      "phone": "(410) 260-7801",
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/08conoff/html/03comp.html",
+      "displayOrder": 13
+    },
+    {
+      "slug": "md-treasurer",
+      "name": "State Treasurer's Office",
+      "shortName": "Treasurer",
+      "level": "STATE",
+      "jurisdiction": {
+        "type": "STATE",
+        "geoid": "24"
+      },
+      "kind": "Executive Office",
+      "branch": "EXECUTIVE",
+      "description": "Manages the state's money, investments and borrowing. The treasurer is elected by the General Assembly, not by voters.",
+      "representation": "Elected by the General Assembly",
+      "partisan": true,
+      "website": "https://www.treasurer.state.md.us/",
+      "phone": "(410) 260-7533",
+      "email": "treasurer@treasurer.state.md.us",
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/08conoff/html/04treas.html",
+      "displayOrder": 14
+    },
+    {
+      "slug": "md-senate",
+      "name": "Maryland State Senate",
+      "shortName": "State Senate",
+      "level": "STATE",
+      "jurisdiction": {
+        "type": "STATE",
+        "geoid": "24"
+      },
+      "kind": "Legislative Body",
+      "branch": "LEGISLATIVE",
+      "description": "The upper chamber of the Maryland General Assembly. One senator from each of the 47 legislative districts writes and votes on state laws and the budget.",
+      "representation": "District",
+      "participation": "Sessions & Committee Hearings",
+      "partisan": true,
+      "website": "https://mgaleg.maryland.gov/mgawebsite/Members/Index/senate",
+      "legislationUrl": "https://mgaleg.maryland.gov/mgawebsite/Legislation/Index/senate",
+      "sourceUrl": "https://mgaleg.maryland.gov/mgawebsite/",
+      "displayOrder": 20,
+      "links": [
+        {
+          "jurisdictionType": "STATE_SENATE_DISTRICT",
+          "state": "MD"
+        }
+      ]
+    },
+    {
+      "slug": "md-house-of-delegates",
+      "name": "Maryland House of Delegates",
+      "shortName": "House of Delegates",
+      "level": "STATE",
+      "jurisdiction": {
+        "type": "STATE",
+        "geoid": "24"
+      },
+      "kind": "Legislative Body",
+      "branch": "LEGISLATIVE",
+      "description": "The lower chamber of the Maryland General Assembly. Delegates elected from the 47 legislative districts write and vote on state laws and the budget.",
+      "representation": "District",
+      "participation": "Sessions & Committee Hearings",
+      "partisan": true,
+      "website": "https://mgaleg.maryland.gov/mgawebsite/Members/Index/house",
+      "legislationUrl": "https://mgaleg.maryland.gov/mgawebsite/Legislation/Index/house",
+      "sourceUrl": "https://mgaleg.maryland.gov/mgawebsite/",
+      "displayOrder": 21,
+      "links": [
+        {
+          "jurisdictionType": "STATE_HOUSE_DISTRICT",
+          "state": "MD"
+        }
+      ]
+    },
+    {
+      "slug": "md-supreme-court",
+      "name": "Supreme Court of Maryland",
+      "shortName": "Supreme Court",
+      "level": "STATE",
+      "jurisdiction": {
+        "type": "STATE",
+        "geoid": "24"
+      },
+      "kind": "Court",
+      "branch": "JUDICIAL",
+      "description": "Maryland's highest court. Its seven justices are appointed by the governor with Senate consent and then stand for retention by voters.",
+      "representation": "Appointed",
+      "partisan": false,
+      "website": "https://www.mdcourts.gov/scm",
+      "phone": "(410) 260-1500",
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/29ap/html/ap.html",
+      "displayOrder": 30
+    }
+  ],
+  "offices": [
+    {
+      "institution": "md-lieutenant-governor",
+      "jurisdiction": {
+        "type": "STATE",
+        "geoid": "24"
+      },
+      "name": "Lieutenant Governor",
+      "selectionMethod": "ELECTED",
+      "officeType": "ELECTED",
+      "constituencyType": "STATEWIDE",
+      "branch": "EXECUTIVE",
+      "representation": "STATEWIDE",
+      "displayOrder": 11,
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/08conoff/ltgov/html/02ltgov.html",
+      "holder": {
+        "fullName": "Aruna K. Miller",
+        "termStatus": "ELECTED"
+      }
+    },
+    {
+      "institution": "md-attorney-general",
+      "jurisdiction": {
+        "type": "STATE",
+        "geoid": "24"
+      },
+      "name": "Attorney General",
+      "selectionMethod": "ELECTED",
+      "officeType": "ELECTED",
+      "constituencyType": "STATEWIDE",
+      "branch": "EXECUTIVE",
+      "representation": "STATEWIDE",
+      "displayOrder": 12,
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/08conoff/attorney/html/06ag.html",
+      "holder": {
+        "fullName": "Anthony G. Brown",
+        "termStatus": "ELECTED"
+      }
+    },
+    {
+      "institution": "md-comptroller",
+      "jurisdiction": {
+        "type": "STATE",
+        "geoid": "24"
+      },
+      "name": "Comptroller",
+      "selectionMethod": "ELECTED",
+      "officeType": "ELECTED",
+      "constituencyType": "STATEWIDE",
+      "branch": "EXECUTIVE",
+      "representation": "STATEWIDE",
+      "displayOrder": 13,
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/08conoff/html/03comp.html",
+      "holder": {
+        "fullName": "Brooke E. Lierman",
+        "termStatus": "ELECTED"
+      }
+    },
+    {
+      "institution": "md-treasurer",
+      "jurisdiction": {
+        "type": "STATE",
+        "geoid": "24"
+      },
+      "name": "State Treasurer",
+      "selectionMethod": "APPOINTED",
+      "officeType": "APPOINTED",
+      "constituencyType": "APPOINTED",
+      "branch": "EXECUTIVE",
+      "representation": "STATEWIDE",
+      "displayOrder": 14,
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/08conoff/html/04treas.html",
+      "holder": {
+        "fullName": "Dereck E. Davis",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "md-supreme-court",
+      "jurisdiction": {
+        "type": "STATE",
+        "geoid": "24"
+      },
+      "name": "Chief Justice of the Supreme Court of Maryland",
+      "seatLabel": "3rd Appellate Judicial Circuit",
+      "selectionMethod": "APPOINTED",
+      "officeType": "APPOINTED",
+      "constituencyType": "APPOINTED",
+      "branch": "JUDICIAL",
+      "representation": "JUDICIAL",
+      "displayOrder": 30,
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/29ap/html/ap.html",
+      "holder": {
+        "fullName": "Matthew J. Fader",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "md-supreme-court",
+      "jurisdiction": {
+        "type": "STATE",
+        "geoid": "24"
+      },
+      "name": "Justice of the Supreme Court of Maryland, 1st Appellate Judicial Circuit",
+      "seatLabel": "1st Appellate Judicial Circuit",
+      "selectionMethod": "APPOINTED",
+      "officeType": "APPOINTED",
+      "constituencyType": "APPOINTED",
+      "branch": "JUDICIAL",
+      "representation": "JUDICIAL",
+      "displayOrder": 31,
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/29ap/html/ap.html",
+      "holder": {
+        "fullName": "Brynja M. Booth",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "md-supreme-court",
+      "jurisdiction": {
+        "type": "STATE",
+        "geoid": "24"
+      },
+      "name": "Justice of the Supreme Court of Maryland, 2nd Appellate Judicial Circuit",
+      "seatLabel": "2nd Appellate Judicial Circuit",
+      "selectionMethod": "APPOINTED",
+      "officeType": "APPOINTED",
+      "constituencyType": "APPOINTED",
+      "branch": "JUDICIAL",
+      "representation": "JUDICIAL",
+      "displayOrder": 32,
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/29ap/html/ap.html",
+      "holder": {
+        "fullName": "Angela M. Eaves",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "md-supreme-court",
+      "jurisdiction": {
+        "type": "STATE",
+        "geoid": "24"
+      },
+      "name": "Justice of the Supreme Court of Maryland, 4th Appellate Judicial Circuit",
+      "seatLabel": "4th Appellate Judicial Circuit",
+      "selectionMethod": "APPOINTED",
+      "officeType": "APPOINTED",
+      "constituencyType": "APPOINTED",
+      "branch": "JUDICIAL",
+      "representation": "JUDICIAL",
+      "displayOrder": 33,
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/29ap/html/ap.html",
+      "holder": {
+        "fullName": "Peter K. Killough",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "md-supreme-court",
+      "jurisdiction": {
+        "type": "STATE",
+        "geoid": "24"
+      },
+      "name": "Justice of the Supreme Court of Maryland, 5th Appellate Judicial Circuit",
+      "seatLabel": "5th Appellate Judicial Circuit",
+      "selectionMethod": "APPOINTED",
+      "officeType": "APPOINTED",
+      "constituencyType": "APPOINTED",
+      "branch": "JUDICIAL",
+      "representation": "JUDICIAL",
+      "displayOrder": 34,
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/29ap/html/ap.html",
+      "holder": {
+        "fullName": "Jonathan Biran",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "md-supreme-court",
+      "jurisdiction": {
+        "type": "STATE",
+        "geoid": "24"
+      },
+      "name": "Justice of the Supreme Court of Maryland, 6th Appellate Judicial Circuit",
+      "seatLabel": "6th Appellate Judicial Circuit",
+      "selectionMethod": "APPOINTED",
+      "officeType": "APPOINTED",
+      "constituencyType": "APPOINTED",
+      "branch": "JUDICIAL",
+      "representation": "JUDICIAL",
+      "displayOrder": 35,
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/29ap/html/ap.html",
+      "holder": {
+        "fullName": "Shirley M. Watts",
+        "termStatus": "APPOINTED"
+      }
+    },
+    {
+      "institution": "md-supreme-court",
+      "jurisdiction": {
+        "type": "STATE",
+        "geoid": "24"
+      },
+      "name": "Justice of the Supreme Court of Maryland, 7th Appellate Judicial Circuit",
+      "seatLabel": "7th Appellate Judicial Circuit",
+      "selectionMethod": "APPOINTED",
+      "officeType": "APPOINTED",
+      "constituencyType": "APPOINTED",
+      "branch": "JUDICIAL",
+      "representation": "JUDICIAL",
+      "displayOrder": 36,
+      "sourceUrl": "https://msa.maryland.gov/msa/mdmanual/29ap/html/ap.html",
+      "holder": {
+        "fullName": "Steven B. Gould",
+        "termStatus": "APPOINTED"
+      }
+    }
+  ]
+}

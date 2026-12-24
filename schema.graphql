@@ -877,25 +877,79 @@ input AssignCorrectionInput {
   id: UUID!
 }
 
+"""
+Shape detail for districtBoundary. LOW: simplified to about 1/400 of the place's width, 4 decimals. MEDIUM: about 1/2000, 5 decimals. HIGH: about 1/10000, 6 decimals.
+"""
+enum BoundaryDetail {
+  HIGH
+  LOW
+  MEDIUM
+}
+
 enum BoundaryStatus {
   MISSING
   OK
 }
 
+"""An adopted boundary that takes effect later (redistricting)."""
+type BoundaryVersion {
+  adoptedOn: DateTime
+  effectiveStart: DateTime
+
+  """
+  First election held on the new boundary. Officials elected on the old one serve out their terms.
+  """
+  electionsFrom: DateTime
+  planName: String
+  sourceUrl: URL
+  version: String
+}
+
 """
-What a shared Civic Card (/card/{token} opened by anyone but its owner) shows. Street address, email and phone are never shown, whatever these say.
+What a shared Civic Card (/card/{token} opened by anyone but its owner) shows. Street address, date of birth, email, phone, payment details and credentials are never shown, whatever these say.
 """
 type CardSharingSettings {
-  """
-  District list and district offices (congressional, legislative, council, ward, school board). Default on.
-  """
+  """The U.S. House district. Default on."""
+  showCongressionalDistrict: Boolean
+
+  """The county. Default on."""
+  showCounty: Boolean
+
+  """The county council district. Default on."""
+  showCountyCouncilDistrict: Boolean
+
+  """Derived: true when any of the four district choices is on."""
   showDistricts: Boolean
+
+  """The city or town (and ward). Default on."""
+  showMunicipality: Boolean
 
   """The owner's display name. Default off."""
   showName: Boolean
 
-  """City, county and state. Default on."""
+  """The owner's profile photo. Default off."""
+  showPhoto: Boolean
+
+  """
+  Derived: true when any of showState, showCounty or showMunicipality is on.
+  """
   showPlace: Boolean
+
+  """
+  Elected officials and offices. Default off. Each office also needs the choice for its place (a delegate needs showStateLegislativeDistrict, the governor needs showState).
+  """
+  showRepresentatives: Boolean
+
+  """
+  School district, school board district and community college district. Default on.
+  """
+  showSchoolDistrict: Boolean
+
+  """The state. Default on."""
+  showState: Boolean
+
+  """State senate and state house (delegate) districts. Default on."""
+  showStateLegislativeDistrict: Boolean
 }
 
 enum ChangeDecision {
@@ -942,18 +996,23 @@ type CheckoutSessionPayload {
 }
 
 type CivicCard {
+  """
+  Approximate map point. Null when CivicLink has no area to centre on, or on a shared card whose owner hides any of state, county or municipality.
+  """
+  communityPoint: CommunityPoint
   confidence: Confidence
 
   """
-  The searched place. Only the signed-in owner sees a street address; through a shared link (and for cards with no owner) it is the city, county and state, or empty when the owner hides the place.
+  The searched place. Only the signed-in owner sees a street address; through a shared link (and for cards with no owner) it is the shown parts of city, county and state, or empty when the owner hides all three.
   """
   displayLabel: String
 
   """
-  One entry per DistrictKind (CONGRESSIONAL, STATE_SENATE, STATE_HOUSE, COUNTY_COUNCIL, MUNICIPALITY, SCHOOL, SPECIAL), each with its own matchStatus. Empty only on a shared card whose owner hides districts.
+  One entry per DistrictKind (CONGRESSIONAL, STATE_SENATE, STATE_HOUSE, COUNTY_COUNCIL, MUNICIPALITY, SCHOOL, SPECIAL), each with its own matchStatus. On a shared card, kinds the owner hides are left out (SPECIAL shows only when all four district kinds do).
   """
   districts: [CivicCardDistrict!]
   levels: [CivicCardLevel!]
+  locationMatch: LocationMatch
   method: LookupMethod
   servicesPreview: [ServicePreview!]
   sharing: CivicCardSharing
@@ -967,6 +1026,14 @@ type CivicCardDistrict {
   kind: DistrictKind
 
   """
+  On STATE_SENATE and STATE_HOUSE: the shared district when both chambers matched one number.
+  """
+  legislativeDistrict: LegislativeDistrict
+
+  """Why this district kind has its matchStatus, in one short sentence."""
+  matchReason: String
+
+  """
   Status of this district for the resident. With no place matched it is DATA_UNAVAILABLE or NOT_APPLICABLE, never missing.
   """
   matchStatus: MatchStatus
@@ -978,6 +1045,11 @@ type CivicCardDistrict {
 type CivicCardLevel {
   confidence: Confidence
   coverage: Coverage
+
+  """
+  Institutions serving this place at this level (council, court, executive office, public authority). officeIds are their seats on this card.
+  """
+  institutions: [GovernmentInstitution!]
   level: GovLevel
   notice: String
   offices: [Office!]
@@ -986,12 +1058,104 @@ type CivicCardLevel {
 }
 
 type CivicCardPlace {
+  """
+  True when CivicLink holds a boundary for the place (districtBoundary returns it).
+  """
+  boundaryAvailable: Boolean
+
+  """
+  The exact Census file or GIS layer the boundary comes from. Null with no boundary.
+  """
+  boundarySource: PlaceSource
+
+  """
+  Edition of the boundary in effect today: "TIGER2025", "MDP-2021-11-18" (Maryland Department of Planning, last annexation), "2022" (redistricting plan).
+  """
+  boundaryVersion: String
+
+  """Short code: "MD-08", "MD LD-17", "Council District 3"."""
+  displayCode: String
+
+  """
+  Last day of the current boundary when a new one has been adopted (see futureVersion); otherwise null.
+  """
+  effectiveEnd: DateTime
+
+  """
+  First day the boundary in effect today applied (midnight UTC), when known. Null when the source does not say.
+  """
+  effectiveStart: DateTime
+
+  """
+  The office that runs elections for this place, from its official page. Null when none is loaded.
+  """
+  electionAuthority: ElectionAuthority
+
+  """
+  An adopted boundary that takes effect later. Null when none is adopted.
+  """
+  futureVersion: BoundaryVersion
+
+  """
+  Census GEOID ("2408" for Maryland's 8th district) or CivicLink's code for local layers ("24031-CC3").
+  """
+  geoid: String
   id: ID
+
+  """
+  Whether the signed-in resident follows this district (followDistrict). Null when signed out.
+  """
+  isFollowed: Boolean
+
+  """
+  "Federal Legislative District", "State Legislative District", "Incorporated Municipality", "Public Authority Service Area".
+  """
+  kindLabel: String
+
+  """When CivicLink last loaded or checked this place against its source."""
+  lastVerifiedAt: DateTime
+
+  """
+  For a state senate or house district where both chambers share one number (MD, AZ, ID, NJ, WA, ND, SD).
+  """
+  legislativeDistrict: LegislativeDistrict
+
+  """Federal, State, County, Municipal, School or Special District."""
+  levelLabel: String
+
+  """
+  Why the place has its matchStatus, in one short sentence ("Based on ZIP code 20850; enter a street address to confirm.").
+  """
+  matchReason: String
 
   """How sure CivicLink is that the resident is in this place."""
   matchStatus: MatchStatus
   name: String
+
+  """
+  The next scheduled election for an elected office of this place, from an official source.
+  """
+  nextElection: NextElection
+
+  """
+  "Maryland's 8th Congressional District", "Maryland Legislative District 17", "Rockville, Maryland".
+  """
+  officialName: String
+
+  """The place's own official website, when CivicLink holds one."""
+  officialUrl: URL
+
+  """The election authority's official polling place search."""
+  pollingPlaceLookupUrl: URL
+
+  """
+  Where the boundary comes from (same as boundarySource), as { name, url }.
+  """
+  source: CivicSource
   state: String
+
+  """Census population and land area. Null when not loaded from Census."""
+  stats: PlaceStats
   type: JurisdictionType
 }
 
@@ -1005,19 +1169,35 @@ type CivicCardSharing {
   ownerName: String
 
   """
+  The owner's profile photo (a path on this API), only when shared and the owner chose to show it.
+  """
+  ownerPhotoUrl: String
+
+  """
   True when the viewer is not the signed-in resident who owns the card (or the card has no owner).
   """
   shared: Boolean
+  showsCongressionalDistrict: Boolean
+  showsCounty: Boolean
+  showsCountyCouncilDistrict: Boolean
 
-  """
-  False when the owner hid districts: districts is empty and district offices are left out.
-  """
+  """True when any of the four district kinds is shown."""
   showsDistricts: Boolean
+  showsMunicipality: Boolean
+  showsPhoto: Boolean
 
   """
-  False when the owner hid city, county and state: displayLabel is empty and place labels are null.
+  True when any of state, county or municipality is shown. With all three hidden, displayLabel is empty.
   """
   showsPlace: Boolean
+
+  """
+  False: levels[].offices is empty. True: offices are listed whose place is also shown.
+  """
+  showsRepresentatives: Boolean
+  showsSchoolDistrict: Boolean
+  showsState: Boolean
+  showsStateLegislativeDistrict: Boolean
 }
 
 enum CivicEntityType {
@@ -1064,11 +1244,39 @@ enum CommunityAlertTopic {
   WEATHER
 }
 
+"""
+An approximate point for the card map: the ZIP code area or city centre, or the address point rounded to two decimals (about 1 km). Never the exact address.
+"""
+type CommunityPoint {
+  lat: Float
+  lng: Float
+}
+
 enum Confidence {
   EXACT
   LIKELY
   MULTIPLE
   UNRESOLVED
+}
+
+"""
+Give query (the street address) or candidateToken (a candidate from an earlier NEEDS_CONFIRMATION), not both.
+"""
+input ConfirmResidentAddressInput {
+  candidateToken: String
+  query: String
+}
+
+type ConfirmResidentAddressPayload {
+  """With NEEDS_CONFIRMATION: call again with the chosen candidateToken."""
+  candidates: [LocationCandidate!]
+
+  """The new card. Keep its token in place of any card token stored before."""
+  civicCard: CivicCard
+
+  """The default saved location after the update."""
+  savedLocation: SavedLocation
+  status: ResolveLocationStatus
 }
 
 enum CongressChamber {
@@ -1084,6 +1292,17 @@ type CongressLeader {
 
   """Leadership title, e.g. "Speaker of the House"."""
   role: String
+}
+
+"""
+Who chooses the holder. NATIONWIDE, STATEWIDE: the whole country or state votes. AT_LARGE: the whole county, city, school system or district votes. DISTRICT: one district of it votes. APPOINTED: appointed or chosen by another body (the Maryland Treasurer is elected by the General Assembly; judges are appointed, then retained by voters).
+"""
+enum ConstituencyType {
+  APPOINTED
+  AT_LARGE
+  DISTRICT
+  NATIONWIDE
+  STATEWIDE
 }
 
 type ContactMessage {
@@ -1229,9 +1448,52 @@ type DistrictBoundary {
   bbox: [Float!]
 
   """
+  True when CivicLink holds a boundary for the place (districtBoundary returns it).
+  """
+  boundaryAvailable: Boolean
+
+  """
+  The exact Census file or GIS layer the boundary comes from. Null with no boundary.
+  """
+  boundarySource: PlaceSource
+
+  """
+  Edition of the boundary in effect today: "TIGER2025", "MDP-2021-11-18" (Maryland Department of Planning, last annexation), "2022" (redistricting plan).
+  """
+  boundaryVersion: String
+
+  """Short code: "MD-08", "MD LD-17", "Council District 3"."""
+  displayCode: String
+
+  """
   First day this boundary applied (midnight UTC). TIGER/Line vintages apply from January 1.
   """
   effectiveDate: DateTime
+
+  """
+  Last day of the current boundary when a new one has been adopted (see futureVersion); otherwise null.
+  """
+  effectiveEnd: DateTime
+
+  """
+  First day the boundary in effect today applied (midnight UTC), when known. Null when the source does not say.
+  """
+  effectiveStart: DateTime
+
+  """
+  The office that runs elections for this place, from its official page. Null when none is loaded.
+  """
+  electionAuthority: ElectionAuthority
+
+  """
+  An adopted boundary that takes effect later. Null when none is adopted.
+  """
+  futureVersion: BoundaryVersion
+
+  """
+  Census GEOID ("2408" for Maryland's 8th district) or CivicLink's code for local layers ("24031-CC3").
+  """
+  geoid: String
 
   """
   GeoJSON MultiPolygon in WGS 84 (lng, lat), simplified for display (tolerance about 1/2000 of the place's width) and rounded to 5 decimals. Not for point-in-polygon checks.
@@ -1239,17 +1501,73 @@ type DistrictBoundary {
   geojson: Json
 
   """
+  Whether the signed-in resident follows this district (followDistrict). Null when signed out.
+  """
+  isFollowed: Boolean
+
+  """
+  "Federal Legislative District", "State Legislative District", "Incorporated Municipality", "Public Authority Service Area".
+  """
+  kindLabel: String
+
+  """When CivicLink last loaded or checked this place against its source."""
+  lastVerifiedAt: DateTime
+
+  """
   The map layer that shows this place. Null for ZIP areas and other places with no layer.
   """
   layer: MapLayer
 
+  """
+  For a state senate or house district where both chambers share one number (MD, AZ, ID, NJ, WA, ND, SD).
+  """
+  legislativeDistrict: LegislativeDistrict
+
+  """Federal, State, County, Municipal, School or Special District."""
+  levelLabel: String
+
+  """
+  The next scheduled election for an elected office of this place, from an official source.
+  """
+  nextElection: NextElection
+
+  """
+  "Maryland's 8th Congressional District", "Maryland Legislative District 17", "Rockville, Maryland".
+  """
+  officialName: String
+
+  """The place's own official website, when CivicLink holds one."""
+  officialUrl: URL
+
   """The CivicCardPlace id the boundary belongs to."""
   placeId: ID
+
+  """The election authority's official polling place search."""
+  pollingPlaceLookupUrl: URL
   source: CivicSource
+
+  """Census population and land area. Null when not loaded from Census."""
+  stats: PlaceStats
   type: JurisdictionType
 
   """Source edition, e.g. "TIGER2025"."""
   vintage: String
+}
+
+"""A district (any Civic Card place) the resident follows."""
+type DistrictFollow {
+  createdAt: DateTime
+  id: ID
+  place: FollowedDistrictPlace
+  placeId: ID
+}
+
+input DistrictFollowInput {
+  placeId: UUID!
+}
+
+type DistrictFollowPayload {
+  follow: DistrictFollow
 }
 
 """
@@ -1263,6 +1581,20 @@ enum DistrictKind {
   SPECIAL
   STATE_HOUSE
   STATE_SENATE
+}
+
+type DistrictUnfollowPayload {
+  placeId: ID
+}
+
+"""
+The office that runs elections for this place. Contact details are from its official page.
+"""
+type ElectionAuthority {
+  name: String
+  phone: String
+  sourceUrl: URL
+  url: URL
 }
 
 input EndOfficeTermInput {
@@ -1280,7 +1612,16 @@ type Follow {
 }
 
 type FollowConnection {
+  """
+  Followed districts, newest first. Not paged; the same on every page. District follows share the follow limit with office and institution follows.
+  """
+  districts: [DistrictFollow!]
   edges: [FollowEdge!]
+
+  """
+  Followed institutions, newest first. Not paged (the follow limit bounds it); the same on every page. Office and institution follows share the follow limit.
+  """
+  institutions: [InstitutionFollow!]
   pageInfo: PageInfo
 }
 
@@ -1309,6 +1650,26 @@ type FollowOffice {
 
 type FollowPayload {
   follow: Follow
+}
+
+type FollowedDistrictPlace {
+  displayCode: String
+
+  """The CivicCardPlace id."""
+  id: ID
+  name: String
+  officialName: String
+  state: String
+  type: JurisdictionType
+}
+
+type FollowedInstitutionRef {
+  id: ID
+  kind: String
+  level: GovLevel
+  name: String
+  shortName: String
+  slug: String
 }
 
 enum Freshness {
@@ -1376,6 +1737,56 @@ type GovernmentCounts {
   tribalNations: Int
 }
 
+"""
+A legislature, executive office, court, agency, board or public authority. Its seats are offices (officeIds). Fields without a verified value are null.
+"""
+type GovernmentInstitution {
+  branch: InstitutionBranch
+  contactUrl: URL
+
+  """What it does, in one or two sentences."""
+  description: String
+  email: String
+  id: ID
+
+  """Null when nobody is signed in."""
+  isFollowed: Boolean
+  jurisdiction: JurisdictionRef
+
+  """
+  "Legislative Body", "Executive Office", "Court", "Agency", "Board" or "Public Authority".
+  """
+  kind: String
+  lastVerifiedAt: DateTime
+  legislationUrl: URL
+  level: GovLevel
+  meetingsUrl: URL
+
+  """Official name: "Montgomery County Council"."""
+  name: String
+
+  """
+  Member offices. On a card: the members that serve this place. From governmentInstitution: every member.
+  """
+  officeIds: [ID!]
+
+  """How residents take part: "Meetings & Hearings"."""
+  participation: String
+  phone: String
+  publicCommentUrl: URL
+
+  """
+  How members are chosen: "At-large & District", "Statewide", "Appointed".
+  """
+  representation: String
+
+  """"County Council"."""
+  shortName: String
+  slug: String
+  sourceUrl: URL
+  website: URL
+}
+
 enum HelpTopic {
   BUSINESS
   COMMUNITY_ASSISTANCE
@@ -1397,6 +1808,47 @@ type HelpTopicMatch {
   """The same offices, in the same order, with contact details."""
   offices: [Office!]
   topic: HelpTopic
+}
+
+"""
+CURRENT: holds the seat. OUTGOING: holds it until a successor's term begins. ELECT: won or was named, term not begun. ACTING: serves temporarily.
+"""
+enum HolderTenure {
+  ACTING
+  CURRENT
+  ELECT
+  OUTGOING
+}
+
+"""
+ADMINISTRATIVE: agencies and public authorities. OTHER: school boards and offices outside the three branches.
+"""
+enum InstitutionBranch {
+  ADMINISTRATIVE
+  EXECUTIVE
+  JUDICIAL
+  LEGISLATIVE
+  OTHER
+}
+
+"""A government institution the resident follows."""
+type InstitutionFollow {
+  createdAt: DateTime
+  id: ID
+  institution: FollowedInstitutionRef
+  institutionId: ID
+}
+
+input InstitutionFollowInput {
+  institutionId: UUID!
+}
+
+type InstitutionFollowPayload {
+  follow: InstitutionFollow
+}
+
+type InstitutionUnfollowPayload {
+  institutionId: ID
 }
 
 type IntegrationSetting {
@@ -1487,6 +1939,17 @@ type LegalVersion {
   version: String
 }
 
+"""
+A legislative district that elects both state senators and delegates (Maryland's "Legislative District 17").
+"""
+type LegislativeDistrict {
+  """"Legislative District 17"."""
+  name: String
+
+  """Without subdistrict letter: "17", "1"."""
+  number: String
+}
+
 type LevelCount {
   count: Int
   level: String
@@ -1501,6 +1964,16 @@ enum LocationLabel {
   HOME
   OTHER
   WORK
+}
+
+"""How precisely the card's location was found."""
+type LocationMatch {
+  """
+  Typical distance between the found point and the true address for the geocoder's precision. Null for ZIP and city lookups.
+  """
+  accuracyMeters: Int
+  method: LookupMethod
+  status: MatchStatus
 }
 
 enum LookupMethod {
@@ -1564,6 +2037,11 @@ type Me {
   email: String
   id: ID
   marketingOptIn: Boolean
+
+  """
+  Profile photo, a path on this API (/media/profile-photos/{key}). Upload with POST /profile-photo, remove with DELETE /profile-photo.
+  """
+  photoUrl: String
   provider: String
   state: String
   status: String
@@ -1584,6 +2062,11 @@ type Mutation {
   applyCorrection(input: ApplyCorrectionInput!): AdminCorrectionPayload
   assignCorrection(input: AssignCorrectionInput!): AdminCorrectionPayload
   changeMyPassword(input: ChangeMyPasswordInput!): ChangeMyPasswordPayload
+
+  """
+  Confirms or changes the signed-in resident's home address: resolves it again, updates the default saved location (or saves a first Home) and the profile address, and returns the new Civic Card. A rooftop match not near a district line gives confidence EXACT. A ZIP code or city alone is refused.
+  """
+  confirmResidentAddress(input: ConfirmResidentAddressInput!): ConfirmResidentAddressPayload
   createCheckoutSession(input: CreateCheckoutSessionInput!): CheckoutSessionPayload
   createPortalSession: PortalSessionPayload
   decideSourceChange(input: DecideSourceChangeInput!): DecideSourceChangePayload
@@ -1595,6 +2078,26 @@ type Mutation {
   duplicateAlertAsDraft(input: AlertIdInput!): AlertPayload
   endOfficeTerm(input: EndOfficeTermInput!): OfficeTermPayload
   follow(input: FollowInput!): FollowPayload
+
+  """
+  Follow a district or other Civic Card place (not a ZIP area). Idempotent; counts toward the same follow limit as offices and institutions.
+  """
+  followDistrict(
+    input: DistrictFollowInput
+
+    """Give this or input."""
+    placeId: UUID
+  ): DistrictFollowPayload
+
+  """
+  Follow a government institution. Idempotent; counts toward the follow limit.
+  """
+  followInstitution(
+    input: InstitutionFollowInput
+
+    """Give this or input."""
+    institutionId: UUID
+  ): InstitutionFollowPayload
   inviteAdmin(input: InviteAdminInput!): AdminUserPayload
   markAdminActivityRead(input: MarkAdminActivityReadInput!): MarkAdminActivityReadPayload
   markCorrectionInReview(input: CorrectionIdInput!): AdminCorrectionPayload
@@ -1630,6 +2133,22 @@ type Mutation {
   submitCorrection(input: SubmitCorrectionInput!): SubmitCorrectionPayload
   triggerSourceRefresh(input: TriggerSourceRefreshInput!): TriggerSourceRefreshPayload
   unfollow(input: UnfollowInput!): UnfollowPayload
+
+  """Stop following a district. Idempotent."""
+  unfollowDistrict(
+    input: DistrictFollowInput
+
+    """Give this or input."""
+    placeId: UUID
+  ): DistrictUnfollowPayload
+
+  """Stop following a government institution. Idempotent."""
+  unfollowInstitution(
+    input: InstitutionFollowInput
+
+    """Give this or input."""
+    institutionId: UUID
+  ): InstitutionUnfollowPayload
   updateAdminRole(input: UpdateAdminRoleInput!): AdminUserPayload
   updateAdminUser(input: UpdateAdminUserInput!): AdminUserPayload
 
@@ -1659,6 +2178,17 @@ type MyCorrectionConnection {
 type MyCorrectionEdge {
   cursor: String
   node: Correction
+}
+
+"""
+The next scheduled election for an office of this place. Says nothing about who may vote in it.
+"""
+type NextElection {
+  date: DateTime
+  sourceUrl: URL
+
+  """GENERAL, PRIMARY or SPECIAL."""
+  type: String
 }
 
 type Notification {
@@ -1718,13 +2248,24 @@ type Office {
   Set by CivicLink staff, or derived from the office and its jurisdiction when they have not set it. Never null.
   """
   branch: OfficeBranch
+  constituencyType: ConstituencyType
   contactUrl: URL
   currentHolder: OfficeHolder
   displayOrder: Int
+
+  """
+  For a seat that represents one district: "House of Delegates — District 17", "County Council — District 3".
+  """
+  districtLabel: String
   email: String
   freshness: Freshness
   holderUnknown: Boolean
   id: ID
+
+  """
+  The GovernmentInstitution this seat belongs to (a council, a court, an executive office).
+  """
+  institutionId: ID
   isFollowed: Boolean
   jurisdiction: JurisdictionRef
   lastUpdatedAt: DateTime
@@ -1741,6 +2282,11 @@ type Office {
   Day of the next general election for this seat (midnight UTC), when on record.
   """
   nextElection: DateTime
+
+  """
+  Someone who won or was named to the seat and whose term has not begun. currentHolder keeps the incumbent (tenure OUTGOING) until then.
+  """
+  officialElect: OfficeHolder
   phone: String
 
   """Use DIRECT to pick "your representatives". Never null."""
@@ -1827,6 +2373,9 @@ type OfficeHolder {
   id: ID
   party: String
 
+  """Party as one value; party keeps the source's wording."""
+  partyAffiliation: PartyAffiliation
+
   """The official's own phone, when it differs from the office phone."""
   phone: String
   photoUrl: URL
@@ -1836,6 +2385,9 @@ type OfficeHolder {
   """
   positions: [OfficialPosition!]
   slug: String
+
+  """Where this person stands in the seat's transition."""
+  tenure: HolderTenure
   termEnd: DateTime
 
   """Start date of the current term."""
@@ -1904,6 +2456,11 @@ type Official {
   lastUpdatedAt: DateTime
   party: String
 
+  """
+  Party as one value. NONPARTISAN appears on an office holder, where the seat is known; here a missing party is UNKNOWN.
+  """
+  partyAffiliation: PartyAffiliation
+
   """The official's own phone, when it differs from the office phone."""
   phone: String
   photoUrl: URL
@@ -1950,6 +2507,19 @@ type PageInfo {
   hasNextPage: Boolean
 }
 
+"""
+The holder's party as one value. INDEPENDENT: ran as an independent. NONPARTISAN: the seat is filled without party labels. NO_PARTY_AFFILIATION: registered without a party (unaffiliated, unenrolled). UNKNOWN: no party on record. Fusion tickets count as the major party named first.
+"""
+enum PartyAffiliation {
+  DEMOCRATIC
+  INDEPENDENT
+  NONPARTISAN
+  NO_PARTY_AFFILIATION
+  OTHER
+  REPUBLICAN
+  UNKNOWN
+}
+
 type PendingSourceChange {
   decision: ChangeDecision
   entityId: ID
@@ -1958,6 +2528,30 @@ type PendingSourceChange {
   id: ID
   newValue: String
   oldValue: String
+}
+
+"""Where a boundary comes from: the exact Census file or GIS layer."""
+type PlaceSource {
+  name: String
+  url: URL
+}
+
+"""
+Census figures for the place. A figure is null when CivicLink has not loaded it from Census.
+"""
+type PlaceStats {
+  areaSourceName: String
+  areaSourceUrl: URL
+
+  """Land area in square miles."""
+  areaSqMi: Float
+  areaYear: Int
+  population: Int
+
+  """Source of population, else of area."""
+  sourceName: String
+  sourceUrl: URL
+  year: Int
 }
 
 type Plan {
@@ -2033,10 +2627,31 @@ type Query {
   confirmLocationCandidate(candidateToken: String!): ResolveLocationResult
 
   """
+  Several boundaries in one request (at most 20), in the order of placeIds. An item is null when CivicLink holds no boundary for that place.
+  """
+  districtBoundaries(asOf: DateTime, detail: BoundaryDetail, placeIds: [ID!]!): [DistrictBoundary]!
+
+  """
   Boundary of a Civic Card place for the "My Districts" map, from Census TIGER/Line in PostGIS. Null when CivicLink holds no boundary for the place. asOf (default today) picks the boundary in force on that day.
   """
-  districtBoundary(asOf: DateTime, placeId: ID!): DistrictBoundary
+  districtBoundary(
+    asOf: DateTime
+
+    """
+    LOW for overview maps, MEDIUM (default, the shape this query always returned) for a district view, HIGH for close zoom.
+    """
+    detail: BoundaryDetail
+    placeId: ID!
+  ): DistrictBoundary
+
+  """
+  Every boundary that contains a map point (lat, lng in WGS 84), for picking a district on the map. Read only: it never changes the saved location or card, and the point is not stored. ZIP areas and the nation are left out. Rate limited.
+  """
+  districtsAtPoint(lat: Float!, lng: Float!): [CivicCardPlace!]
   follows(after: String, first: Int): FollowConnection
+
+  """One institution and all of its member offices."""
+  governmentInstitution(slug: String!): GovernmentInstitution
 
   """
   The Governor office of every state, one per state, sorted by state code. Use jurisdiction.state to key a map. currentHolder is null when the seat is vacant or unknown; states with no record are omitted.
@@ -2476,9 +3091,24 @@ input UpdateAdminUserInput {
 }
 
 input UpdateCardSharingSettingsInput {
+  showCongressionalDistrict: Boolean
+  showCounty: Boolean
+  showCountyCouncilDistrict: Boolean
+
+  """Older choice: sets the four district choices together."""
   showDistricts: Boolean
+  showMunicipality: Boolean
   showName: Boolean
+  showPhoto: Boolean
+
+  """
+  Older choice: sets showState, showCounty and showMunicipality together.
+  """
   showPlace: Boolean
+  showRepresentatives: Boolean
+  showSchoolDistrict: Boolean
+  showState: Boolean
+  showStateLegislativeDistrict: Boolean
 }
 
 type UpdateCardSharingSettingsPayload {

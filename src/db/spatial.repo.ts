@@ -126,6 +126,45 @@ export class SpatialRepo {
     return rows.map((row) => row.type);
   }
 
+  /** A point inside the ZIP code area: ST_PointOnSurface stays inside oddly shaped ZCTAs. */
+  async zipPoint(zip: string): Promise<{ lat: number; lng: number } | null> {
+    const rows = await dbCall(() =>
+      this.db.$queryRaw<Array<{ lat: number; lng: number }>>`
+        SELECT ST_Y(p)::float8 AS lat, ST_X(p)::float8 AS lng
+        FROM (
+          SELECT ST_PointOnSurface(boundary) AS p FROM jurisdictions
+          WHERE type = 'ZCTA' AND status = 'ACTIVE' AND geoid = ${zip} AND boundary IS NOT NULL
+          LIMIT 1
+        ) x
+      `,
+    );
+    return rows[0] ?? null;
+  }
+
+  async jurisdictionPoint(id: string): Promise<{ lat: number; lng: number } | null> {
+    const rows = await dbCall(() =>
+      this.db.$queryRaw<Array<{ lat: number; lng: number }>>`
+        SELECT ST_Y(p)::float8 AS lat, ST_X(p)::float8 AS lng
+        FROM (
+          SELECT ST_PointOnSurface(boundary) AS p FROM jurisdictions
+          WHERE id = ${id}::uuid AND boundary IS NOT NULL
+        ) x
+      `,
+    );
+    return rows[0] ?? null;
+  }
+
+  /** The exact point saved with a lookup. Callers round it before it leaves the server. */
+  async lookupPoint(lookupId: string): Promise<{ lat: number; lng: number } | null> {
+    const rows = await dbCall(() =>
+      this.db.$queryRaw<Array<{ lat: number; lng: number }>>`
+        SELECT ST_Y(p)::float8 AS lat, ST_X(p)::float8 AS lng
+        FROM (SELECT ST_PointOnSurface(geom) AS p FROM lookups WHERE id = ${lookupId}::uuid AND geom IS NOT NULL) x
+      `,
+    );
+    return rows[0] ?? null;
+  }
+
   setSavedLocationPoint(id: string, lng: number, lat: number): Promise<number> {
     return dbCall(() =>
       this.db.$executeRaw`

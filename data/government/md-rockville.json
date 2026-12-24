@@ -1,0 +1,54 @@
+{
+  "verifiedAt": "2026-12-24",
+  "institutions": [
+    {
+      "slug": "md-rockville-mayor",
+      "name": "Mayor of Rockville",
+      "shortName": "Mayor",
+      "level": "MUNICIPAL",
+      "jurisdiction": {
+        "type": "MUNICIPALITY",
+        "geoid": "2467675"
+      },
+      "kind": "Executive Office",
+      "branch": "EXECUTIVE",
+      "description": "Rockville's mayor leads the Mayor and Council, the city's governing body. The mayor is elected citywide to a four-year term.",
+      "representation": "Citywide",
+      "website": "https://www.rockvillemd.gov/171/Mayor-and-Council",
+      "sourceUrl": "https://www.rockvillemd.gov/171/Mayor-and-Council",
+      "displayOrder": 10,
+      "links": [
+        {
+          "jurisdictionType": "MUNICIPALITY",
+          "geoid": "2467675",
+          "officeName": "^Mayor$"
+        }
+      ]
+    },
+    {
+      "slug": "md-rockville-city-council",
+      "name": "Rockville City Council",
+      "shortName": "City Council",
+      "level": "MUNICIPAL",
+      "jurisdiction": {
+        "type": "MUNICIPALITY",
+        "geoid": "2467675"
+      },
+      "kind": "Legislative Body",
+      "branch": "LEGISLATIVE",
+      "description": "Six councilmembers who, with the mayor, form the Mayor and Council: Rockville's governing body. All are elected citywide to four-year terms.",
+      "representation": "At-large",
+      "participation": "Meetings & Hearings",
+      "website": "https://www.rockvillemd.gov/171/Mayor-and-Council",
+      "sourceUrl": "https://www.rockvillemd.gov/171/Mayor-and-Council",
+      "displayOrder": 20,
+      "links": [
+        {
+          "jurisdictionType": "MUNICIPALITY",
+          "geoid": "2467675",
+          "officeName": "^Councilmember\\b"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "name": "Montgomery County Council Districts",
+  "publisher": "Montgomery County, Maryland",
+  "url": "https://geohub.montgomerycountymd.gov/mapping1/rest/services/Boundaries/Council_Districts_slim/FeatureServer/0",
+  "termsUrl": "https://www.montgomerycountymd.gov/",
+  "method": "BULK",
+  "schedule": "QUARTERLY",
+  "freshnessDays": 180,
+  "levels": ["COUNTY"],
+  "collectorKey": "arcgis.boundaries",
+  "config": {
+    "layerUrl": "https://geohub.montgomerycountymd.gov/mapping1/rest/services/Boundaries/Council_Districts_slim/FeatureServer/0",
+    "state": "MD",
+    "county": "Montgomery",
+    "jurisdictionGeoid": "24031",
+    "jurisdictionType": "COUNTY_COUNCIL_DISTRICT",
+    "districtField": "COUNCIL",
+    "namePrefix": "Council District",
+    "boundaryVintage": "2022",
+    "allowedHosts": ["geohub.montgomerycountymd.gov"]
+  }
+}

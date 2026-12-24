@@ -39,6 +39,7 @@ const lookupSelect = {
   levelDetail: true,
   latencyMs: true,
   expiresAt: true,
+  createdAt: true,
 } as const;
 
 /** Keeps what the match status needs: near and partial per place, and whether the point was precise. */
@@ -56,6 +57,7 @@ export function toJson(detail: LevelDetail): Prisma.InputJsonValue {
       })),
     })),
     ...(detail.precise !== undefined ? { precise: detail.precise } : {}),
+    ...(detail.precision !== undefined ? { precision: detail.precision } : {}),
   };
 }
 
@@ -130,6 +132,7 @@ function mapLookup(row: {
   levelDetail: Prisma.JsonValue;
   latencyMs: number;
   expiresAt: Date | null;
+  createdAt: Date;
 }): SavedLookup {
   return {
     id: row.id,
@@ -144,5 +147,6 @@ function mapLookup(row: {
     levelDetail: row.levelDetail,
     latencyMs: row.latencyMs,
     expiresAt: row.expiresAt,
+    createdAt: row.createdAt,
   };
 }

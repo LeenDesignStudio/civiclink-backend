@@ -1,6 +1,6 @@
 import { dbCall, type Db } from '../../db/prisma.js';
 import { NotFoundError } from '../../lib/errors.js';
-import type { FollowDto, FollowHolder, GovLevel } from './follows.dto.js';
+import type { FollowDto, FollowedInstitution, FollowHolder, GovLevel } from './follows.dto.js';
 import type { FollowPage, FollowsRepo as FollowsStore, NewFollow } from './follows.ports.js';
 
 function bind(db: Db, tx: unknown): Db {
@@ -36,6 +36,22 @@ const officeInclude = {
     take: 1,
     select: { official: { select: { id: true, fullName: true, displayName: true } } },
   },
+} as const;
+
+const institutionBrief = {
+  id: true,
+  slug: true,
+  name: true,
+  shortName: true,
+  level: true,
+  kind: true,
+} as const;
+
+const institutionFollowSelect = {
+  id: true,
+  institutionId: true,
+  createdAt: true,
+  institution: { select: institutionBrief },
 } as const;
 
 export class FollowsRepo implements FollowsStore {
@@ -82,8 +98,58 @@ export class FollowsRepo implements FollowsStore {
     };
   }
 
+  /** Office and institution follows share one limit. */
   async countOwned(userId: string, tx?: unknown): Promise<number> {
-    return dbCall(() => bind(this.db, tx).follow.count({ where: { userId } }));
+    const db = bind(this.db, tx);
+    const [offices, institutions, districts] = await Promise.all([
+      dbCall(() => db.follow.count({ where: { userId } })),
+      dbCall(() => db.institutionFollow.count({ where: { userId } })),
+      dbCall(() => db.districtFollow.count({ where: { userId } })),
+    ]);
+    return offices + institutions + districts;
+  }
+
+  async findActiveInstitution(institutionId: string): Promise<FollowedInstitution['institution'] | null> {
+    return dbCall(() =>
+      this.db.governmentInstitution.findFirst({
+        where: { id: institutionId, status: 'ACTIVE', jurisdiction: { status: 'ACTIVE' } },
+        select: institutionBrief,
+      }),
+    );
+  }
+
+  async findByUserInstitution(userId: string, institutionId: string, tx?: unknown): Promise<FollowedInstitution | null> {
+    return dbCall(() =>
+      bind(this.db, tx).institutionFollow.findFirst({
+        where: { userId, institutionId },
+        select: institutionFollowSelect,
+      }),
+    );
+  }
+
+  async insertInstitution(userId: string, institutionId: string, tx?: unknown): Promise<FollowedInstitution> {
+    return dbCall(() =>
+      bind(this.db, tx).institutionFollow.create({
+        data: { userId, institutionId },
+        select: institutionFollowSelect,
+      }),
+    );
+  }
+
+  async deleteByUserInstitution(userId: string, institutionId: string): Promise<boolean> {
+    const result = await dbCall(() => this.db.institutionFollow.deleteMany({ where: { userId, institutionId } }));
+    return result.count > 0;
+  }
+
+  /** Newest first. Bounded by the follow limit, so not paged. */
+  async listInstitutions(userId: string): Promise<FollowedInstitution[]> {
+    return dbCall(() =>
+      this.db.institutionFollow.findMany({
+        where: { userId, institution: { status: 'ACTIVE' } },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        select: institutionFollowSelect,
+      }),
+    );
   }
 
   async insert(row: NewFollow, tx?: unknown): Promise<FollowDto> {

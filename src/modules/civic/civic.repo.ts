@@ -3,7 +3,8 @@ import { dbCall, prisma, withTx, type Db } from '../../db/prisma.js';
 import { NotFoundError, PreconditionError, RecordRetiredError, ValidationError } from '../../lib/errors.js';
 import { boundaryStatus, freshnessLabel } from './record-rules.js';
 import { electedYearByTerm, firstElectedYear } from '../pipeline/term-years.js';
-import type { OfficeBranch, OfficeRepresentation } from './office-classification.js';
+import { tigerFileUrl } from '../districts/districts.repo.js';
+import type { ConstituencyType, OfficeBranch, OfficeRepresentation } from './office-classification.js';
 import type {
   AdminJurisdictionNode,
   GovLevel,
@@ -18,6 +19,7 @@ import type {
   JurisdictionRef,
   OfficialBioDto,
   OfficeAddressDto,
+  OfficeInstitutionRef,
   OfficeRecord,
   OfficialRecord,
   PlanDto,
@@ -29,6 +31,7 @@ import type {
   CongressLeaderRecord,
   GovernmentCounts,
   DistrictBoundaryRecord,
+  BoundaryDetail,
   JurisdictionType,
 } from './civic.dto.js';
 import type {
@@ -139,7 +142,7 @@ export interface CivicStore {
   congressLeaderOffices(): Promise<CongressLeaderRecord[]>;
   governmentCounts(): Promise<GovernmentCounts>;
   /** The boundary in force on asOf (default: the current one). Null when there is none. */
-  districtBoundary(placeId: string, asOf: Date | null): Promise<DistrictBoundaryRecord | null>;
+  districtBoundary(placeId: string, asOf: Date | null, detail?: BoundaryDetail): Promise<DistrictBoundaryRecord | null>;
   stateDelegationOffices(state: string): Promise<OfficeRecord[]>;
   servicesForLinks(jurisdictionIds: string[], officeIds: string[], limit: number): Promise<ServiceRecord[]>;
   findJurisdiction(id: string): Promise<JurisdictionRecord | null>;
@@ -236,7 +239,7 @@ function legalKind(kind: string): 'TERMS' | 'PRIVACY' | null {
   return null;
 }
 
-const jurisdictionRefSelect = {
+export const jurisdictionRefSelect = {
   id: true,
   name: true,
   level: true,
@@ -256,7 +259,7 @@ function httpsOnly(value: string | null): string | null {
   }
 }
 
-function mapJurisdictionRef(row: Omit<JurisdictionRef, 'website'> & { website: string | null }): JurisdictionRef {
+export function mapJurisdictionRef(row: Omit<JurisdictionRef, 'website'> & { website: string | null }): JurisdictionRef {
   return {
     id: row.id,
     name: row.name,
@@ -353,7 +356,40 @@ const TERRITORY_CODES = ['PR', 'GU', 'VI', 'AS', 'MP'];
 /** STATE rows that are not one of the 50 states. */
 const NON_STATE_CODES = ['DC', ...TERRITORY_CODES];
 
-const officeSelect = {
+/** How long after its start a term the pipeline has not yet made current still replaces the holder on record. */
+const INCOMING_GRACE_MS = 120 * 24 * 60 * 60 * 1000;
+
+/**
+ * Up to two terms: the current one, and the latest term that is not current yet (an official-elect,
+ * or a successor whose term began before the pipeline promoted it). Built per query because what
+ * counts as recent depends on the clock.
+ */
+function officeSelect(now: Date = new Date()) {
+  return {
+    ...officeBaseSelect,
+    terms: {
+      where: {
+        OR: [
+          { isCurrent: true },
+          {
+            isCurrent: false,
+            termStart: { gt: new Date(now.getTime() - INCOMING_GRACE_MS) },
+            OR: [{ termEnd: null }, { termEnd: { gt: now } }],
+          },
+        ],
+      },
+      orderBy: [{ isCurrent: 'desc' as const }, { termStart: { sort: 'desc' as const, nulls: 'last' as const } }],
+      take: 2,
+      select: officeTermSelect,
+    },
+  };
+}
+
+const institutionRefSelect = {
+  select: { id: true, slug: true, name: true, shortName: true, partisan: true, status: true },
+} as const;
+
+const officeBaseSelect = {
   id: true,
   slug: true,
   name: true,
@@ -375,6 +411,8 @@ const officeSelect = {
   nextElection: true,
   lastVerifiedAt: true,
   sourceRecordUrl: true,
+  constituencyType: true,
+  institution: institutionRefSelect,
   source: { select: { name: true, url: true, freshnessDays: true } },
   jurisdiction: { select: jurisdictionRefSelect },
   addresses: {
@@ -390,26 +428,24 @@ const officeSelect = {
       hours: true,
     },
   },
-  terms: {
-    where: { isCurrent: true },
-    take: 1,
+};
+
+const officeTermSelect = {
+  isCurrent: true,
+  status: true,
+  termStart: true,
+  termEnd: true,
+  electedYear: true,
+  official: {
     select: {
+      id: true,
+      slug: true,
+      fullName: true,
+      displayName: true,
+      party: true,
+      photoUrl: true,
       status: true,
-      termStart: true,
-      termEnd: true,
-      electedYear: true,
-      official: {
-        select: {
-          id: true,
-          slug: true,
-          fullName: true,
-          displayName: true,
-          party: true,
-          photoUrl: true,
-          status: true,
-          ...officialBioSelect,
-        },
-      },
+      ...officialBioSelect,
     },
   },
 };
@@ -458,10 +494,13 @@ function mapOffice(row: {
   nextElection: Date | null;
   lastVerifiedAt: Date | null;
   sourceRecordUrl: string | null;
+  constituencyType: ConstituencyType | null;
+  institution: (OfficeInstitutionRef & { status: 'ACTIVE' | 'RETIRED' }) | null;
   source: { name: string; url: string; freshnessDays: number };
   jurisdiction: Omit<JurisdictionRef, 'website'> & { website: string | null };
   addresses: OfficeAddressDto[];
   terms: Array<{
+    isCurrent: boolean;
     status: TermStatus;
     termStart: Date | null;
     termEnd: Date | null;
@@ -477,7 +516,9 @@ function mapOffice(row: {
     };
   }>;
 }): OfficeRecord {
-  const term = row.terms[0];
+  const term = row.terms.find((entry) => entry.isCurrent);
+  const incoming = row.terms.find((entry) => !entry.isCurrent);
+  const institution = row.institution?.status === 'ACTIVE' ? row.institution : null;
   return {
     id: row.id,
     slug: row.slug,
@@ -507,26 +548,59 @@ function mapOffice(row: {
     },
     jurisdiction: mapJurisdictionRef(row.jurisdiction),
     addresses: row.addresses.map(mapAddress),
-    currentTerm: term
+    constituencyType: row.constituencyType,
+    institution: institution
       ? {
-          status: term.status,
-          termStart: term.termStart,
-          termEnd: term.termEnd,
-          electedYear: term.electedYear,
-          official: {
-            id: term.official.id,
-            slug: term.official.slug,
-            fullName: term.official.fullName,
-            displayName: term.official.displayName,
-            party: term.official.party,
-            photoUrl: term.official.photoUrl,
-            status: term.official.status,
-            ...mapBio(term.official),
-          },
+          id: institution.id,
+          slug: institution.slug,
+          name: institution.name,
+          shortName: institution.shortName,
+          partisan: institution.partisan,
         }
       : null,
+    currentTerm: term ? mapTerm(term) : null,
+    incomingTerm: incoming ? mapTerm(incoming) : null,
   };
 }
+
+function mapTerm(term: {
+  status: TermStatus;
+  termStart: Date | null;
+  termEnd: Date | null;
+  electedYear: number | null;
+  official: OfficialBioRow & {
+    id: string;
+    slug: string;
+    fullName: string;
+    displayName: string | null;
+    party: string | null;
+    photoUrl: string | null;
+    status: 'ACTIVE' | 'RETIRED';
+  };
+}): NonNullable<OfficeRecord['currentTerm']> {
+  return {
+    status: term.status,
+    termStart: term.termStart,
+    termEnd: term.termEnd,
+    electedYear: term.electedYear,
+    official: {
+      id: term.official.id,
+      slug: term.official.slug,
+      fullName: term.official.fullName,
+      displayName: term.official.displayName,
+      party: term.official.party,
+      photoUrl: term.official.photoUrl,
+      status: term.official.status,
+      ...mapBio(term.official),
+    },
+  };
+}
+
+const BOUNDARY_SHAPE: Record<BoundaryDetail, { divisor: number; decimals: number }> = {
+  LOW: { divisor: 400, decimals: 4 },
+  MEDIUM: { divisor: 2000, decimals: 5 },
+  HIGH: { divisor: 10000, decimals: 6 },
+};
 
 export class CivicRepo implements CivicStore {
   constructor(
@@ -632,7 +706,7 @@ export class CivicRepo implements CivicStore {
 
   findOfficeBySlug(slug: string): Promise<OfficeRecord | null> {
     return this.run(async () => {
-      const row = await this.db.office.findFirst({ where: { slug }, select: officeSelect });
+      const row = await this.db.office.findFirst({ where: { slug }, select: officeSelect() });
       return row ? mapOffice(row) : null;
     });
   }
@@ -655,7 +729,7 @@ export class CivicRepo implements CivicStore {
           ],
         },
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
-        select: officeSelect,
+        select: officeSelect(),
       });
       return sortDelegation(rows.map(mapOffice));
     });
@@ -671,7 +745,7 @@ export class CivicRepo implements CivicStore {
           jurisdiction: { type: 'STATE', status: 'ACTIVE' },
         },
         orderBy: [{ jurisdiction: { state: 'asc' } }, { id: 'asc' }],
-        select: officeSelect,
+        select: officeSelect(),
       });
       return rows.map(mapOffice);
     });
@@ -686,7 +760,7 @@ export class CivicRepo implements CivicStore {
           jurisdiction: { type: 'NATION', status: 'ACTIVE' },
         },
         orderBy: [{ displayOrder: 'asc' }, { name: 'asc' }, { id: 'asc' }],
-        select: officeSelect,
+        select: officeSelect(),
       });
       return rows.map(mapOffice);
     });
@@ -709,7 +783,7 @@ export class CivicRepo implements CivicStore {
       if (rolesByOffice.size === 0) return [];
       const rows = await this.db.office.findMany({
         where: { status: 'ACTIVE', id: { in: [...rolesByOffice.keys()] } },
-        select: officeSelect,
+        select: officeSelect(),
       });
       return rows.map((row) => ({ roles: rolesByOffice.get(row.id) ?? [], office: mapOffice(row) }));
     });
@@ -795,7 +869,9 @@ export class CivicRepo implements CivicStore {
     });
   }
 
-  districtBoundary(placeId: string, asOf: Date | null): Promise<DistrictBoundaryRecord | null> {
+  districtBoundary(placeId: string, asOf: Date | null, detail: BoundaryDetail = 'MEDIUM'): Promise<DistrictBoundaryRecord | null> {
+    // Simplification tolerance as a share of the place's width, and coordinate decimals.
+    const shape = BOUNDARY_SHAPE[detail];
     return this.run(async () => {
       // The current boundary lives on the jurisdiction; earlier ones in the history table. A date
       // before the current boundary took effect reads the latest earlier boundary instead.
@@ -811,17 +887,22 @@ export class CivicRepo implements CivicStore {
           source_url: string;
           vintage: string | null;
           effective_date: Date | null;
+          state: string | null;
+          own_source: boolean;
         }>
       >`
         WITH candidates AS (
-          SELECT j.type, j.boundary AS geom, j.source_id, j.boundary_vintage AS vintage,
-                 boundary_effective_date(j.boundary_vintage) AS effective_date, 0 AS rank
+          SELECT j.type, j.state, j.boundary AS geom, COALESCE(j.boundary_source_id, j.source_id) AS source_id,
+                 j.boundary_source_url AS layer_url, (j.boundary_source_id IS NULL) AS own_source,
+                 j.boundary_vintage AS vintage,
+                 COALESCE(j.boundary_effective_start, boundary_effective_date(j.boundary_vintage)) AS effective_date, 0 AS rank
           FROM jurisdictions j
           WHERE j.id = ${placeId}::uuid AND j.status = 'ACTIVE' AND j.boundary IS NOT NULL
             AND (${asOf}::date IS NULL OR boundary_effective_date(j.boundary_vintage) IS NULL
                  OR boundary_effective_date(j.boundary_vintage) <= ${asOf}::date)
           UNION ALL
-          SELECT j.type, h.geom, h.source_id, h.vintage, h.effective_date, 1 AS rank
+          SELECT j.type, j.state, h.geom, h.source_id, NULL::text AS layer_url, false AS own_source,
+                 h.vintage, h.effective_date, 1 AS rank
           FROM jurisdiction_boundary_history h
           JOIN jurisdictions j ON j.id = h.jurisdiction_id AND j.status = 'ACTIVE'
           WHERE h.jurisdiction_id = ${placeId}::uuid AND ${asOf}::date IS NOT NULL
@@ -833,13 +914,14 @@ export class CivicRepo implements CivicStore {
                ST_AsGeoJSON(
                  ST_SimplifyPreserveTopology(
                    p.geom,
-                   GREATEST(ST_XMax(p.geom) - ST_XMin(p.geom), ST_YMax(p.geom) - ST_YMin(p.geom)) / 2000
+                   GREATEST(ST_XMax(p.geom) - ST_XMin(p.geom), ST_YMax(p.geom) - ST_YMin(p.geom)) / ${shape.divisor}::float8
                  ),
-                 5
+                 ${shape.decimals}::int
                )::json AS geojson,
                ST_XMin(p.geom)::float8 AS xmin, ST_YMin(p.geom)::float8 AS ymin,
                ST_XMax(p.geom)::float8 AS xmax, ST_YMax(p.geom)::float8 AS ymax,
-               s.name AS source_name, s.url AS source_url, p.vintage, p.effective_date
+               s.name AS source_name, COALESCE(p.layer_url, s.url) AS source_url, p.vintage, p.effective_date,
+               p.state, p.own_source
         FROM picked p JOIN sources s ON s.id = p.source_id
       `;
       const row = rows[0];
@@ -849,7 +931,11 @@ export class CivicRepo implements CivicStore {
         type: row.type,
         geojson: row.geojson,
         bbox: [row.xmin, row.ymin, row.xmax, row.ymax],
-        source: { name: row.source_name, url: row.source_url },
+        // A TIGER boundary links to its exact Census file rather than the TIGER home page.
+        source: {
+          name: row.source_name,
+          url: (row.own_source ? tigerFileUrl(row.type, row.state, row.vintage) : null) ?? row.source_url,
+        },
         vintage: row.vintage,
         effectiveDate: row.effective_date,
       };
@@ -862,7 +948,7 @@ export class CivicRepo implements CivicStore {
       const rows = await this.db.office.findMany({
         where: { status: 'ACTIVE', jurisdictionId: { in: ids } },
         orderBy: [{ displayOrder: 'asc' }, { name: 'asc' }, { id: 'asc' }],
-        select: officeSelect,
+        select: officeSelect(),
       });
       return rows.map(mapOffice);
     });

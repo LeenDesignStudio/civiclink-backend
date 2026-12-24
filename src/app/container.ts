@@ -19,11 +19,16 @@ import { ContactService } from '../modules/contact/contact.service.js';
 import { CorrectionsRepo } from '../modules/corrections/corrections.repo.js';
 import { CorrectionsService } from '../modules/corrections/corrections.service.js';
 import { FollowsRepo } from '../modules/follows/follows.repo.js';
+import { InstitutionsRepo } from '../modules/institutions/institutions.repo.js';
+import { InstitutionsService } from '../modules/institutions/institutions.service.js';
 import { FollowsService } from '../modules/follows/follows.service.js';
-import { LocationsRepo } from '../modules/locations/locations.repo.js';
+import { LocationsRepo, PrismaSavedLocationGeometry } from '../modules/locations/locations.repo.js';
 import { LocationsService } from '../modules/locations/locations.service.js';
 import { LookupRepo } from '../modules/lookup/lookup.repo.js';
 import { LookupService } from '../modules/lookup/lookup.service.js';
+import { DistrictsRepo } from '../modules/districts/districts.repo.js';
+import { DistrictsService } from '../modules/districts/districts.service.js';
+import { parseLevelDetail } from '../modules/lookup/lookup.dto.js';
 import { GoogleGeocoder } from '../modules/lookup/clients/geocoder.js';
 import { GooglePlacesSuggester } from '../modules/lookup/clients/places.js';
 import { PostHogAnalytics } from '../modules/analytics/analytics.js';
@@ -53,7 +58,13 @@ import { IntegrationSettingsService } from '../modules/integrations/integrations
 import { DashboardRepo } from '../modules/sources/dashboard.repo.js';
 import { DashboardService } from '../modules/sources/dashboard.js';
 import { PipelineRepo } from '../modules/pipeline/pipeline.repo.js';
-import { ResidentSettingsRepo } from '../modules/resident-settings/resident-settings.repo.js';
+import {
+  ResidentSettingsRepo,
+  SHARING_SELECT,
+  sharingFromRow,
+} from '../modules/resident-settings/resident-settings.repo.js';
+import { ProfilePhotoService, profilePhotoUrl } from '../modules/residents/profile-photo.js';
+import { ProfilePhotoRepo } from '../modules/residents/profile-photo.repo.js';
 import { ResidentSettingsService } from '../modules/resident-settings/resident-settings.service.js';
 import { HelpRepo } from '../modules/help/help.repo.js';
 import { HelpService } from '../modules/help/help.service.js';
@@ -141,6 +152,7 @@ export function buildContainer(): AppContainer {
     links: { secret: env.LINK_SIGNING_SECRET, webUrl: env.PUBLIC_WEB_URL },
   });
   const civicRepo = new CivicRepo(prisma);
+  const institutionsRepo = new InstitutionsRepo(prisma);
   const civic = new CivicService({
     repo: civicRepo,
     lookups: { findActive: (token, now) => new LookupRepo(prisma).findActive(token, now) },
@@ -158,6 +170,8 @@ export function buildContainer(): AppContainer {
     apiKey: () => env.POSTHOG_API_KEY ?? '',
     host: () => env.POSTHOG_HOST,
   });
+  const districtsRepo = new DistrictsRepo(prisma);
+  const districts = new DistrictsService({ store: districtsRepo, clock: systemClock });
   const lookup = new LookupService({
     repo: new LookupRepo(prisma),
     spatial: new SpatialRepo(prisma),
@@ -188,6 +202,8 @@ export function buildContainer(): AppContainer {
       });
       return row !== null;
     },
+    institutions: institutionsRepo,
+    places: districts,
     analytics: {
       track: (name, props) => {
         const properties: Record<string, unknown> = { ...props };
@@ -204,18 +220,20 @@ export function buildContainer(): AppContainer {
         select: {
           displayName: true,
           status: true,
-          shareShowName: true,
-          shareShowPlace: true,
-          shareShowDistricts: true,
+          ...SHARING_SELECT,
+          photo: { select: { key: true } },
         },
       });
       if (!user) return null;
+      const active = user.status === 'ACTIVE';
+      const flags = sharingFromRow(user);
       return {
-        // A resident leaving CivicLink is not named on cards they shared earlier.
-        displayName: user.status === 'ACTIVE' ? user.displayName : '',
-        showName: user.status === 'ACTIVE' && user.shareShowName,
-        showPlace: user.shareShowPlace,
-        showDistricts: user.shareShowDistricts,
+        ...flags,
+        // A resident leaving CivicLink is not named or pictured on cards they shared earlier.
+        displayName: active ? user.displayName : '',
+        showName: active && flags.showName,
+        showPhoto: active && flags.showPhoto,
+        photoUrl: active && user.photo ? profilePhotoUrl(user.photo.key) : null,
       };
     },
   });
@@ -267,24 +285,24 @@ export function buildContainer(): AppContainer {
           expiresAt: row.expiresAt,
           hasPoint: row.method === 'ADDRESS' || row.method === 'DEVICE',
           hasArea: row.method === 'ZIP' || row.method === 'CITY_STATE',
-          geocodePrecision: null,
-          createdAt: row.expiresAt ?? new Date(0),
+          geocodePrecision: parseLevelDetail(row.levelDetail)?.precision ?? null,
+          createdAt: row.createdAt ?? new Date(),
         };
       },
     },
-    geometry: {
-      async copyPoint(savedLocationId, lookupToken) {
-        await prisma.$executeRaw`
-          UPDATE saved_locations AS s
-          SET point = CASE
-            WHEN l.geom IS NULL THEN s.point
-            ELSE ST_Centroid(l.geom)
-          END
-          FROM lookups AS l
-          WHERE s.id = ${savedLocationId}::uuid AND l.token = ${lookupToken}
-        `;
+    resolver: {
+      resolve: (ctx, query) => lookup.resolveLocation(ctx, { query, method: 'ADDRESS' }),
+      confirmCandidate: (ctx, candidateToken) => lookup.confirmLocationCandidate(ctx, { candidateToken }),
+      card: (ctx, token) => lookup.civicCard(ctx, { token }),
+    },
+    residentAddress: {
+      async save(userId, address) {
+        await prisma.user.update({ where: { id: userId }, data: { ...address } });
       },
     },
+    // Runs inside the caller's transaction: on the bare client it could not see a row the
+    // transaction just inserted, and would wait on the lock of a row it just updated.
+    geometry: new PrismaSavedLocationGeometry(prisma),
     entitlements,
     withTx: runTx,
     clock: systemClock,
@@ -293,6 +311,7 @@ export function buildContainer(): AppContainer {
     repo: new FollowsRepo(prisma),
     entitlements,
     withTx: runTx,
+    districts: districtsRepo,
   });
   const adminRead = new AdminReadService({
     store: new AdminReadRepo(prisma),
@@ -419,6 +438,7 @@ export function buildContainer(): AppContainer {
     services: {
       civic,
       lookup,
+      districts,
       residents,
       locations,
       follows,
@@ -434,6 +454,8 @@ export function buildContainer(): AppContainer {
       integrations,
       cms,
       residentSettings: new ResidentSettingsService({ store: new ResidentSettingsRepo(prisma) }),
+      profilePhotos: new ProfilePhotoService({ store: new ProfilePhotoRepo(prisma), random: systemRandom }),
+      institutions: new InstitutionsService({ store: institutionsRepo }),
       help: new HelpService({
         store: new HelpRepo(prisma),
         lookups: { findActive: (token, now) => new LookupRepo(prisma).findActive(token, now) },

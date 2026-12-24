@@ -17,6 +17,7 @@ import {
   districtB,
   municipality,
   pointInsideA,
+  pointInsideB,
   pointNearBorder,
   pointOutside,
   zcta,
@@ -32,8 +33,10 @@ import type {
 import type { CivicReadPort } from '../civic/civic.service.js';
 import { GoogleGeocoder, type Candidate, type GeocoderHttpResponse } from './clients/geocoder.js';
 import type { AnalyticsEventProps, SavedLookup } from './lookup.dto.js';
+import type { InstitutionRecord } from '../institutions/institutions.dto.js';
 import type { CreateLookupInput, LookupStore } from './lookup.repo.js';
-import { LookupService, type CardOwner, type SpatialPort } from './lookup.service.js';
+import { LookupService, officeShown, placeShown, type CardOwner, type SpatialPort } from './lookup.service.js';
+import { DEFAULT_CARD_SHARING_FLAGS } from '../resident-settings/resident-settings.dto.js';
 
 type NoRawQuery = 'rawQuery' extends keyof CreateLookupInput ? never : true;
 const noRawQuery: NoRawQuery = true;
@@ -463,7 +466,10 @@ describe('LookupService', () => {
     const geocoder = new FakeGeocoder([
       [candidate(pointInsideA, { displayLabel: 'Inside A', zip: '20001' })],
     ]);
-    const rebuilt = rebuild(scene, geocoder);
+    // The owner shows officials, so a visitor sees the offices (without follow state).
+    const rebuilt = rebuild(scene, geocoder, new FakeClock(NOW), {
+      'user-1': ownerWith({ showRepresentatives: true }),
+    });
     const resolved = await rebuilt.service.resolveLocation(resident(), {
       query: '1600 Pennsylvania Avenue NW',
     });
@@ -803,8 +809,29 @@ describe('GoogleGeocoder', () => {
   });
 });
 
+function ownerWith(flags: Partial<CardOwner> = {}): CardOwner {
+  return { ...DEFAULT_CARD_SHARING_FLAGS, displayName: 'Pat Resident', photoUrl: null, ...flags };
+}
+
+const OWNER_VIEW_SHARING = {
+  shared: false,
+  ownerName: null,
+  ownerPhotoUrl: null,
+  showsPlace: true,
+  showsDistricts: true,
+  showsPhoto: true,
+  showsState: true,
+  showsCounty: true,
+  showsMunicipality: true,
+  showsCongressionalDistrict: true,
+  showsStateLegislativeDistrict: true,
+  showsCountyCouncilDistrict: true,
+  showsSchoolDistrict: true,
+  showsRepresentatives: true,
+};
+
 describe('Civic Card districts and sharing', () => {
-  const owner: CardOwner = { displayName: 'Pat Resident', showName: false, showPlace: true, showDistricts: true };
+  const owner: CardOwner = ownerWith();
 
   async function addressCard(
     point: { coordinates: [number, number] },
@@ -836,8 +863,9 @@ describe('Civic Card districts and sharing', () => {
     });
     expect(byKind.get('MUNICIPALITY')?.matchStatus).toBe('CONFIRMED');
     // No state on record for this place, so CivicLink cannot say whether the district exists.
-    expect(byKind.get('STATE_SENATE')).toEqual({ kind: 'STATE_SENATE', matchStatus: 'DATA_UNAVAILABLE', places: [] });
-    expect(card.sharing).toEqual({ shared: false, ownerName: null, showsPlace: true, showsDistricts: true });
+    expect(byKind.get('STATE_SENATE')).toMatchObject({ kind: 'STATE_SENATE', matchStatus: 'DATA_UNAVAILABLE', places: [] });
+    expect(byKind.get('STATE_SENATE')?.matchReason).toMatch(/does not have this boundary layer/);
+    expect(card.sharing).toEqual(OWNER_VIEW_SHARING);
     expect(card.displayLabel).toBe('12 Main St, Sample City');
   });
 
@@ -882,16 +910,30 @@ describe('Civic Card districts and sharing', () => {
     const shared = await service.civicCard(anonymous(), { token });
     expect(shared.displayLabel).toBe('Sample City, Sample County');
     expect(JSON.stringify(shared)).not.toContain('12 Main St');
-    expect(shared.sharing).toEqual({ shared: true, ownerName: null, showsPlace: true, showsDistricts: true });
+    expect(shared.sharing).toMatchObject({ shared: true, ownerName: null, ownerPhotoUrl: null, showsPlace: true, showsDistricts: true });
     expect(shared.districts).toHaveLength(7);
+    // Officials are off by default on a card someone owns.
+    expect(shared.sharing.showsRepresentatives).toBe(false);
+    expect(shared.levels.flatMap((level) => level.offices)).toEqual([]);
   });
 
   it("applies the owner's choices: name shown, place and districts hidden", async () => {
     const { service, token } = await addressCard(pointInsideA, {
-      'user-1': { displayName: 'Pat Resident', showName: true, showPlace: false, showDistricts: false },
+      'user-1': ownerWith({
+        showName: true,
+        showRepresentatives: true,
+        showState: false,
+        showCounty: false,
+        showMunicipality: false,
+        showCongressionalDistrict: false,
+        showStateLegislativeDistrict: false,
+        showCountyCouncilDistrict: false,
+        showSchoolDistrict: false,
+      }),
     });
     const shared = await service.civicCard(anonymous(), { token });
-    expect(shared.sharing).toEqual({ shared: true, ownerName: 'Pat Resident', showsPlace: false, showsDistricts: false });
+    expect(shared.sharing).toMatchObject({ shared: true, ownerName: 'Pat Resident', showsPlace: false, showsDistricts: false });
+    expect(shared.communityPoint).toBeNull();
     expect(shared.displayLabel).toBe('');
     expect(shared.districts).toEqual([]);
     const places = shared.levels.flatMap((level) => level.places.map((place) => place.type));
@@ -920,3 +962,157 @@ describe('Civic Card districts and sharing', () => {
     expect(card.districts.find((item) => item.kind === 'CONGRESSIONAL')?.matchStatus).toBe('CONFIRMED');
   });
 });
+
+describe('Civic Card granular sharing', () => {
+  async function sharedCard(flags: Partial<CardOwner>, spatial: Partial<SpatialPort> = {}) {
+    const scene = world();
+    Object.assign(scene.spatial, spatial);
+    const geocoder = new FakeGeocoder([[candidate(pointInsideA, { displayLabel: '12 Main St, Sample City', zip: '20001' })]]);
+    const rebuilt = rebuild(scene, geocoder, new FakeClock(NOW), { 'user-1': ownerWith(flags) });
+    const resolved = await rebuilt.service.resolveLocation(resident(), { query: '12 Main St' });
+    const token = resolved.token as string;
+    return {
+      shared: await rebuilt.service.civicCard(anonymous(), { token }),
+      own: await rebuilt.service.civicCard(resident(), { token }),
+    };
+  }
+
+  it('hides each place on its own and rebuilds the label from what is shown', async () => {
+    const { shared } = await sharedCard({ showCounty: false });
+    expect(shared.displayLabel).toBe('Sample City');
+    const types = shared.levels.flatMap((level) => level.places.map((place) => place.type));
+    expect(types).not.toContain('COUNTY');
+    expect(types).toContain('MUNICIPALITY');
+    expect(shared.levels.find((level) => level.level === 'COUNTY')?.placeLabel).toBeNull();
+    expect(shared.sharing).toMatchObject({ showsCounty: false, showsMunicipality: true, showsPlace: true });
+  });
+
+  it('leaves out only the district kinds the owner hides', async () => {
+    const { shared } = await sharedCard({ showCongressionalDistrict: false });
+    expect(shared.districts.map((row) => row.kind)).toEqual(['STATE_SENATE', 'STATE_HOUSE', 'COUNTY_COUNCIL', 'MUNICIPALITY', 'SCHOOL']);
+  });
+
+  it('shows the photo and name only when chosen, and never on the owner view', async () => {
+    const hidden = await sharedCard({ photoUrl: '/media/profile-photos/abcdefghijklmnop' });
+    expect(hidden.shared.sharing.ownerPhotoUrl).toBeNull();
+    const shown = await sharedCard({ showPhoto: true, showName: true, photoUrl: '/media/profile-photos/abcdefghijklmnop' });
+    expect(shown.shared.sharing).toMatchObject({ ownerPhotoUrl: '/media/profile-photos/abcdefghijklmnop', ownerName: 'Pat Resident' });
+    expect(shown.own.sharing.ownerPhotoUrl).toBeNull();
+  });
+
+  it('gives an approximate map point, and drops it when any place is hidden', async () => {
+    const spatial = {
+      zipPoint: () => Promise.resolve({ lat: 38.912345, lng: -77.017891 }),
+      lookupPoint: () => Promise.resolve({ lat: 38.9001234, lng: -77.0309876 }),
+    };
+    const { shared, own } = await sharedCard({}, spatial);
+    expect(own.communityPoint).toEqual({ lat: 38.912, lng: -77.018 });
+    expect(shared.communityPoint).toEqual({ lat: 38.912, lng: -77.018 });
+    const hidden = await sharedCard({ showMunicipality: false }, spatial);
+    expect(hidden.shared.communityPoint).toBeNull();
+  });
+
+  it('rounds the saved point to two decimals when no ZIP code or place centre is known', async () => {
+    const { own } = await sharedCard({}, { lookupPoint: () => Promise.resolve({ lat: 38.9001234, lng: -77.0309876 }) });
+    expect(own.communityPoint).toEqual({ lat: 38.9, lng: -77.03 });
+  });
+
+  it('ties each office to its place choice as well as the officials choice', () => {
+    const flags = { ...DEFAULT_CARD_SHARING_FLAGS, showRepresentatives: true, showStateLegislativeDistrict: false };
+    expect(officeShown('STATE_HOUSE_DISTRICT', flags)).toBe(false);
+    expect(officeShown('STATE', flags)).toBe(true);
+    expect(officeShown('NATION', { ...flags, showRepresentatives: false })).toBe(false);
+    expect(placeShown('ZCTA', flags)).toBe(false);
+    expect(placeShown('SPECIAL_DISTRICT', flags)).toBe(false);
+    expect(placeShown('SPECIAL_DISTRICT', { ...flags, showStateLegislativeDistrict: true })).toBe(true);
+  });
+});
+
+describe('Civic Card institutions and municipal coverage', () => {
+  const council: InstitutionRecord = {
+    id: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+    slug: 'sample-county-council',
+    name: 'Sample County Council',
+    shortName: 'County Council',
+    level: 'COUNTY',
+    jurisdiction: { id: IDS.county, name: 'Sample County', level: 'COUNTY', type: 'COUNTY', districtCode: null, state: 'DC', website: null },
+    kind: 'Legislative Body',
+    branch: 'LEGISLATIVE',
+    description: null,
+    representation: null,
+    participation: null,
+    partisan: true,
+    website: null,
+    phone: null,
+    email: null,
+    contactUrl: null,
+    meetingsUrl: null,
+    legislationUrl: null,
+    publicCommentUrl: null,
+    sourceUrl: null,
+    displayOrder: 1,
+    lastVerifiedAt: null,
+  };
+
+  function scene(point: { coordinates: [number, number] }) {
+    const base = world();
+    const spatial = base.spatial as MemorySpatial & { typesInState?: (state: string) => Promise<JurisdictionType[]> };
+    spatial.typesInState = () => Promise.resolve(['COUNTY', 'MUNICIPALITY'] as JurisdictionType[]);
+    const member = { ...office('99999999-9999-4999-8999-999999999999', 'Councilmember', 1) };
+    member.jurisdiction = { ...member.jurisdiction, id: IDS.county, name: 'Sample County', level: 'COUNTY', type: 'COUNTY', state: 'DC' };
+    member.institution = { id: council.id, slug: council.slug, name: council.name, shortName: council.shortName, partisan: true };
+    base.offices.push(member);
+    const forCard = (institutionIds: string[], jurisdictionIds: string[]) =>
+      Promise.resolve(institutionIds.includes(council.id) || jurisdictionIds.includes(IDS.county) ? [council] : []);
+    const service = new LookupService({
+      repo: base.repo,
+      spatial,
+      geocoder: new FakeGeocoder([[candidate(point, { displayLabel: 'Somewhere', state: 'DC', zip: '20001' })]]),
+      civic: {
+        jurisdictionBriefs: (ids) => Promise.resolve(briefsFor(ids)),
+        officesForJurisdictions: (ids) => Promise.resolve(base.offices.filter((row) => ids.includes(row.jurisdiction.id))),
+        servicesForLinks: () => Promise.resolve([]),
+      },
+      follows: () => false,
+      institutions: { forCard, followedBy: () => Promise.resolve(new Set([council.id])) },
+      analytics: { track: () => undefined },
+      clock: new FakeClock(NOW),
+      random: new FakeRandom(),
+      signingSecret: SECRET,
+      anonTtlDays: 30,
+    });
+    return { service, member };
+  }
+
+  it('lists the institutions of each level with the member offices that serve the place', async () => {
+    const { service, member } = scene(pointInsideA);
+    const result = await service.resolveLocation(resident(), { query: '1 Main St' });
+    const card = await service.civicCard(resident(), { token: result.token });
+    const county = card.levels.find((level) => level.level === 'COUNTY');
+    expect(county?.institutions).toHaveLength(1);
+    expect(county?.institutions[0]).toMatchObject({ slug: 'sample-county-council', officeIds: [member.id], isFollowed: true });
+    expect(card.levels.find((level) => level.level === 'FEDERAL')?.institutions).toEqual([]);
+    const anonymousCard = await service.civicCard(anonymous(), { token: result.token });
+    expect(anonymousCard.levels.find((level) => level.level === 'COUNTY')?.institutions[0]?.isFollowed).toBeNull();
+  });
+
+  it('returns no city offices and an unincorporated notice outside every municipality', async () => {
+    const { service } = scene(pointInsideB);
+    const result = await service.resolveLocation(anonymous(), { query: '2 Rural Rd' });
+    const card = await service.civicCard(anonymous(), { token: result.token });
+    const municipal = card.levels.find((level) => level.level === 'MUNICIPAL');
+    expect(municipal?.offices).toEqual([]);
+    expect(municipal?.institutions).toEqual([]);
+    expect(municipal?.notice).toBe('This location is in an unincorporated area, so it has no city or town government.');
+  });
+
+  it('keeps the municipal level when the point is inside the city', async () => {
+    const { service } = scene(pointInsideA);
+    const result = await service.resolveLocation(anonymous(), { query: '1 Main St' });
+    const card = await service.civicCard(anonymous(), { token: result.token });
+    const municipal = card.levels.find((level) => level.level === 'MUNICIPAL');
+    expect(municipal?.notice).not.toMatch(/unincorporated/);
+    expect(municipal?.places.map((place) => place.name)).toEqual(['Sample City']);
+  });
+});
+

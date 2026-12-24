@@ -5,6 +5,7 @@ import type {
   LookupReader,
   LookupRecord,
   NewSavedLocation,
+  SavedLocationAddress,
   SavedLocationGeometry,
   SavedLocationPatch,
 } from './locations.ports.js';
@@ -135,6 +136,29 @@ export class LocationsRepo implements LocationsStore {
         data: { label: patch.label, customName: patch.customName },
         select: locationSelect,
       }),
+    );
+    return toDto(updated);
+  }
+
+  async findDefault(userId: string, tx?: unknown): Promise<SavedLocationDto | null> {
+    const db = bind(this.db, tx);
+    const row = await dbCall(() =>
+      db.savedLocation.findFirst({ where: { userId, isDefault: true }, select: locationSelect }),
+    );
+    return row ? toDto(row) : null;
+  }
+
+  async replaceAddress(
+    userId: string,
+    id: string,
+    address: SavedLocationAddress,
+    tx?: unknown,
+  ): Promise<SavedLocationDto | null> {
+    const db = bind(this.db, tx);
+    const existing = await dbCall(() => db.savedLocation.findFirst({ where: { id, userId }, select: { id: true } }));
+    if (!existing) return null;
+    const updated = await dbCall(() =>
+      db.savedLocation.update({ where: { id }, data: { ...address }, select: locationSelect }),
     );
     return toDto(updated);
   }

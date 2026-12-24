@@ -1,13 +1,18 @@
 import { dbCall, withTx, type Db } from '../../db/prisma.js';
 import type { PrismaClient } from '../../generated/prisma/client.js';
-import type { AlertTopicPreference, CardSharingSettings } from './resident-settings.dto.js';
+import {
+  CARD_SHARING_FLAGS,
+  type AlertTopicPreference,
+  type CardSharingFlag,
+  type CardSharingFlags,
+} from './resident-settings.dto.js';
 
 export interface ResidentSettingsStore {
   alertTopicPreferences(userId: string): Promise<AlertTopicPreference[]>;
   /** Saves every row in one transaction. Topics and channels not listed keep their value. */
   saveAlertTopicPreferences(userId: string, rows: AlertTopicPreference[]): Promise<void>;
-  cardSharing(userId: string): Promise<CardSharingSettings | null>;
-  saveCardSharing(userId: string, patch: Partial<CardSharingSettings>): Promise<CardSharingSettings>;
+  cardSharing(userId: string): Promise<CardSharingFlags | null>;
+  saveCardSharing(userId: string, patch: Partial<CardSharingFlags>): Promise<CardSharingFlags>;
 }
 
 export class ResidentSettingsRepo implements ResidentSettingsStore {
@@ -39,32 +44,47 @@ export class ResidentSettingsRepo implements ResidentSettingsStore {
     await dbCall(() => write(this.db));
   }
 
-  async cardSharing(userId: string): Promise<CardSharingSettings | null> {
+  async cardSharing(userId: string): Promise<CardSharingFlags | null> {
     const row = await dbCall(() =>
-      this.db.user.findUnique({
-        where: { id: userId },
-        select: { shareShowName: true, shareShowPlace: true, shareShowDistricts: true },
-      }),
+      this.db.user.findUnique({ where: { id: userId }, select: SHARING_SELECT }),
     );
-    return row ? toSettings(row) : null;
+    return row ? sharingFromRow(row) : null;
   }
 
-  async saveCardSharing(userId: string, patch: Partial<CardSharingSettings>): Promise<CardSharingSettings> {
+  async saveCardSharing(userId: string, patch: Partial<CardSharingFlags>): Promise<CardSharingFlags> {
+    const data: Partial<Record<SharingColumn, boolean>> = {};
+    for (const flag of CARD_SHARING_FLAGS) {
+      const value = patch[flag];
+      if (value !== undefined) data[SHARING_COLUMNS[flag]] = value;
+    }
     const row = await dbCall(() =>
-      this.db.user.update({
-        where: { id: userId },
-        data: {
-          ...(patch.showName !== undefined ? { shareShowName: patch.showName } : {}),
-          ...(patch.showPlace !== undefined ? { shareShowPlace: patch.showPlace } : {}),
-          ...(patch.showDistricts !== undefined ? { shareShowDistricts: patch.showDistricts } : {}),
-        },
-        select: { shareShowName: true, shareShowPlace: true, shareShowDistricts: true },
-      }),
+      this.db.user.update({ where: { id: userId }, data, select: SHARING_SELECT }),
     );
-    return toSettings(row);
+    return sharingFromRow(row);
   }
 }
 
-function toSettings(row: { shareShowName: boolean; shareShowPlace: boolean; shareShowDistricts: boolean }): CardSharingSettings {
-  return { showName: row.shareShowName, showPlace: row.shareShowPlace, showDistricts: row.shareShowDistricts };
+/** Card sharing choice to its users column (Prisma field). */
+export const SHARING_COLUMNS = {
+  showName: 'shareShowName',
+  showPhoto: 'shareShowPhoto',
+  showState: 'shareShowState',
+  showCounty: 'shareShowCounty',
+  showMunicipality: 'shareShowMunicipality',
+  showCongressionalDistrict: 'shareShowCongressionalDistrict',
+  showStateLegislativeDistrict: 'shareShowStateLegislativeDistrict',
+  showCountyCouncilDistrict: 'shareShowCountyCouncilDistrict',
+  showSchoolDistrict: 'shareShowSchoolDistrict',
+  showRepresentatives: 'shareShowRepresentatives',
+} as const satisfies Record<CardSharingFlag, string>;
+type SharingColumn = (typeof SHARING_COLUMNS)[CardSharingFlag];
+
+export const SHARING_SELECT = Object.fromEntries(
+  Object.values(SHARING_COLUMNS).map((column) => [column, true]),
+) as Record<SharingColumn, true>;
+
+export function sharingFromRow(row: Record<SharingColumn, boolean>): CardSharingFlags {
+  return Object.fromEntries(
+    CARD_SHARING_FLAGS.map((flag) => [flag, row[SHARING_COLUMNS[flag]]]),
+  ) as CardSharingFlags;
 }

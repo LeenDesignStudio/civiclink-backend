@@ -100,7 +100,7 @@ export class CmsPublisher {
   }
 }
 
-function parseImage(dataUrl: string): { ext: string; bytes: Buffer } {
+export function parseImage(dataUrl: string): { ext: string; bytes: Buffer } {
   const match = /^data:(image\/(?:jpeg|png|gif|webp));base64,([A-Za-z0-9+/=\s]+)$/.exec(dataUrl.trim());
   const type = match?.[1];
   const payload = match?.[2];

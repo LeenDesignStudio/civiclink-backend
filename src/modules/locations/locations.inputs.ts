@@ -43,3 +43,14 @@ export const savedLocationIdSchema = z
 
 export type SaveLocationInput = z.infer<typeof saveLocationSchema>;
 export type UpdateSavedLocationInput = z.infer<typeof updateSavedLocationSchema>;
+
+export const confirmResidentAddressSchema = z
+  .object({
+    query: z.string().trim().min(5).max(200).optional(),
+    candidateToken: z.string().trim().min(10).max(4_000).optional(),
+  })
+  .strict()
+  .refine((value) => (value.query === undefined) !== (value.candidateToken === undefined), {
+    message: 'Give the address, or the candidate the resident picked, not both.',
+    path: ['query'],
+  });
