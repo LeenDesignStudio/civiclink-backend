@@ -179,8 +179,22 @@ export class LocationsService {
     if (!resolver) throw new LookupNotFoundError();
     const parsed = parseInput(confirmResidentAddressSchema, input);
     let result: ResolveLocationResult;
-    if (parsed.query !== undefined) {
-      if (classifyLocation({ query: parsed.query }) !== 'ADDRESS') {
+    if (parsed.lookupToken !== undefined) {
+      const existing = await this.deps.lookups.findByToken(parsed.lookupToken);
+      if (!this.usable(existing, this.deps.clock.now())) throw new LookupNotFoundError();
+      if (existing.method !== 'ADDRESS' && existing.method !== 'DEVICE') {
+        throw new ValidationError('Enter your street address, not only a ZIP code or city.', [
+          { path: 'lookupToken', code: 'custom', message: 'Enter your street address, not only a ZIP code or city.' },
+        ]);
+      }
+      if (existing.confidence !== 'EXACT') {
+        throw new ValidationError('Enter your street address, not only a ZIP code or city.', [
+          { path: 'lookupToken', code: 'custom', message: 'Enter your street address, not only a ZIP code or city.' },
+        ]);
+      }
+      result = { status: 'RESOLVED', token: existing.token, confidence: existing.confidence, candidates: [] };
+    } else if (parsed.query !== undefined) {
+      if (classifyLocation({ query: parsed.query }) !== 'ADDRESS' || !/^\d+\s+\S+/.test(parsed.query)) {
         throw new ValidationError('Enter your street address, not only a ZIP code or city.', [
           { path: 'query', code: 'custom', message: 'Enter your street address, not only a ZIP code or city.' },
         ]);

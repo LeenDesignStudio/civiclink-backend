@@ -48,9 +48,15 @@ export const confirmResidentAddressSchema = z
   .object({
     query: z.string().trim().min(5).max(200).optional(),
     candidateToken: z.string().trim().min(10).max(4_000).optional(),
+    lookupToken: z.string().trim().min(1).max(32).optional(),
   })
   .strict()
-  .refine((value) => (value.query === undefined) !== (value.candidateToken === undefined), {
-    message: 'Give the address, or the candidate the resident picked, not both.',
-    path: ['query'],
-  });
+  .refine(
+    (value) =>
+      [value.query, value.candidateToken, value.lookupToken].filter((item) => item !== undefined)
+        .length === 1,
+    {
+      message: 'Give the address, the candidate the resident picked, or the lookup already confirmed.',
+      path: ['query'],
+    },
+  );

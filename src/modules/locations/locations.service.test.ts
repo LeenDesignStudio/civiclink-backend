@@ -380,8 +380,20 @@ describe('confirmResidentAddress', () => {
     const { svc } = setup(resolved);
     await expect(svc.confirmResidentAddress(resident(USER_A), { query: '20850' })).rejects.toBeInstanceOf(ValidationError);
     await expect(
+      svc.confirmResidentAddress(resident(USER_A), { query: 'Rockville, MD 20850, USA' }),
+    ).rejects.toBeInstanceOf(ValidationError);
+    await expect(
       svc.confirmResidentAddress(resident(USER_A), { query: '656 Ivy League Ln', candidateToken: 'candidate-token-1' }),
     ).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it('saves an already confirmed street lookup onto the default location', async () => {
+    const { svc, repo } = setup(resolved);
+    await svc.saveSignupHome(USER_A, 'home-token');
+    const result = await svc.confirmResidentAddress(resident(USER_A), { lookupToken: 'confirmed-token' });
+    expect(result.status).toBe('RESOLVED');
+    expect(result.savedLocation).toMatchObject({ displayAddress: STREET, confidence: 'EXACT', isDefault: true });
+    expect(repo.rows).toHaveLength(1);
   });
 
   it('leaves the profile address alone for an approximate match', async () => {

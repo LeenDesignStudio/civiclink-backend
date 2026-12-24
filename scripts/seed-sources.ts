@@ -18,10 +18,14 @@ async function main(): Promise<void> {
     ...(await fileSeeds('boundary-sources', parseBoundarySourceFile)),
   ];
   const names = new Set<string>();
+  const collectorCounts = new Map<string, number>();
+  for (const seed of seeds) {
+    collectorCounts.set(seed.collectorKey, (collectorCounts.get(seed.collectorKey) ?? 0) + 1);
+  }
   for (const seed of seeds) {
     if (names.has(seed.name)) throw new Error(`Duplicate source name: ${seed.name}`);
     names.add(seed.name);
-    await upsertSeed(seed);
+    await upsertSeed(seed, collectorCounts.get(seed.collectorKey) === 1);
     process.stdout.write(`upserted ${seed.name}\n`);
   }
 }
@@ -45,7 +49,7 @@ async function fileSeeds(
   return seeds;
 }
 
-async function upsertSeed(seed: SourceSeed): Promise<void> {
+async function upsertSeed(seed: SourceSeed, renameByCollectorKey: boolean): Promise<void> {
   const data = {
     publisher: seed.publisher,
     url: seed.url,
@@ -58,20 +62,31 @@ async function upsertSeed(seed: SourceSeed): Promise<void> {
     config: seed.config as Prisma.InputJsonValue,
     active: true,
   };
-  const existing = seed.collectorKey
-    ? await prisma.source.findFirst({ where: { collectorKey: seed.collectorKey }, select: { id: true } })
-    : null;
-  if (existing) {
+  // page.directory and arcgis.boundaries are shared by several sources, so those
+  // rows must be matched by name. A unique collector key can still rename a source.
+  const byName = await prisma.source.findUnique({ where: { name: seed.name }, select: { id: true } });
+  if (byName) {
     await prisma.source.update({
-      where: { id: existing.id },
-      data: { name: seed.name, ...data },
+      where: { id: byName.id },
+      data,
     });
     return;
   }
-  await prisma.source.upsert({
-    where: { name: seed.name },
-    create: { name: seed.name, ...data },
-    update: data,
+  if (renameByCollectorKey) {
+    const byKey = await prisma.source.findFirst({
+      where: { collectorKey: seed.collectorKey },
+      select: { id: true },
+    });
+    if (byKey) {
+      await prisma.source.update({
+        where: { id: byKey.id },
+        data: { name: seed.name, ...data },
+      });
+      return;
+    }
+  }
+  await prisma.source.create({
+    data: { name: seed.name, ...data },
   });
 }
 
@@ -79,8 +94,9 @@ main()
   .then(async () => {
     await prisma.$disconnect();
   })
-  .catch(async () => {
+  .catch(async (error: unknown) => {
     process.stderr.write('seed sources failed\n');
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
     await prisma.$disconnect();
     process.exit(1);
   });

@@ -317,10 +317,12 @@ builder.queryField('adminResidentCivicCard', (t) =>
 rememberScope('Query', 'adminResidentCivicCard', residentCardScope);
 
 const ConfirmResidentAddressInput = builder.inputType('ConfirmResidentAddressInput', {
-  description: 'Give query (the street address) or candidateToken (a candidate from an earlier NEEDS_CONFIRMATION), not both.',
+  description:
+    'Give query (the street address), candidateToken (a candidate from an earlier NEEDS_CONFIRMATION), or lookupToken (a lookup this resident already confirmed), and only one of them.',
   fields: (t) => ({
     query: t.string({ required: false }),
     candidateToken: t.string({ required: false }),
+    lookupToken: t.string({ required: false }),
   }),
 });
 
