@@ -76,7 +76,7 @@ export const landingSchema = z
         title: line(160),
         description: copy(400),
         placeholder: line(160),
-        hint: line(240),
+        hint: z.string().trim().max(240),
         button: line(40),
         image: picture.optional(),
       })
@@ -296,7 +296,7 @@ export const defaultLanding: LandingDocument = {
     description:
       'Your Civic Card brings every level of your government together. Each official has a Civic Card of their own.',
     placeholder: 'Enter your address or ZIP code',
-    hint: 'Example: 123 Main St, Anytown, USA or 12345',
+    hint: '',
     button: 'Find My Civic Card',
   },
   trust: {
@@ -579,10 +579,10 @@ export const defaultLanding: LandingDocument = {
     description: 'Questions about the site, a record, or billing come to the CivicLink inbox.',
   },
   mobile: {
-    eyebrow: 'iOS & Android',
+    eyebrow: 'Installable web app',
     title: 'Your Community. In Your Pocket.',
     body: 'Your representatives, government resources, local events and important updates — wherever life takes you.',
-    note: 'The CivicLink apps are coming soon.',
+    note: 'Works on iPhone, Android and desktop. No app store needed, and zero commercial ads.',
   },
   install: {
     eyebrow: 'Use it like an app',
