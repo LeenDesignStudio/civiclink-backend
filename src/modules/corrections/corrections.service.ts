@@ -42,6 +42,8 @@ export interface CorrectionsDeps {
   clock: Clock;
   queue?: CorrectionQueue;
   activity?: ActivityRecorder;
+  /** Queues geocoding for office addresses still without a map point. Best effort. */
+  geocodeAddresses?: () => Promise<void>;
 }
 
 export class CorrectionsService {
@@ -292,6 +294,10 @@ export class CorrectionsService {
       },
       { isolation: 'Serializable' },
     );
+    if (entityType === 'OFFICE' && correction.field === 'OFFICE_ADDRESS' && this.deps.geocodeAddresses) {
+      // The street changed, so its old map point was cleared. Never fails the apply.
+      await this.deps.geocodeAddresses().catch(() => undefined);
+    }
     if (parsed.notifyFollowers && this.deps.queue) {
       await this.deps.queue.enqueue('notify.fanout', {
         type: 'RECORD_UPDATE',

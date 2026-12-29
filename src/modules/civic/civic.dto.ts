@@ -60,6 +60,9 @@ export interface OfficeAddressDto {
   zip: string;
   phone: string | null;
   hours: string | null;
+  /** Map point for the address; null until geocoded or when geocoding found no match. */
+  lat: number | null;
+  lng: number | null;
 }
 
 export interface OfficialPositionDto {

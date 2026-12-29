@@ -33,6 +33,9 @@ import { OutboundMail } from './jobs/outbound-mail.js';
 import { recordActivity } from './modules/admin-read/activity.js';
 import { AdminReadRepo } from './modules/admin-read/admin-read.repo.js';
 import { AdminReadService } from './modules/admin-read/admin-read.service.js';
+import { createGoogleGeocoder } from './modules/lookup/clients/geocoder.js';
+import { OfficeGeocodingRepo } from './modules/office-geocoding/office-geocoding.repo.js';
+import { OfficeGeocodingService } from './modules/office-geocoding/office-geocoding.service.js';
 
 export function isWorkerMain(metaUrl: string, argv1: string | undefined): boolean {
   if (!argv1) return false;
@@ -125,6 +128,8 @@ export async function startWorker(): Promise<{ stop: () => Promise<void> }> {
     residents: new ResidentsRepo(prisma),
     admins: new AdminAuthRepo(prisma),
   });
+  // About 10 geocoding requests a second, well under Google's per-second limit.
+  const geocodePacer = createRequestPacer(100);
   const services: WorkerServices = {
     notifications,
     pipeline,
@@ -135,6 +140,12 @@ export async function startWorker(): Promise<{ stop: () => Promise<void> }> {
     sendAccountDeletion: (ctx, id) => mail.sendAccountDeletion(ctx, id),
     sendAdminPasswordLink: (ctx, input) => mail.sendAdminPasswordLink(ctx, input),
     adminRead,
+    officeGeocoding: new OfficeGeocodingService({
+      store: new OfficeGeocodingRepo(prisma),
+      geocoder: createGoogleGeocoder(() => env.GOOGLE_MAPS_API_KEY),
+      clock: systemClock,
+      pace: () => geocodePacer.wait(),
+    }),
   };
   await registerHandlers(boss, services);
   await registerSchedules(boss);

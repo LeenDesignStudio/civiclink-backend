@@ -46,6 +46,27 @@ export function mdManualMembers(html: string): MdManualMember[] {
   return [];
 }
 
+const MD_ADDRESS = /^[^<>]{0,80}\d+[^<>]*,\s*[A-Za-z][A-Za-z .'-]{1,40},\s*MD\s+\d{5}(?:-\d{4})?$/;
+
+/**
+ * The governing body's office address: the first line after its member list that reads as a
+ * Maryland street address, such as "City Hall, 111 Maryland Ave., Rockville, MD 20850". Lines
+ * further down belong to the municipality's boards and commissions, which the page indents
+ * (<ul><ul>), so the search stops there. Null when the page gives none.
+ */
+export function mdManualAddress(html: string): string | null {
+  const blocks = html.split(/<ul[^>]*>/i);
+  const at = blocks.findIndex((block, index) => index > 0 && BODY_HEADING.test(plain(block.split(/<br\s*\/?>/i)[0] ?? '')));
+  if (at < 0) return null;
+  const after = html.slice(html.indexOf(blocks[at] ?? '') + (blocks[at] ?? '').length);
+  const section = after.split(/<ul[^>]*>\s*<ul/i)[0] ?? '';
+  for (const raw of section.split(/<br\s*\/?>|<\/?p[^>]*>|\n/i)) {
+    const line = plain(raw);
+    if (MD_ADDRESS.test(line)) return line.slice(0, 200);
+  }
+  return null;
+}
+
 function plain(value: string): string {
   return value
     .replace(/<[^>]+>/g, '')

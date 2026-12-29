@@ -97,6 +97,8 @@ const AdminAddress = builder.objectRef<OfficeAddressDto>('AdminOfficeAddress').i
     zip: t.exposeString('zip'),
     phone: t.exposeString('phone', { nullable: true }),
     hours: t.exposeString('hours', { nullable: true }),
+    lat: t.exposeFloat('lat', { nullable: true, description: 'Read only. Set by geocoding after the address is saved.' }),
+    lng: t.exposeFloat('lng', { nullable: true, description: 'Read only. Null whenever lat is null.' }),
   }),
 });
 

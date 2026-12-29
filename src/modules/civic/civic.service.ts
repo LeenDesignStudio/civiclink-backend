@@ -143,6 +143,8 @@ export interface CivicServiceDeps {
   clock: Clock;
   audit?: AuditRecorder;
   enqueue?: (job: string, payload: Record<string, unknown>, singletonKey?: string) => Promise<void>;
+  /** Queues geocoding for office addresses still without a map point. Best effort. */
+  geocodeAddresses?: () => Promise<void>;
 }
 
 export function computeFreshness(
@@ -396,6 +398,7 @@ export class CivicService {
   private readonly clock: Clock;
   private readonly auditLog: AuditRecorder;
   private readonly enqueue?: (job: string, payload: Record<string, unknown>, singletonKey?: string) => Promise<void>;
+  private readonly geocodeAddresses?: () => Promise<void>;
 
   private countsCache: { at: number; value: GovernmentCounts } | null = null;
 
@@ -407,6 +410,7 @@ export class CivicService {
     this.clock = deps.clock;
     this.auditLog = deps.audit ?? noopAudit;
     if (deps.enqueue) this.enqueue = deps.enqueue;
+    if (deps.geocodeAddresses) this.geocodeAddresses = deps.geocodeAddresses;
   }
 
   /** `admin.civic:retire` covers offices, officials, and services. Jurisdiction retire is Super Admin only. */
@@ -808,7 +812,7 @@ export class CivicService {
   async upsertOffice(ctx: ServiceContext, input: unknown): Promise<AdminOfficeRecord> {
     ctx.authz.require('admin.civic:write');
     const parsed = parseUpsertOffice(input);
-    return this.repo.transaction(async (store, tx) => {
+    const saved = await this.repo.transaction(async (store, tx) => {
       if (!(await store.sourceExists(parsed.sourceId))) throw new NotFoundError();
       if (!(await store.findJurisdiction(parsed.jurisdictionId))) throw new NotFoundError();
       if (await store.officeNameTaken(parsed.jurisdictionId, parsed.name, parsed.id)) throw new ConflictError();
@@ -836,6 +840,19 @@ export class CivicService {
       await this.finishCorrection(store, tx, ctx, parsed.correctionId, 'OFFICE', office.id);
       return office;
     }, 'ReadCommitted');
+    // After commit: a new or moved address gets its map point from the geocoding job.
+    if (saved.addresses.some((address) => address.lat === null)) await this.queueGeocoding();
+    return saved;
+  }
+
+  /** Never fails the save: the 10-minute geocoding sweep picks up anything this misses. */
+  private async queueGeocoding(): Promise<void> {
+    if (!this.geocodeAddresses) return;
+    try {
+      await this.geocodeAddresses();
+    } catch {
+      // Left for the scheduled run.
+    }
   }
 
   retireOffice(ctx: ServiceContext, input: unknown): Promise<{ id: string; status: 'RETIRED' }> {

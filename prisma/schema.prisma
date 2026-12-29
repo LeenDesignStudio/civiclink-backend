@@ -926,6 +926,12 @@ model OfficeAddress {
   zip       String   @db.VarChar(10)
   phone     String?  @db.VarChar(20)
   hours     String?  @db.VarChar(200)
+  /// Map point from geocoding street, city, state and zip. Null until geocoded, or when no match.
+  /// A trigger clears lat, lng and geocodedAt whenever street, city, state or zip change.
+  lat        Float?    @db.DoublePrecision
+  lng        Float?    @db.DoublePrecision
+  /// When geocoding last ran for this address (also on no match). Null means waiting to be geocoded.
+  geocodedAt DateTime? @map("geocoded_at") @db.Timestamptz(3)
   sortOrder Int      @default(0) @map("sort_order")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)

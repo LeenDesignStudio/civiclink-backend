@@ -440,6 +440,12 @@ type AdminOfficeAddress {
   hours: String
   id: ID
   label: String
+
+  """Read only. Set by geocoding after the address is saved."""
+  lat: Float
+
+  """Read only. Null whenever lat is null."""
+  lng: Float
   phone: String
   state: String
   street: String
@@ -2416,6 +2422,14 @@ type OfficeAddress {
   hours: String
   id: ID
   label: String
+
+  """
+  Latitude of the address for a map pin. Null until geocoded, or when the address could not be placed.
+  """
+  lat: Float
+
+  """Longitude of the address for a map pin. Null whenever lat is null."""
+  lng: Float
   phone: String
   state: String
   street: String

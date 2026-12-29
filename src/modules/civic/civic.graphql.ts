@@ -162,6 +162,14 @@ const AddressType = builder.objectRef<OfficeAddressDto>('OfficeAddress').impleme
     zip: t.exposeString('zip'),
     phone: t.exposeString('phone', { nullable: true }),
     hours: t.exposeString('hours', { nullable: true }),
+    lat: t.exposeFloat('lat', {
+      nullable: true,
+      description: 'Latitude of the address for a map pin. Null until geocoded, or when the address could not be placed.',
+    }),
+    lng: t.exposeFloat('lng', {
+      nullable: true,
+      description: 'Longitude of the address for a map pin. Null whenever lat is null.',
+    }),
   }),
 });
 

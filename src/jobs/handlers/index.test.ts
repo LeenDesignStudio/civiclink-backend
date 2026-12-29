@@ -80,3 +80,37 @@ describe('notify.fanout job', () => {
     ]);
   });
 });
+
+describe('offices.geocode job', () => {
+  it('runs one geocoding batch as the System principal and is scheduled every 10 minutes', async () => {
+    const handlers = new Map<string, (jobs: BossJob[]) => Promise<void>>();
+    const boss: Boss = {
+      start: () => Promise.resolve(),
+      stop: () => Promise.resolve(),
+      createQueue: () => Promise.resolve(),
+      work: (name, handler) => {
+        handlers.set(name, handler);
+        return Promise.resolve(name);
+      },
+      send: () => Promise.resolve(null),
+      schedule: () => Promise.resolve(),
+      fail: () => Promise.resolve(),
+      on: () => undefined,
+    };
+    const principals: string[] = [];
+    const services = {
+      officeGeocoding: {
+        geocodePending: (ctx: ServiceContext) => {
+          principals.push(ctx.principal.kind);
+          ctx.authz.require('system.pipeline:run');
+          return Promise.resolve({ checked: 0, located: 0, reused: 0, unmatched: 0, deferred: 0, requests: 0 });
+        },
+      },
+    } as unknown as WorkerServices;
+    await registerHandlers(boss, services);
+    await handlers.get(QUEUES.officeGeocode)?.([{ id: '1', data: {} }]);
+    expect(principals).toEqual(['system']);
+    const { SCHEDULES } = await import('../schedules.js');
+    expect(SCHEDULES).toContainEqual({ queue: QUEUES.officeGeocode, cron: '*/10 * * * *' });
+  });
+});

@@ -131,6 +131,18 @@ function headerRetryAfter(header: string | null, now: Date): number | undefined 
   return Math.max(0, when - now.getTime());
 }
 
+/** A GoogleGeocoder on the global fetch, as the API, the worker and scripts use it. */
+export function createGoogleGeocoder(apiKey: string | (() => string), options: Partial<GoogleGeocoderDeps> = {}): GoogleGeocoder {
+  return new GoogleGeocoder({
+    ...options,
+    apiKey,
+    fetch: async (url, init) => {
+      const response = await fetch(url, init);
+      return { ok: response.ok, status: response.status, json: () => response.json(), headers: response.headers };
+    },
+  });
+}
+
 export class GoogleGeocoder implements Geocoder {
   private readonly clock: Clock;
   private readonly random: RandomSource;

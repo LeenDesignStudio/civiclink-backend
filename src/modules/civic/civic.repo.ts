@@ -43,6 +43,7 @@ import type {
   UpsertServiceCategoryInput,
   UpsertServiceInput,
 } from './civic.inputs.js';
+import { addressKey } from '../office-geocoding/address-key.js';
 
 export type AdminSort = 'NEWEST' | 'NAME';
 
@@ -426,6 +427,8 @@ const officeBaseSelect = {
       zip: true,
       phone: true,
       hours: true,
+      lat: true,
+      lng: true,
     },
   },
 };
@@ -459,6 +462,8 @@ function mapAddress(row: {
   zip: string;
   phone: string | null;
   hours: string | null;
+  lat: number | null;
+  lng: number | null;
 }): OfficeAddressDto {
   return {
     id: row.id,
@@ -469,6 +474,8 @@ function mapAddress(row: {
     zip: row.zip,
     phone: row.phone,
     hours: row.hours,
+    lat: row.lat,
+    lng: row.lng,
   };
 }
 
@@ -1340,7 +1347,7 @@ export class CivicRepo implements CivicStore {
           source: { select: { freshnessDays: true } },
           addresses: {
             orderBy: { sortOrder: 'asc' },
-            select: { id: true, label: true, street: true, city: true, state: true, zip: true, phone: true, hours: true },
+            select: { id: true, label: true, street: true, city: true, state: true, zip: true, phone: true, hours: true, lat: true, lng: true },
           },
           _count: { select: { follows: true } },
           branch: true,
@@ -1587,6 +1594,8 @@ export class CivicRepo implements CivicStore {
             zip: true,
             phone: true,
             hours: true,
+            lat: true,
+            lng: true,
           },
         },
         _count: { select: { follows: true } },
@@ -2231,20 +2240,31 @@ export class CivicRepo implements CivicStore {
   }
 
   private async writeAddresses(officeId: string, addresses: OfficeAddressInput[]): Promise<void> {
+    // The list is replaced as a whole. An address whose street, city, state and zip are unchanged
+    // keeps its map point, so saving an office does not send every address back to geocoding.
+    const previous = await this.db.officeAddress.findMany({
+      where: { officeId, geocodedAt: { not: null } },
+      select: { street: true, city: true, state: true, zip: true, lat: true, lng: true, geocodedAt: true },
+    });
+    const located = new Map(previous.map((row) => [addressKey(row), row]));
     await this.db.officeAddress.deleteMany({ where: { officeId } });
     if (addresses.length === 0) return;
     await this.db.officeAddress.createMany({
-      data: addresses.map((address, index) => ({
-        officeId,
-        label: address.label,
-        street: address.street,
-        city: address.city,
-        state: address.state,
-        zip: address.zip,
-        sortOrder: index,
-        phone: address.phone,
-        hours: address.hours,
-      })),
+      data: addresses.map((address, index) => {
+        const kept = located.get(addressKey(address));
+        return {
+          officeId,
+          label: address.label,
+          street: address.street,
+          city: address.city,
+          state: address.state,
+          zip: address.zip,
+          sortOrder: index,
+          phone: address.phone,
+          hours: address.hours,
+          ...(kept ? { lat: kept.lat, lng: kept.lng, geocodedAt: kept.geocodedAt } : {}),
+        };
+      }),
     });
   }
 

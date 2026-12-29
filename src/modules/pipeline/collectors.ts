@@ -39,7 +39,7 @@ import {
 } from './openstates-yaml.js';
 import { executivesCollector } from './executives.js';
 import { legislatorPhotos } from './legislature-photos.js';
-import { mdManualMembers } from './md-manual.js';
+import { mdManualAddress, mdManualMembers } from './md-manual.js';
 import { matchPagePhotos, type CaptionedPhoto } from './page-photos.js';
 import { chamberKind, seatFields, splitSharedSeats } from './seats.js';
 import { historyJson, type HistoryTerm } from './term-years.js';
@@ -764,7 +764,7 @@ const photoPages = new WeakMap<RawSnapshot, CaptionedPhoto[]>();
  * Raise this when page reading changes what a page yields (a new field, a new order), so every page
  * source is read again once on its next run instead of being skipped as unchanged.
  */
-const PAGE_READER_VERSION = 2;
+const PAGE_READER_VERSION = 3; // 3: Maryland Manual pages give the body's office address.
 
 /**
  * The portraits on the source's photo page. Best effort: a photo page that is not allowed, blocked
@@ -805,6 +805,8 @@ function mdManualRecords(
   photos: CaptionedPhoto[],
 ): NormalisedRecord[] {
   const members = mdManualMembers(html);
+  // The body meets and keeps its office at one address (City Hall); every member's seat gets it.
+  const address = mdManualAddress(html);
   const portraits = matchPagePhotos(
     members.map((member) => member.fullName),
     photos,
@@ -822,7 +824,7 @@ function mdManualRecords(
         title: member.officeName,
         phone: null,
         email: null,
-        address: null,
+        address,
         ...(portraits.get(member.fullName) ? { photoUrl: portraits.get(member.fullName) } : {}),
         // The head of the body (Mayor, President) above the members, who keep their seat order.
         displayOrder: member.member ? 10 : 1,

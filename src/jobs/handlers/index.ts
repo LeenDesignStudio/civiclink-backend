@@ -7,6 +7,8 @@ import { QUEUE_OPTIONS, QUEUES, type QueueName } from '../queues.js';
 import type { RetentionService } from '../retention.js';
 import type { NotificationsService } from '../../modules/notifications/notifications.service.js';
 import type { PipelineService } from '../../modules/pipeline/pipeline.service.js';
+import type { OfficeGeocodingService } from '../../modules/office-geocoding/office-geocoding.service.js';
+import { logger } from '../../lib/logger.js';
 
 export interface WorkerServices {
   notifications: Pick<NotificationsService, 'fanout' | 'recordUpdate' | 'deliverEmail' | 'deliverPush' | 'finalizeAlert'>;
@@ -21,6 +23,7 @@ export interface WorkerServices {
     input: { adminUserId: string; purpose: 'INVITE' | 'RESET'; url: string },
   ) => Promise<void>;
   adminRead: { purge(ctx: ServiceContext): Promise<{ deleted: number }> };
+  officeGeocoding?: Pick<OfficeGeocodingService, 'geocodePending'>;
 }
 
 export function isPermanent(err: unknown): boolean {
@@ -37,6 +40,7 @@ const JOB_PERMISSION: Record<QueueName, Permission> = {
   [QUEUES.sourceRun]: 'system.pipeline:run',
   [QUEUES.locationsReresolve]: 'system.locations:reresolve',
   [QUEUES.linkCheck]: 'system.locations:reresolve',
+  [QUEUES.officeGeocode]: 'system.pipeline:run',
   [QUEUES.retentionLookups]: 'system.retention:run',
   [QUEUES.retentionSessions]: 'system.retention:run',
   [QUEUES.retentionStripeEvents]: 'system.retention:run',
@@ -90,6 +94,13 @@ export async function registerHandlers(boss: Boss, services: WorkerServices): Pr
   await work(boss, QUEUES.linkCheck, () =>
     services.pipeline.linkCheck(jobContext('services.linkcheck', QUEUES.linkCheck)),
   );
+  await work(boss, QUEUES.officeGeocode, async () => {
+    const ctx = jobContext('offices.geocode', QUEUES.officeGeocode);
+    if (!services.officeGeocoding) return;
+    const result = await services.officeGeocoding.geocodePending(ctx);
+    // Counts only: addresses are never logged.
+    if (result.checked > 0) logger.info({ job: QUEUES.officeGeocode, ...result }, 'office addresses geocoded');
+  });
   await work(boss, QUEUES.accountsPurge, () =>
     services.retention.purge(jobContext('accounts.purge', QUEUES.accountsPurge)),
   );

@@ -33,7 +33,7 @@ import { LookupService } from '../modules/lookup/lookup.service.js';
 import { DistrictsRepo } from '../modules/districts/districts.repo.js';
 import { DistrictsService } from '../modules/districts/districts.service.js';
 import { parseLevelDetail } from '../modules/lookup/lookup.dto.js';
-import { GoogleGeocoder } from '../modules/lookup/clients/geocoder.js';
+import { createGoogleGeocoder } from '../modules/lookup/clients/geocoder.js';
 import { GooglePlacesSuggester } from '../modules/lookup/clients/places.js';
 import { PostHogAnalytics } from '../modules/analytics/analytics.js';
 import { NotificationsRepo } from '../modules/notifications/notifications.repo.js';
@@ -168,6 +168,7 @@ export function buildContainer(): AppContainer {
         payload,
         singletonKey ?? (typeof payload.entityId === 'string' ? payload.entityId : undefined),
       ),
+    geocodeAddresses: () => jobs.send(QUEUES.officeGeocode, {}, QUEUES.officeGeocode),
   });
   const analytics = new PostHogAnalytics({
     fetchFn: fetch,
@@ -179,18 +180,7 @@ export function buildContainer(): AppContainer {
   const lookup = new LookupService({
     repo: new LookupRepo(prisma),
     spatial: new SpatialRepo(prisma),
-    geocoder: new GoogleGeocoder({
-      apiKey: () => env.GOOGLE_MAPS_API_KEY,
-      fetch: async (url, init) => {
-        const response = await fetch(url, init);
-        return {
-          ok: response.ok,
-          status: response.status,
-          json: () => response.json(),
-          headers: response.headers,
-        };
-      },
-    }),
+    geocoder: createGoogleGeocoder(() => env.GOOGLE_MAPS_API_KEY),
     suggester: new GooglePlacesSuggester({
       apiKey: () => env.GOOGLE_MAPS_API_KEY,
       fetch: async (url, init) => {
@@ -332,6 +322,7 @@ export function buildContainer(): AppContainer {
     queue: {
       enqueue: (name, payload) => jobs.send(name, payload, `${payload.entityId}:${payload.ref}`),
     },
+    geocodeAddresses: () => jobs.send(QUEUES.officeGeocode, {}, QUEUES.officeGeocode),
   });
   const billingProvider = StripeBillingProvider.fromApiKey(env.STRIPE_SECRET_KEY);
   const billing = new BillingService({
