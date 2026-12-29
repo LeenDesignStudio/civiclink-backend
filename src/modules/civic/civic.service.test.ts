@@ -560,7 +560,7 @@ describe('CivicService public reads', () => {
     const result = await service.setOfficeTerm(editorCtx, input);
     expect(result.term.id).toBe(term.id);
     expect(result.office.name).toBe('Mayor');
-    expect(jobs).toEqual([{ name: 'notify.fanout', key: officeId }]);
+    expect(jobs).toEqual([{ name: 'notify.fanout', key: `${officeId}:${NOW.getTime().toString(36)}` }]);
     expect(committed).toBe(true);
 
     committed = false;

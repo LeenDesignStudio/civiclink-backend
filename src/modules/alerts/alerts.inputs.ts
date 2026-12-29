@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NOTIFICATION_PRIORITIES, NOTIFICATION_TOPICS } from '../notifications/notifications.inputs.js';
 
 const httpsUrl = z
   .url()
@@ -13,6 +14,9 @@ export const saveAlertSchema = z
     title: z.string().trim().min(5).max(80),
     body: z.string().trim().min(10).max(500),
     link: httpsUrl.optional(),
+    sourceUrl: httpsUrl.optional(),
+    topic: z.enum(NOTIFICATION_TOPICS).optional(),
+    priority: z.enum(NOTIFICATION_PRIORITIES).optional(),
     channels: z.array(z.enum(['IN_APP', 'EMAIL', 'PUSH'])).min(1).max(3),
   })
   .strict()

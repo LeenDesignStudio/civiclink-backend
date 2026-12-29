@@ -16,6 +16,7 @@ export const RATE_CLASSES = [
   'alert_send',
   'test_notification',
   'map_point',
+  'data_export',
 ] as const;
 
 export type RateClass = (typeof RATE_CLASSES)[number];
@@ -41,6 +42,8 @@ const WINDOWS: Record<RateClass, { points: number; duration: number }> = {
   test_notification: { points: 3, duration: 3600 },
   // Clicking the map to pick a district: one read per click, no geocoder cost.
   map_point: { points: 120, duration: 600 },
+  // Each export reads every resident table for one account.
+  data_export: { points: 5, duration: 3600 },
 };
 
 /** Auth uses env overrides. Development defaults are looser than test, staging, and production. */
@@ -82,6 +85,10 @@ export const OPERATION_RATES: Record<string, RateClass> = {
   updateNotificationPreference: 'mutation',
   updateCommunityAlertPreferences: 'mutation',
   updateCardSharingSettings: 'mutation',
+  updatePrivacySettings: 'mutation',
+  saveService: 'mutation',
+  unsaveService: 'mutation',
+  requestMyDataExport: 'data_export',
   registerPushSubscription: 'mutation',
   removePushSubscription: 'mutation',
   sendTestNotification: 'test_notification',

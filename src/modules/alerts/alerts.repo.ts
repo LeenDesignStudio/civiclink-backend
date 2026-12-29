@@ -1,5 +1,5 @@
 import { Prisma } from '../../generated/prisma/client.js';
-import type { NotificationChannel } from '../../generated/prisma/enums.js';
+import type { NotificationChannel, NotificationPriority, NotificationTopic } from '../../generated/prisma/enums.js';
 import { dbCall, prisma, type Db } from '../../db/prisma.js';
 import type { AlertDto, ChannelStats } from './alerts.dto.js';
 import type { AlertListQuery, AlertPatch, AlertsRepo as AlertsStore, NewAlert } from './alerts.ports.js';
@@ -14,6 +14,9 @@ function toAlert(row: {
   title: string;
   body: string;
   link: string | null;
+  sourceUrl: string | null;
+  topic: NotificationTopic | null;
+  priority: NotificationPriority;
   channels: NotificationChannel[];
   status: AlertDto['status'];
   createdBy: string;
@@ -63,6 +66,9 @@ export class AlertsRepo implements AlertsStore {
           title: row.title,
           body: row.body,
           link: row.link,
+          sourceUrl: row.sourceUrl,
+          topic: row.topic,
+          priority: row.priority,
           channels: row.channels,
           createdBy: row.createdBy,
           createdAt: row.createdAt,
@@ -82,6 +88,9 @@ export class AlertsRepo implements AlertsStore {
           title: patch.title,
           body: patch.body,
           link: patch.link,
+          sourceUrl: patch.sourceUrl,
+          topic: patch.topic,
+          priority: patch.priority,
           channels: patch.channels,
         },
       }),

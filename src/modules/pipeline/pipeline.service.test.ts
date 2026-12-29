@@ -405,7 +405,7 @@ describe('PipelineService', () => {
     expect(store.civic[0]?.fields.phone).toBe('111');
     expect(
       store.pending.some(
-        (row) => row.field === 'directory' && row.newValue?.includes('Ada Mayor') && row.newValue.includes('222'),
+        (row) => row.field === 'directory' && row.newValue.includes('Ada Mayor') && row.newValue.includes('222'),
       ),
     ).toBe(true);
     expect(store.upserts).toBe(0);

@@ -50,7 +50,7 @@ async function loadExport(client: PrismaClient, state: string | undefined, pilot
     include: { source: { select: { name: true } } },
     orderBy: [{ displayId: 'asc' }],
   });
-  const flags = await client.$queryRaw<Array<{ id: string; has_boundary: boolean }>>`
+  const flags = await client.$queryRaw<Array<{ id: string; has_boundary: boolean | null }>>`
     SELECT id::text AS id, (boundary IS NOT NULL AND NOT ST_IsEmpty(boundary)) AS has_boundary
     FROM jurisdictions
   `;

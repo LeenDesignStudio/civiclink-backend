@@ -9,7 +9,7 @@ import type { NotificationsService } from '../../modules/notifications/notificat
 import type { PipelineService } from '../../modules/pipeline/pipeline.service.js';
 
 export interface WorkerServices {
-  notifications: Pick<NotificationsService, 'fanout' | 'deliverEmail' | 'deliverPush' | 'finalizeAlert'>;
+  notifications: Pick<NotificationsService, 'fanout' | 'recordUpdate' | 'deliverEmail' | 'deliverPush' | 'finalizeAlert'>;
   pipeline: Pick<PipelineService, 'runSource' | 'locationsReresolve' | 'linkCheck'>;
   retention: Pick<RetentionService, 'purge' | 'lookups' | 'sessions' | 'stripeEvents'>;
   billingSync?: (ctx: ServiceContext) => Promise<void>;
@@ -60,6 +60,11 @@ export async function registerHandlers(boss: Boss, services: WorkerServices): Pr
   await work(boss, QUEUES.notifyFanout, async (data) => {
     const ctx = jobContext('notify.fanout', QUEUES.notifyFanout);
     const record = objectOf(data);
+    // Record updates carry only the record; the notifications service writes the notice.
+    if ('entityType' in record) {
+      await services.notifications.recordUpdate(ctx, record);
+      return;
+    }
     const { alertId, recipientCount, ...fanout } = record;
     const result = await services.notifications.fanout(ctx, fanout);
     if (typeof alertId === 'string') {

@@ -1,5 +1,10 @@
 import type { Tx } from '../../auth/tx.js';
-import type { AlertStatus, NotificationChannel } from '../../generated/prisma/enums.js';
+import type {
+  AlertStatus,
+  NotificationChannel,
+  NotificationPriority,
+  NotificationTopic,
+} from '../../generated/prisma/enums.js';
 import type { AlertDto, AlertTiles, ChannelStats, FailureReason } from './alerts.dto.js';
 
 export interface AlertListQuery {
@@ -21,6 +26,9 @@ export interface NewAlert {
   title: string;
   body: string;
   link: string | null;
+  sourceUrl: string | null;
+  topic: NotificationTopic | null;
+  priority: NotificationPriority;
   channels: NotificationChannel[];
   createdBy: string;
   createdAt: Date;
@@ -32,6 +40,9 @@ export interface AlertPatch {
   title: string;
   body: string;
   link: string | null;
+  sourceUrl: string | null;
+  topic: NotificationTopic | null;
+  priority: NotificationPriority;
   channels: NotificationChannel[];
 }
 

@@ -769,14 +769,21 @@ type Alert {
   id: ID
   link: String
   message: String
+  priority: NotificationPriority
   recipientCount: Int
   sentAt: DateTime
   sentBy: ID
   sentByName: String
+
+  """
+  The official source the alert is based on. Residents see it as the notice sourceUrl.
+  """
+  sourceUrl: String
   status: AlertStatus
   targetOfficeId: ID
   targetOfficialId: ID
   title: String
+  topic: NotificationTopic
 }
 
 type AlertChannelDelivery {
@@ -1634,6 +1641,9 @@ type FollowHolder {
   displayName: String
   fullName: String
   id: ID
+
+  """The current holder's portrait from the public source, or null."""
+  photoUrl: URL
 }
 
 input FollowInput {
@@ -2042,6 +2052,9 @@ type Me {
   Profile photo, a path on this API (/media/profile-photos/{key}). Upload with POST /profile-photo, remove with DELETE /profile-photo.
   """
   photoUrl: String
+
+  """Privacy choices. Change them with updatePrivacySettings."""
+  privacy: PrivacySettings
   provider: String
   state: String
   status: String
@@ -2107,6 +2120,11 @@ type Mutation {
   registerPushSubscription(input: RegisterPushSubscriptionInput!): RegisterPushSubscriptionPayload
   removePushSubscription(input: RemovePushSubscriptionInput!): RemovePushSubscriptionPayload
   requestAccountDeletion(input: RequestAccountDeletionInput!): RequestAccountDeletionPayload
+
+  """
+  A download link for everything CivicLink keeps about the resident, as JSON: profile, privacy and sharing choices, saved places, follows, saved services, notifications, preferences, corrections, subscriptions and deletion requests.
+  """
+  requestMyDataExport: RequestMyDataExportPayload
   resendInvite(input: AdminUserIdInput!): AdminUserPayload
   restoreAccount: MePayload
   restoreJurisdiction(id: ID!, retireActiveOffices: Boolean): RecordStatusPayload
@@ -2121,6 +2139,14 @@ type Mutation {
   saveAlertDraft(input: SaveAlertDraftInput!): AlertPayload
   saveLandingPage(document: Json!): Json
   saveLocation(input: SaveLocationInput!): SaveLocationPayload
+
+  """Save a service to the account. Idempotent; at most 100 saved services."""
+  saveService(
+    input: SavedServiceInput
+
+    """Give this or input."""
+    serviceId: UUID
+  ): SaveServicePayload
   sendAlert(input: SendAlertInput!): AlertPayload
   sendPasswordReset(input: AdminUserIdInput!): AdminPasswordResetPayload
   sendTestAlert(input: AlertIdInput!): SendTestAlertPayload
@@ -2149,6 +2175,14 @@ type Mutation {
     """Give this or input."""
     institutionId: UUID
   ): InstitutionUnfollowPayload
+
+  """Remove a saved service. Idempotent."""
+  unsaveService(
+    input: SavedServiceInput
+
+    """Give this or input."""
+    serviceId: UUID
+  ): UnsaveServicePayload
   updateAdminRole(input: UpdateAdminRoleInput!): AdminUserPayload
   updateAdminUser(input: UpdateAdminUserInput!): AdminUserPayload
 
@@ -2160,6 +2194,9 @@ type Mutation {
   updateIntegrationSettings(settings: [IntegrationSettingInput!]!): [IntegrationSetting!]
   updateMyProfile(input: UpdateMyProfileInput!): AdminUserPayload
   updateNotificationPreference(input: UpdateNotificationPreferenceInput!): UpdateNotificationPreferencePayload
+
+  """Changes privacy choices. Fields left out keep their value."""
+  updatePrivacySettings(input: UpdatePrivacySettingsInput!): UpdatePrivacySettingsPayload
   updateProfile(input: UpdateProfileInput!): MePayload
   updateSavedLocation(input: UpdateSavedLocationInput!): SaveLocationPayload
   upsertJurisdiction(input: UpsertJurisdictionInput!): AdminJurisdiction
@@ -2195,9 +2232,25 @@ type Notification {
   body: String
   createdAt: DateTime
   id: ID
+
+  """
+  The jurisdiction the notice is about: given by the sender, else the target office's.
+  """
+  jurisdictionId: ID
   link: String
+  priority: NotificationPriority
   readAt: DateTime
+
+  """
+  The official source behind the notice (https). Null for CivicLink notices with no outside source.
+  """
+  sourceUrl: URL
   title: String
+
+  """
+  Display label. Null when the notice has none (for example a test notice).
+  """
+  topic: NotificationTopic
   type: NotificationType
 }
 
@@ -2217,6 +2270,18 @@ type NotificationConnection {
   pageInfo: PageInfo
 }
 
+"""Summary tiles on the Notices page. Deleted notices are not counted."""
+type NotificationCounts {
+  """Notices the resident has read."""
+  reviewed: Int
+
+  """Notices with an official source link (sourceUrl)."""
+  sourceBased: Int
+
+  """Not read yet."""
+  unread: Int
+}
+
 type NotificationEdge {
   cursor: String
   node: Notification
@@ -2233,6 +2298,27 @@ type NotificationPreference {
   category: NotificationCategory
   channel: NotificationChannel
   enabled: Boolean
+}
+
+"""
+INFO: for your information. ADVISORY: worth knowing soon. ACTION: asks you to do something.
+"""
+enum NotificationPriority {
+  ACTION
+  ADVISORY
+  INFO
+}
+
+"""
+Display label for a notice (Notices page). Not the same as NotificationCategory, which sets notification preferences.
+"""
+enum NotificationTopic {
+  COMMUNITY
+  DATA_QUALITY
+  EDUCATION
+  GOVERNMENT
+  SAFETY
+  TRANSPORTATION
 }
 
 enum NotificationType {
@@ -2575,6 +2661,14 @@ type PortalSessionPayload {
   url: String
 }
 
+"""Privacy choices for the resident's own pages."""
+type PrivacySettings {
+  """
+  Whether the owner's own Civic Card shows their street address. Default on. A shared card never shows the street address, whatever this says.
+  """
+  showAddressOnCard: Boolean
+}
+
 type Query {
   """
   Up to five US places or addresses matching what the user has typed (3 characters or more).
@@ -2665,6 +2759,12 @@ type Query {
   me: Me
   myAdminProfile: AdminMe
   myCorrections(after: String, first: Int): MyCorrectionConnection
+
+  """
+  Services the resident saved, newest first (at most 100). Retired services are left out.
+  """
+  mySavedServices: [Service!]
+  notificationCounts: NotificationCounts
   notificationPreferences: [NotificationPreference!]
   notifications(after: String, filter: NotificationFilter, first: Int): NotificationConnection
   office(lookupToken: String, slug: String!): Office
@@ -2672,6 +2772,9 @@ type Query {
   pendingSourceChanges(decision: ChangeDecision, first: Int, sourceId: UUID): [PendingSourceChange!]
   plans: [Plan!]
   previewAlert(id: UUID!): AlertPreview
+
+  """The same as me.privacy."""
+  privacySettings: PrivacySettings
   resolveLocation(input: ResolveLocationInput!): ResolveLocationResult
   reverseGeocode(lat: Float!, lng: Float!): ReverseGeocodeResult
   savedLocations: [SavedLocation!]
@@ -2739,6 +2842,17 @@ type RequestAccountDeletionPayload {
   status: String
 }
 
+type RequestMyDataExportPayload {
+  """
+  A path on this API (/me/data-export?token=...). Open it with the resident cookies, for example as a plain link. Works for 10 minutes and only for the same resident.
+  """
+  downloadUrl: String
+  expiresAt: DateTime
+
+  """civiclink-data-YYYY-MM-DD.json"""
+  fileName: String
+}
+
 enum ResidentAccountStatus {
   ACTIVE
   PENDING_DELETION
@@ -2780,9 +2894,18 @@ input SaveAlertDraftInput {
   channels: [AlertDraftChannel!]!
   id: UUID
   link: String
+
+  """Default ADVISORY."""
+  priority: NotificationPriority
+
+  """Official source link (https)."""
+  sourceUrl: String
   targetOfficeId: UUID
   targetOfficialId: UUID
   title: String!
+
+  """Label for the notice."""
+  topic: NotificationTopic
 }
 
 input SaveLocationInput {
@@ -2794,6 +2917,10 @@ input SaveLocationInput {
 
 type SaveLocationPayload {
   savedLocation: SavedLocation
+}
+
+type SaveServicePayload {
+  service: Service
 }
 
 type SavedLocation {
@@ -2813,6 +2940,10 @@ type SavedLocation {
 
 input SavedLocationIdInput {
   id: UUID!
+}
+
+input SavedServiceInput {
+  serviceId: UUID!
 }
 
 enum SelectionMethod {
@@ -3079,6 +3210,10 @@ type UnfollowPayload {
   officeId: ID
 }
 
+type UnsaveServicePayload {
+  serviceId: ID
+}
+
 input UpdateAdminRoleInput {
   adminId: UUID!
   role: AdminRole!
@@ -3139,6 +3274,14 @@ input UpdateNotificationPreferenceInput {
 
 type UpdateNotificationPreferencePayload {
   preference: NotificationPreference
+}
+
+input UpdatePrivacySettingsInput {
+  showAddressOnCard: Boolean
+}
+
+type UpdatePrivacySettingsPayload {
+  privacy: PrivacySettings
 }
 
 input UpdateProfileInput {

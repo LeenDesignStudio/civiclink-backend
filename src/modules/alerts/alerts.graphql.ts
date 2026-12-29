@@ -1,7 +1,11 @@
 import { builder, rememberScope } from '../../graphql/builder.js';
 import type { Connection } from '../../lib/pagination.js';
 import { PageInfoType, withoutNulls } from '../follows/relay.graphql.js';
-import { NotificationChannelEnum } from '../notifications/notifications.graphql.js';
+import {
+  NotificationChannelEnum,
+  NotificationPriorityEnum,
+  NotificationTopicEnum,
+} from '../notifications/notifications.graphql.js';
 import type { AlertDto, AlertPreview, AlertTiles, ChannelDelivery, ChannelStats, FailureReason } from './alerts.dto.js';
 import { AlertsService } from './alerts.service.js';
 
@@ -27,6 +31,12 @@ const AlertType = builder.objectRef<AlertDto>('Alert').implement({
     body: t.exposeString('body'),
     message: t.string({ resolve: (row) => row.body }),
     link: t.exposeString('link', { nullable: true }),
+    sourceUrl: t.exposeString('sourceUrl', {
+      nullable: true,
+      description: 'The official source the alert is based on. Residents see it as the notice sourceUrl.',
+    }),
+    topic: t.field({ type: NotificationTopicEnum, nullable: true, resolve: (row) => row.topic }),
+    priority: t.field({ type: NotificationPriorityEnum, resolve: (row) => row.priority }),
     channels: t.field({ type: [NotificationChannelEnum], resolve: (row) => row.channels }),
     status: t.field({ type: AlertStatusEnum, resolve: (row) => row.status }),
     recipientCount: t.exposeInt('recipientCount', { nullable: true }),
@@ -145,6 +155,13 @@ const SaveInput = builder.inputType('SaveAlertDraftInput', {
     title: t.string({ required: true }),
     body: t.string({ required: true }),
     link: t.string({ required: false }),
+    sourceUrl: t.string({ required: false, description: 'Official source link (https).' }),
+    topic: t.field({ type: NotificationTopicEnum, required: false, description: 'Label for the notice.' }),
+    priority: t.field({
+      type: NotificationPriorityEnum,
+      required: false,
+      description: 'Default ADVISORY.',
+    }),
     channels: t.field({
       type: [builder.enumType('AlertDraftChannel', { values: ['IN_APP', 'EMAIL', 'PUSH'] as const })],
       required: true,

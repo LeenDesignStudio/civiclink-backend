@@ -5,6 +5,7 @@ import {
   type AlertTopicPreference,
   type CardSharingFlag,
   type CardSharingFlags,
+  type PrivacySettings,
 } from './resident-settings.dto.js';
 
 export interface ResidentSettingsStore {
@@ -13,6 +14,8 @@ export interface ResidentSettingsStore {
   saveAlertTopicPreferences(userId: string, rows: AlertTopicPreference[]): Promise<void>;
   cardSharing(userId: string): Promise<CardSharingFlags | null>;
   saveCardSharing(userId: string, patch: Partial<CardSharingFlags>): Promise<CardSharingFlags>;
+  privacySettings(userId: string): Promise<PrivacySettings | null>;
+  savePrivacySettings(userId: string, patch: Partial<PrivacySettings>): Promise<PrivacySettings>;
 }
 
 export class ResidentSettingsRepo implements ResidentSettingsStore {
@@ -61,6 +64,26 @@ export class ResidentSettingsRepo implements ResidentSettingsStore {
       this.db.user.update({ where: { id: userId }, data, select: SHARING_SELECT }),
     );
     return sharingFromRow(row);
+  }
+
+  async privacySettings(userId: string): Promise<PrivacySettings | null> {
+    const row = await dbCall(() =>
+      this.db.user.findUnique({ where: { id: userId }, select: { privacyShowAddressOnCard: true } }),
+    );
+    return row ? { showAddressOnCard: row.privacyShowAddressOnCard } : null;
+  }
+
+  async savePrivacySettings(userId: string, patch: Partial<PrivacySettings>): Promise<PrivacySettings> {
+    const row = await dbCall(() =>
+      this.db.user.update({
+        where: { id: userId },
+        data: {
+          ...(patch.showAddressOnCard !== undefined ? { privacyShowAddressOnCard: patch.showAddressOnCard } : {}),
+        },
+        select: { privacyShowAddressOnCard: true },
+      }),
+    );
+    return { showAddressOnCard: row.privacyShowAddressOnCard };
   }
 }
 

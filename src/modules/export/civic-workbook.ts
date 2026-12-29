@@ -304,26 +304,26 @@ export async function writeCivicWorkbook(
   book.created = data.generatedAt;
   const cards = civicCardRows(data);
   const counts = [
-    await writeSheet(book, 'README', ['Topic', 'Notes'], readmeRows(data)),
-    await writeSheet(book, 'Civic_Card_Rows', CARD_HEADERS, cards),
-    await writeSheet(book, 'Jurisdictions', JURISDICTION_HEADERS, data.jurisdictions.map(jurisdictionRow)),
-    await writeSheet(book, 'Offices', OFFICE_HEADERS, data.offices.map(officeRow)),
-    await writeSheet(book, 'Officials', OFFICIAL_HEADERS, data.officials.map(officialRow)),
-    await writeSheet(book, 'Terms', TERM_HEADERS, data.terms.map(termRow)),
-    await writeSheet(book, 'Sources', SOURCE_HEADERS, data.sources.map(sourceRow)),
-    await writeSheet(book, 'Field_Coverage', ['scope', 'group', 'field', 'total', 'filled', 'filled %'], coverageRows(data, cards)),
-    await writeSheet(book, 'Problems', ['type', 'record ID', 'name', 'detail'], problemRows(data)),
+    writeSheet(book, 'README', ['Topic', 'Notes'], readmeRows(data)),
+    writeSheet(book, 'Civic_Card_Rows', CARD_HEADERS, cards),
+    writeSheet(book, 'Jurisdictions', JURISDICTION_HEADERS, data.jurisdictions.map(jurisdictionRow)),
+    writeSheet(book, 'Offices', OFFICE_HEADERS, data.offices.map(officeRow)),
+    writeSheet(book, 'Officials', OFFICIAL_HEADERS, data.officials.map(officialRow)),
+    writeSheet(book, 'Terms', TERM_HEADERS, data.terms.map(termRow)),
+    writeSheet(book, 'Sources', SOURCE_HEADERS, data.sources.map(sourceRow)),
+    writeSheet(book, 'Field_Coverage', ['scope', 'group', 'field', 'total', 'filled', 'filled %'], coverageRows(data, cards)),
+    writeSheet(book, 'Problems', ['type', 'record ID', 'name', 'detail'], problemRows(data)),
   ];
   await book.commit();
   return counts;
 }
 
-async function writeSheet(
+function writeSheet(
   book: StreamBook,
   name: string,
   headers: readonly string[],
   rows: Array<Array<string | number>>,
-): Promise<{ sheet: string; rows: number }> {
+): { sheet: string; rows: number } {
   const sheet = book.addWorksheet(name, {
     views: [{ state: 'frozen', ySplit: 1 }],
     autoFilter: {
@@ -685,7 +685,9 @@ function problemRows(data: CivicExport): string[][] {
     }
   }
 
-  return rows.sort((left, right) => left[0]!.localeCompare(right[0]!) || left[1]!.localeCompare(right[1]!));
+  return rows.sort(
+    (left, right) => (left[0] ?? '').localeCompare(right[0] ?? '') || (left[1] ?? '').localeCompare(right[1] ?? ''),
+  );
 }
 
 function missingProvenance(sourceName: string, updated: Date | null): string {
@@ -1013,11 +1015,20 @@ function addTable(
   }
 }
 
+/** Display text of a cell, for sizing. Rows hold strings and numbers; anything else counts as its JSON. */
+function cellText(value: unknown): string {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (value instanceof Date) return value.toISOString();
+  return JSON.stringify(value);
+}
+
 function sizeColumns(sheet: Worksheet, count: number): void {
   for (let column = 1; column <= count; column += 1) {
     let width = 12;
     sheet.getColumn(column).eachCell({ includeEmpty: false }, (cell) => {
-      const length = String(cell.value ?? '').length;
+      const length = cellText(cell.value).length;
       if (length + 2 > width) width = length + 2;
     });
     sheet.getColumn(column).width = Math.min(width, 48);

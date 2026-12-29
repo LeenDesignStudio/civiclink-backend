@@ -367,4 +367,52 @@ describe('CorrectionsService', () => {
     expect(tiles.dismissed30d).toBe(1);
     expect(tiles.pending).toBe(0);
   });
+
+  it('queues one RECORD_UPDATE job per applied correction when followers should hear about it', async () => {
+    const repo = new MemoryCorrections();
+    repo.names.set(USER, 'Ada Lovelace');
+    repo.resolvers.add(EDITOR);
+    repo.entities.set(`OFFICE:${officeId(1)}`, { level: 'MUNICIPAL', active: true, values: { OTHER: 'old' } });
+    repo.entities.set(`OFFICE:${officeId(2)}`, { level: 'MUNICIPAL', active: true, values: { OTHER: 'old' } });
+    const jobs: { name: string; payload: Record<string, unknown> }[] = [];
+    const svc = new CorrectionsService({
+      repo,
+      audit: new MemoryAudit(),
+      withTx: passthrough,
+      clock: new FakeClock(new Date('2026-10-06T12:00:00.000Z')),
+      queue: {
+        enqueue: (name, payload) => {
+          jobs.push({ name, payload });
+          return Promise.resolve();
+        },
+      },
+    });
+    const quiet = await svc.submitCorrection(principal('resident'), {
+      entityType: 'OFFICE',
+      entityId: officeId(1),
+      field: 'OTHER',
+      proposedValue: 'New phone',
+    });
+    await svc.applyCorrection(principal('admin'), { id: quiet.correction.id, value: 'New phone' });
+    expect(jobs).toEqual([]);
+    const loud = await svc.submitCorrection(principal('resident'), {
+      entityType: 'OFFICE',
+      entityId: officeId(2),
+      field: 'OTHER',
+      proposedValue: 'New phone',
+    });
+    await svc.applyCorrection(principal('admin'), { id: loud.correction.id, value: 'New phone', notifyFollowers: true });
+    expect(jobs).toEqual([
+      {
+        name: 'notify.fanout',
+        payload: {
+          type: 'RECORD_UPDATE',
+          entityType: 'OFFICE',
+          entityId: officeId(2),
+          origin: 'CORRECTION',
+          ref: loud.correction.id.replaceAll('-', ''),
+        },
+      },
+    ]);
+  });
 });

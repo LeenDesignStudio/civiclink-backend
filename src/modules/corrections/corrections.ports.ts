@@ -158,7 +158,10 @@ export interface AuditRecorder {
 }
 
 export interface CorrectionQueue {
-  enqueue(name: string, payload: { entityType: string; entityId: string; kind: 'RECORD_UPDATE' }): Promise<void>;
+  enqueue(
+    name: string,
+    payload: { type: 'RECORD_UPDATE'; entityType: string; entityId: string; origin: 'CORRECTION'; ref: string },
+  ): Promise<void>;
 }
 
 export function toResident(row: StoredCorrection): ResidentCorrection {

@@ -2,6 +2,8 @@ import type {
   DeliveryStatus,
   NotificationCategory,
   NotificationChannel,
+  NotificationPriority,
+  NotificationTopic,
   NotificationType,
 } from '../../generated/prisma/enums.js';
 
@@ -13,9 +15,23 @@ export interface NotificationDto {
   body: string;
   link: string | null;
   sourceRef: string;
+  topic: NotificationTopic | null;
+  priority: NotificationPriority;
+  sourceUrl: string | null;
+  jurisdictionId: string | null;
   readAt: Date | null;
   deletedAt: Date | null;
   createdAt: Date;
+}
+
+/** Summary tiles on the Notices page. Deleted notices are not counted. */
+export interface NotificationCounts {
+  /** Not read yet. */
+  unread: number;
+  /** Notices that link to an official source (sourceUrl set). */
+  sourceBased: number;
+  /** Notices the resident has read. */
+  reviewed: number;
 }
 
 export interface PreferenceDto {

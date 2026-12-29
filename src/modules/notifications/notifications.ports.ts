@@ -2,9 +2,18 @@ import type { Tx } from '../../auth/tx.js';
 import type {
   NotificationCategory,
   NotificationChannel,
+  NotificationPriority,
+  NotificationTopic,
   NotificationType,
 } from '../../generated/prisma/enums.js';
-import type { DeliveryContext, DeliveryDto, FollowerRow, NotificationDto, PreferenceDto } from './notifications.dto.js';
+import type {
+  DeliveryContext,
+  DeliveryDto,
+  FollowerRow,
+  NotificationCounts,
+  NotificationDto,
+  PreferenceDto,
+} from './notifications.dto.js';
 
 export interface NotificationListQuery {
   filter: 'ALL' | 'UNREAD' | 'ALERTS' | 'UPDATES';
@@ -19,7 +28,23 @@ export interface NewNotification {
   body: string;
   link: string | null;
   sourceRef: string;
+  topic: NotificationTopic | null;
+  priority: NotificationPriority;
+  sourceUrl: string | null;
+  jurisdictionId: string | null;
   createdAt: Date;
+}
+
+export interface RecordUpdateTarget {
+  name: string;
+  /** Path on the web app, e.g. /offices/{id}. */
+  path: string;
+  sourceUrl: string | null;
+  jurisdictionId: string | null;
+  /** Followers of these offices hear about it (an official's current offices). */
+  officeIds: string[];
+  /** Followers who chose this official hear about it too. */
+  officialId: string | null;
 }
 
 export interface NewDelivery {
@@ -45,6 +70,11 @@ export interface DeliveryPatch {
 export interface NotificationsRepo {
   list(userId: string, query: NotificationListQuery): Promise<NotificationDto[]>;
   unreadCount(userId: string): Promise<number>;
+  counts(userId: string): Promise<NotificationCounts>;
+  /** The record a RECORD_UPDATE notice is about. Null when it is unknown, retired or has no followers to reach. */
+  recordUpdateTarget?(entityType: string, entityId: string): Promise<RecordUpdateTarget | null>;
+  /** The jurisdiction of an office, for labelling a notice. Null when the office is unknown. */
+  officeJurisdictionId?(officeId: string): Promise<string | null>;
   markRead(userId: string, ids: string[] | 'all', now: Date): Promise<number>;
   softDelete(userId: string, id: string, now: Date): Promise<NotificationDto | null>;
   preferences(userId: string): Promise<PreferenceDto[]>;

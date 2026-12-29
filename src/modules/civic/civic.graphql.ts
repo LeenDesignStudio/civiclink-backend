@@ -330,7 +330,7 @@ export const ServiceCategoryRef = builder.objectRef<ServiceCategoryDto>('Service
   }),
 });
 
-const ServiceRef = builder.objectRef<ServiceDto>('Service').implement({
+export const ServiceRef = builder.objectRef<ServiceDto>('Service').implement({
   fields: (t) => ({
     id: t.exposeID('id'),
     title: t.exposeString('title'),

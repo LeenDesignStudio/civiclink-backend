@@ -7,6 +7,7 @@ import {
   type AlertTopicPreference,
   type CardSharingFlag,
   type CardSharingSettings,
+  type PrivacySettings,
 } from './resident-settings.dto.js';
 import type { ResidentSettingsService } from './resident-settings.service.js';
 
@@ -112,6 +113,30 @@ const UpdateCardSharingPayload = builder
     }),
   });
 
+export const PrivacySettingsRef = builder.objectRef<PrivacySettings>('PrivacySettings').implement({
+  description: "Privacy choices for the resident's own pages.",
+  fields: (t) => ({
+    showAddressOnCard: t.exposeBoolean('showAddressOnCard', {
+      description:
+        "Whether the owner's own Civic Card shows their street address. Default on. A shared card never shows the street address, whatever this says.",
+    }),
+  }),
+});
+
+const UpdatePrivacySettingsInput = builder.inputType('UpdatePrivacySettingsInput', {
+  fields: (t) => ({
+    showAddressOnCard: t.boolean({ required: false }),
+  }),
+});
+
+const UpdatePrivacySettingsPayload = builder
+  .objectRef<{ privacy: PrivacySettings }>('UpdatePrivacySettingsPayload')
+  .implement({
+    fields: (t) => ({
+      privacy: t.field({ type: PrivacySettingsRef, resolve: (payload) => payload.privacy }),
+    }),
+  });
+
 function service(ctx: { services: unknown }): ResidentSettingsService {
   return (ctx.services as { residentSettings: ResidentSettingsService }).residentSettings;
 }
@@ -160,3 +185,26 @@ builder.mutationField('updateCardSharingSettings', (t) =>
   }),
 );
 rememberScope('Mutation', 'updateCardSharingSettings', residentScope);
+
+builder.queryField('privacySettings', (t) =>
+  t.field({
+    type: PrivacySettingsRef,
+    authScopes: readScope,
+    description: 'The same as me.privacy.',
+    resolve: (_root, _args, ctx) => service(ctx).privacySettings(ctx),
+  }),
+);
+rememberScope('Query', 'privacySettings', readScope);
+
+builder.mutationField('updatePrivacySettings', (t) =>
+  t.field({
+    type: UpdatePrivacySettingsPayload,
+    authScopes: residentScope,
+    description: 'Changes privacy choices. Fields left out keep their value.',
+    args: { input: t.arg({ type: UpdatePrivacySettingsInput, required: true }) },
+    resolve: async (_root, args, ctx) => ({
+      privacy: await service(ctx).updatePrivacySettings(ctx, withoutNulls(args.input)),
+    }),
+  }),
+);
+rememberScope('Mutation', 'updatePrivacySettings', residentScope);

@@ -280,6 +280,22 @@ enum NotificationCategory {
   UPDATES
 }
 
+/// Display label for a notice (Notices page). Separate from NotificationCategory, which drives preferences.
+enum NotificationTopic {
+  GOVERNMENT
+  TRANSPORTATION
+  EDUCATION
+  SAFETY
+  DATA_QUALITY
+  COMMUNITY
+}
+
+enum NotificationPriority {
+  INFO
+  ADVISORY
+  ACTION
+}
+
 enum NotificationChannel {
   IN_APP
   EMAIL
@@ -402,6 +418,8 @@ model User {
   shareShowCountyCouncilDistrict    Boolean    @default(true) @map("share_show_county_council_district")
   shareShowSchoolDistrict           Boolean    @default(true) @map("share_show_school_district")
   shareShowRepresentatives          Boolean    @default(false) @map("share_show_representatives")
+  /// Whether the owner's own Civic Card shows their street address. A shared card never does.
+  privacyShowAddressOnCard          Boolean    @default(true) @map("privacy_show_address_on_card")
   lastLoginAt     DateTime?  @map("last_login_at") @db.Timestamptz(3)
   createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -422,6 +440,7 @@ model User {
   deletionRequests        DeletionRequest[]
   stripeCustomer          StripeCustomer?
   photo                   UserPhoto?
+  savedServices           SavedService[]
 
   @@index([email])
   @@index([status])
@@ -717,6 +736,7 @@ model Jurisdiction {
   institutions    GovernmentInstitution[]
   serviceLinks ServiceLink[]
   boundaryHistory JurisdictionBoundaryHistory[]
+  notifications Notification[]
   helpTopics   HelpTopicOffice[]
 
   @@unique([type, geoid])
@@ -826,6 +846,21 @@ model GovernmentInstitution {
   @@unique([jurisdictionId, name])
   @@index([level, status])
   @@map("government_institutions")
+}
+
+/// A service or resource link the resident saved (Saved & following page).
+model SavedService {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  serviceId String   @map("service_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, serviceId])
+  @@index([serviceId])
+  @@map("saved_services")
 }
 
 model InstitutionFollow {
@@ -1031,6 +1066,7 @@ model Service {
   category ServiceCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   source   Source          @relation(fields: [sourceId], references: [id], onDelete: Restrict)
   links    ServiceLink[]
+  savedBy  SavedService[]
 
   @@index([categoryId, status])
   @@map("services")
@@ -1136,6 +1172,10 @@ model Alert {
   title            String      @db.VarChar(80)
   body             String      @db.VarChar(500)
   link             String?     @db.VarChar(2048)
+  /// The official source the alert is based on (an https link outside CivicLink).
+  sourceUrl        String?     @map("source_url") @db.VarChar(2048)
+  topic            NotificationTopic?
+  priority         NotificationPriority @default(ADVISORY)
   channels         NotificationChannel[]
   status           AlertStatus @default(DRAFT)
   createdBy        String      @map("created_by") @db.Uuid
@@ -1164,13 +1204,19 @@ model Notification {
   link       String?          @db.VarChar(2048)
   /// e.g. "alert:<uuid>" or "update:<changeLogId>" — part of the dedupe key
   sourceRef  String           @map("source_ref") @db.VarChar(80)
+  topic          NotificationTopic?
+  priority       NotificationPriority @default(INFO)
+  /// The official source behind the notice (https, outside CivicLink). Null for CivicLink's own notices.
+  sourceUrl      String?          @map("source_url") @db.VarChar(2048)
+  jurisdictionId String?          @map("jurisdiction_id") @db.Uuid
   readAt     DateTime?        @map("read_at") @db.Timestamptz(3)
   deletedAt  DateTime?        @map("deleted_at") @db.Timestamptz(3)
   createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt  DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  user       User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  deliveries NotificationDelivery[]
+  user         User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jurisdiction Jurisdiction?            @relation(fields: [jurisdictionId], references: [id], onDelete: SetNull)
+  deliveries   NotificationDelivery[]
 
   @@unique([userId, sourceRef])
   @@index([userId, createdAt(sort: Desc)])

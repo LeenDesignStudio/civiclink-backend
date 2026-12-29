@@ -12,7 +12,7 @@ function remember(key: string): void {
 
 afterEach(() => {
   for (const [key, value] of touched) {
-    if (value === undefined) delete process.env[key];
+    if (value === undefined) Reflect.deleteProperty(process.env, key);
     else process.env[key] = value;
   }
   touched.clear();

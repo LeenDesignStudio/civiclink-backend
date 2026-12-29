@@ -56,7 +56,7 @@ REST routes (Fastify, not GraphQL):
 
 | Operation | Kind | Scope / permission | Rate | Input | Rules | Errors |
 |---|---|---|---|---|---|---|
-| `me` | Query | resident · `self.profile:read` | — | — | displayName, email, provider, status, termsAccepted, currentTermsVersion, marketingOptIn, photoUrl (path on this API, or null), subscription summary, unreadCount, activeSessionCount | `UNAUTHENTICATED` |
+| `me` | Query | resident · `self.profile:read` | — | — | displayName, email, provider, status, termsAccepted, currentTermsVersion, marketingOptIn, address, city, state, zipCode, photoUrl (path on this API, or null), `privacy { showAddressOnCard }`, subscription summary, unreadCount, activeSessionCount. The address fields are not free-text profile fields: `confirmResidentAddress` sets them (with the default saved location) for a rooftop or street-range match, so they always agree with a geocoded place; `updateProfile` does not change them | `UNAUTHENTICATED` |
 | `POST /profile-photo` | REST | residentActive · `self.profile:update` | — | JSON `{ dataUrl }` (data:image/jpeg\|png\|gif\|webp;base64,…), header `x-civiclink-csrf: 1` | Same checks as `/cms-media`: type must match the file bytes, 1.5 MB max. Replaces any earlier photo with a new random key. Returns `{ photoUrl }` | `VALIDATION`, `UNAUTHENTICATED`, `FORBIDDEN` |
 | `DELETE /profile-photo` | REST | residentActive · `self.profile:update` | — | header `x-civiclink-csrf: 1` | Returns `{ photoUrl: null }` | `UNAUTHENTICATED` |
 | `GET /media/profile-photos/{key}` | REST | public | — | — | The image. 404 for unknown keys and for residents who are not ACTIVE | — |
@@ -65,6 +65,9 @@ REST routes (Fastify, not GraphQL):
 | `signOut` | Mutation | resident · `self.session:manage` | mutation | `{ everywhere?: bool }` | Revoke current (or all) sessions; clear cookies | — |
 | `requestAccountDeletion` | Mutation | residentActive · `self.account:delete` | mutation | `{ reason?: enum, reasonText? ≤500, confirm: "DELETE" }` | status → PENDING_DELETION; purge_after = now+30d; revoke all sessions; Stripe `cancel_at_period_end=true`; enqueue `email.accountDeletion` (plain text + HTML: scheduled, purge date, restore within `ACCOUNT_PURGE_DAYS`; no tokens or ids in the body) | `VALIDATION` |
 | `restoreAccount` | Mutation | resident (PENDING_DELETION only) · `self.account:delete` | mutation | — | status → ACTIVE; restored_at set; Stripe cancel flag left as-is (resident can resubscribe in portal) | `NOT_PENDING_DELETION` |
+| `requestMyDataExport` | Mutation | resident · `self.profile:read` | data_export (5/hour) | — | Also allowed while PENDING_DELETION, so a resident can keep a copy before the purge. Returns `{ downloadUrl, fileName, expiresAt }`: `downloadUrl` is `/me/data-export?token=<signed>` on this API, valid 10 minutes, HMAC-signed with `LINK_SIGNING_SECRET`. Nothing is stored and no email is sent | `UNAUTHENTICATED`, `FORBIDDEN`, `RATE_LIMITED` |
+
+REST: `GET /me/data-export?token=` returns `civiclink-data-YYYY-MM-DD.json` as an attachment (`cache-control: no-store`). Opened as a plain link, so no CSRF header: the token is the proof of intent, and the resident cookie must belong to the resident the token names (another resident → 403 `FORBIDDEN`; missing, forged or expired token, or signed out → 401 `UNAUTHENTICATED`). The access log drops the query string. The document (`format: "civiclink.resident-export"`, `version: 1`) holds profile (with sign-in methods, not their secrets), privacy and card-sharing choices, saved locations (display address, not the point), follows (offices, institutions, districts), saved services, notifications (not deleted), notification and community-alert preferences, corrections, subscriptions (plan and status, no Stripe ids) and deletion requests. Password hash, session, push and OAuth tokens are never included.
 
 ## C. Saved locations & follows
 
@@ -75,7 +78,7 @@ REST routes (Fastify, not GraphQL):
 | `updateSavedLocation` | Mutation | residentActive | mutation | `{ id, label?, customName? }` | Owner only | `NOT_FOUND`, `LOCATION_LABEL_TAKEN` |
 | `setDefaultLocation` | Mutation | residentActive | mutation | `{ id }` | Unset previous default in same tx | `NOT_FOUND` |
 | `deleteSavedLocation` | Mutation | residentActive | mutation | `{ id }` | If default deleted, next most recent becomes default | `NOT_FOUND` |
-| `follows` | Query | residentActive · `self.follows:manage` | — | `first, after` | Own follows with office, holder, level, lastUpdatedAt | — |
+| `follows` | Query | residentActive · `self.follows:manage` | — | `first, after` | Own follows with office, holder, level, lastUpdatedAt. Office follows cover the office and, through `holder { id, fullName, displayName, photoUrl }`, its current official; `officialId` is set when the resident followed a named official | — |
 | `follow` | Mutation | residentActive · `self.follows:manage` | mutation | `{ officeId, officialId? }` | Office must be ACTIVE; if officialId given it must hold or have held that office; idempotent (existing follow returned); enforce plan limit | `NOT_FOUND`, `FOLLOW_LIMIT` |
 | `unfollow` | Mutation | residentActive | mutation | `{ officeId }` | Idempotent | — |
 | `follows.institutions` | Query field | residentActive · `self.follows:manage` | — | — | Followed institutions, newest first: `{ id, institutionId, createdAt, institution { id, slug, name, shortName, level, kind } }`. Existing office `edges` are unchanged | — |
@@ -84,14 +87,18 @@ REST routes (Fastify, not GraphQL):
 | `followDistrict` | Mutation | residentActive · `self.follows:manage` | mutation | `placeId: UUID` or `input: { placeId }` (one; both must agree) | Any active place except ZIP areas and the nation; idempotent (existing follow returned); office, institution and district follows share the plan's follow limit, checked in a serializable tx. Returns `{ follow { id, placeId, createdAt, place { id, name, type, state, displayCode, officialName } } }` | `VALIDATION`, `NOT_FOUND`, `FOLLOW_LIMIT` |
 | `unfollowDistrict` | Mutation | residentActive · `self.follows:manage` | mutation | same as `followDistrict` | Idempotent; returns `{ placeId }` | `VALIDATION` |
 | `follows.districts` | Query | residentActive · `self.follows:manage` | — | — | Followed districts, newest first, not paged (bounded by the follow limit); the same on every page | — |
+| `mySavedServices` | Query | residentActive · `self.follows:manage` | — | — | Own saved services (`[Service!]`), newest save first, at most 100; services retired since are left out | — |
+| `saveService` | Mutation | residentActive · `self.follows:manage` | mutation | `serviceId: UUID` or `input: { serviceId }` (one; both must agree) | Service must be ACTIVE; idempotent (returns the service); 100 per resident, not plan-dependent and separate from the follow limit, checked in a serializable tx. Returns `{ service }` | `VALIDATION`, `NOT_FOUND`, `SAVED_SERVICE_LIMIT` |
+| `unsaveService` | Mutation | residentActive · `self.follows:manage` | mutation | same as `saveService` | Idempotent; returns `{ serviceId }` | `VALIDATION` |
 
 ## D. Notifications (resident)
 
 | Operation | Kind | Scope | Rate | Input | Rules | Errors |
 |---|---|---|---|---|---|---|
-| `notifications` | Query | residentActive · `self.notifications:manage` | — | `{ filter?: ALL\|UNREAD\|ALERTS\|UPDATES, first ≤50, after }` | Own, not deleted, newest first | — |
+| `notifications` | Query | residentActive · `self.notifications:manage` | — | `{ filter?: ALL\|UNREAD\|ALERTS\|UPDATES, first ≤50, after }` | Own, not deleted, newest first. Each notice adds `topic` (GOVERNMENT\|TRANSPORTATION\|EDUCATION\|SAFETY\|DATA_QUALITY\|COMMUNITY, or null), `priority` (INFO\|ADVISORY\|ACTION; ALERT defaults to ADVISORY, others INFO), `sourceUrl` (https official source, or null) and `jurisdictionId` (given by the sender, else the target office's jurisdiction, else null). `topic` is a display label; `NotificationCategory` (ALERTS\|UPDATES) still drives preferences. One indexed query per page, so `first: 3` is cheap | — |
 | `unreadNotificationCount` | Query | residentActive | — | — | — | — |
-| `markNotificationsRead` | Mutation | residentActive | mutation | `{ ids?: ID[] ≤100 } \| { all: true }` | Own only; returns updatedCount | `VALIDATION` |
+| `notificationCounts` | Query | residentActive · `self.notifications:manage` | — | — | `{ unread, sourceBased, reviewed }` over own notices that are not deleted: unread = not read; sourceBased = `sourceUrl` set; reviewed = read | — |
+| `markNotificationsRead` | Mutation | residentActive | mutation | `{ ids?: ID[] ≤100 } \| { all: true }` (exactly one) | Own only; `{ all: true }` marks every unread, not deleted notice read; returns updatedCount | `VALIDATION` |
 | `deleteNotification` | Mutation | residentActive | mutation | `{ id }` | Soft delete | `NOT_FOUND` |
 | `notificationPreferences` | Query | residentActive | — | — | 2 categories × 3 channels; IN_APP always true | — |
 | `updateNotificationPreference` | Mutation | residentActive | mutation | `{ category, channel: EMAIL\|PUSH, enabled }` | IN_APP cannot be disabled | `IN_APP_LOCKED`, `VALIDATION` |
@@ -99,6 +106,8 @@ REST routes (Fastify, not GraphQL):
 | `updateCommunityAlertPreferences` | Mutation | residentActive · `self.notifications:manage` | mutation | `{ preferences: [{ topic, channel, enabled }] 1–36 }` | Saved in one transaction; the last entry for a pair wins; pairs not sent keep their value. Returns all 36 rows | `VALIDATION` |
 | `cardSharingSettings` | Query | resident · `self.profile:read` | — | — | `{ showName (default false), showPhoto (false), showState, showCounty, showMunicipality, showCongressionalDistrict, showStateLegislativeDistrict, showCountyCouncilDistrict, showSchoolDistrict (all true), showRepresentatives (false), showPlace, showDistricts }`. `showPlace` and `showDistricts` are derived: true when any of their parts is on | — |
 | `updateCardSharingSettings` | Mutation | residentActive · `self.profile:update` | mutation | Any of the ten granular flags, plus the older `showPlace?` / `showDistricts?` | Omitted fields keep their value. `showPlace` sets state, county and municipality together; `showDistricts` sets the four district flags; a granular flag in the same call wins. Street address, date of birth, email, phone, payment details and credentials are never on a shared card | `VALIDATION` |
+| `privacySettings` | Query | resident · `self.profile:read` | — | — | `{ showAddressOnCard }` (default true); the same as `me.privacy` | — |
+| `updatePrivacySettings` | Mutation | residentActive · `self.profile:update` | mutation | `{ showAddressOnCard?: bool }` | Omitted fields keep their value. `showAddressOnCard` is an owner-only display choice: whether the resident's own Civic Card shows their street address. A shared card never shows it, whatever this says. Returns `{ privacy }` | `VALIDATION` |
 | `registerPushSubscription` | Mutation | residentActive | mutation | `{ token ≤2048, userAgent? }` | Upsert by token; re-assign token to caller if previously owned by someone else (device changed hands) | `VALIDATION` |
 | `removePushSubscription` | Mutation | residentActive | mutation | `{ token }` | Own only, idempotent | — |
 | `sendTestNotification` | Mutation | residentActive | mutation (3/hour) | — | Delivers to every enabled channel for self | `RATE_LIMITED` |
@@ -219,7 +228,7 @@ State machine: `SUBMITTED → IN_REVIEW → APPLIED | DISMISSED`; `SUBMITTED →
 |---|---|---|---|---|---|
 | `adminAlerts` / `adminAlert(id)` | Query | `admin.alert:read` | `filter { status?, channel?, targetType?, targetOfficeId?, sentFrom?, sentTo?, sentBy?, q? }` | Includes displayId. q matches displayId or title. Detail adds followerCount, per-channel targeted/sent/delivered/failed/notEligible, opens, clicks, top failure reasons, sentBy, sentAt | — |
 | `adminAlertTiles` | Query | `admin.alert:read` | — | `{ total, sent7d, drafts, failedOrPartly }` | — |
-| `saveAlertDraft` | Mutation | `admin.alert:write` | `{ id?, targetOfficeId? \| targetOfficialId? (exactly one), title 5–80, body 10–500, link? https (default target profile), channels ≥1 of IN_APP\|EMAIL\|PUSH }` | Draft only. Profile link is added when link is omitted | `VALIDATION`, `ALERT_ALREADY_SENT` |
+| `saveAlertDraft` | Mutation | `admin.alert:write` | `{ id?, targetOfficeId? \| targetOfficialId? (exactly one), title 5–80, body 10–500, link? https (default target profile), sourceUrl? https, topic? NotificationTopic, priority? INFO\|ADVISORY\|ACTION (default ADVISORY), channels ≥1 of IN_APP\|EMAIL\|PUSH }` | Draft only. Profile link is added when link is omitted. `sourceUrl`, `topic` and `priority` are copied onto every resident notice the send creates (and by `duplicateAlertAsDraft`) | `VALIDATION`, `ALERT_ALREADY_SENT` |
 | `deleteAlertDraft` | Mutation | `admin.alert:write` | `{ id }` | Draft only (hard delete allowed for drafts) | `ALERT_ALREADY_SENT` |
 | `previewAlert` | Query | `admin.alert:write` | `{ id }` | Rendered in-app / email / push + recipientCount per channel after preferences | — |
 | `sendTestAlert` | Mutation | `admin.alert:write` | `{ id }` | Sends to the admin's own email only (admins have no push) | — |
@@ -230,7 +239,7 @@ State machine: `SUBMITTED → IN_REVIEW → APPLIED | DISMISSED`; `SUBMITTED →
 
 | Job | Permission | Trigger | Idempotency | Retry |
 |---|---|---|---|---|
-| `notify.fanout` | `system.notifications:deliver` | sendAlert / record update with notifyFollowers | `notifications (user_id, source_ref)` unique | 5, backoff |
+| `notify.fanout` | `system.notifications:deliver` | sendAlert / record update with notifyFollowers. Two payloads: an alert sends the full notice (`type, title, body, link?, sourceUrl?, topic?, priority?, sourceRef, officeId?\|officialId?, channels`); a record update sends only `{ type: RECORD_UPDATE, entityType, entityId, officeId?, officialId?, message?, origin: EDIT\|CORRECTION, ref }` and the notifications service writes the notice from the record: title "{name} was updated" (EDIT, topic GOVERNMENT) or "{name}: information corrected" (CORRECTION, topic DATA_QUALITY), priority INFO, link to the office or official page, `sourceUrl` = the record's https source, jurisdiction of the office. Followers of the office, or of the official and their current offices, get it on every enabled channel. Jurisdictions, services and retired records notify nobody | `notifications (user_id, source_ref)` unique; record updates use `source_ref = update:{entityId}:{ref}`, `ref` fixed per change (edit time, or the correction id) | 5, backoff |
 | `notify.deliver.email` / `notify.deliver.push` | `system.notifications:deliver` | per delivery row | `notification_deliveries.dedupe_key` unique; skip if status ≠ QUEUED | 3, backoff; 410/404 push token → revoke subscription |
 | `alert.finalize` | `system.notifications:deliver` | after fan-out | sets status SENT, recipient_count, sent_at | 3 |
 | `billing.applyEvent` | `system.billing:sync` | webhook | `stripe_events.processed_at` | 8, backoff |

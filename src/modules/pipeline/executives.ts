@@ -452,7 +452,7 @@ export const executivesCollector: Collector = {
 };
 
 async function rosterSnapshot(ctx: CollectorContext): Promise<RawSnapshot> {
-  const governorsUrl = ctx.source.config.urls?.[0] ?? ctx.source.url ?? GOVERNOR_URL;
+  const governorsUrl = ctx.source.config.urls?.[0] ?? (ctx.source.url !== '' ? ctx.source.url : GOVERNOR_URL);
   const cabinetUrl = ctx.source.config.urls?.[1] ?? CABINET_URL;
   try {
     const governors = withSavedRoster(parseGovernors(await readPage(ctx, governorsUrl)), await savedGovernors());

@@ -75,6 +75,14 @@ export function withDerivedSharing(flags: CardSharingFlags): CardSharingSettings
   };
 }
 
+/** Owner-only privacy choices for the resident's own pages. */
+export interface PrivacySettings {
+  /** Whether the owner's own Civic Card shows their street address. A shared card never does. */
+  showAddressOnCard: boolean;
+}
+
+export const DEFAULT_PRIVACY_SETTINGS: PrivacySettings = { showAddressOnCard: true };
+
 export const DEFAULT_CARD_SHARING: CardSharingSettings = withDerivedSharing(DEFAULT_CARD_SHARING_FLAGS);
 
 /**

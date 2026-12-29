@@ -1,4 +1,9 @@
-import type { AlertStatus, NotificationChannel } from '../../generated/prisma/enums.js';
+import type {
+  AlertStatus,
+  NotificationChannel,
+  NotificationPriority,
+  NotificationTopic,
+} from '../../generated/prisma/enums.js';
 
 export interface ChannelStats {
   channel: NotificationChannel;
@@ -42,6 +47,11 @@ export interface AlertDto {
   title: string;
   body: string;
   link: string | null;
+  /** The official source the alert is based on (https), shown on the resident's notice. */
+  sourceUrl: string | null;
+  /** Label for the resident's notice. */
+  topic: NotificationTopic | null;
+  priority: NotificationPriority;
   channels: NotificationChannel[];
   status: AlertStatus;
   createdBy: string;

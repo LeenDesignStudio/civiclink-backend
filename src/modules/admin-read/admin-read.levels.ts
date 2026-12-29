@@ -14,7 +14,8 @@ export interface LevelCounts {
 
 interface LevelRow {
   level: string;
-  count: number;
+  /** COUNT(*) from raw SQL arrives as a bigint. */
+  count: number | bigint;
 }
 
 const LEVELS = new Set<string>(GOV_LEVELS);

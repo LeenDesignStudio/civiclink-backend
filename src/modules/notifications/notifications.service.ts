@@ -3,6 +3,7 @@ import type { ServiceContext } from '../../graphql/context.js';
 import type {
   NotificationCategory,
   NotificationChannel,
+  NotificationPriority,
   NotificationType,
 } from '../../generated/prisma/enums.js';
 import { systemClock, type Clock } from '../../lib/clock.js';
@@ -33,13 +34,14 @@ import {
   signDeliveryLink,
   type LinkSecrets,
 } from './links.js';
-import type { DeliveryDto, NotificationDto, PreferenceDto } from './notifications.dto.js';
+import type { DeliveryDto, NotificationCounts, NotificationDto, PreferenceDto } from './notifications.dto.js';
 import {
   deleteNotificationSchema,
   deliveryJobSchema,
   fanoutSchema,
   finalizeAlertSchema,
   markReadSchema,
+  recordUpdateSchema,
   notificationsQuerySchema,
   pushTokenSchema,
   removePushSchema,
@@ -57,6 +59,12 @@ import { ValidationError } from '../../lib/errors.js';
 const CATEGORIES: NotificationCategory[] = ['ALERTS', 'UPDATES'];
 const CHANNELS: NotificationChannel[] = ['IN_APP', 'EMAIL', 'PUSH'];
 const HOUR_MS = 60 * 60 * 1000;
+/** fanoutSchema accepts at most this many userIds. */
+const FANOUT_BATCH = 5000;
+
+function clip(text: string, max: number): string {
+  return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
+}
 
 export interface JobQueue {
   enqueue(name: string, data: Record<string, unknown>, options?: { singletonKey?: string }): Promise<void>;
@@ -105,6 +113,13 @@ export class NotificationsService {
     ctx.authz.require('self.notifications:manage');
     const userId = ctx.authz.requireResident({ active: true });
     return this.deps.repo.unreadCount(userId);
+  }
+
+  /** Unread, source-based and reviewed (read) counts for the Notices page tiles. */
+  async notificationCounts(ctx: ServiceContext): Promise<NotificationCounts> {
+    ctx.authz.require('self.notifications:manage');
+    const userId = ctx.authz.requireResident({ active: true });
+    return this.deps.repo.counts(userId);
   }
 
   async markNotificationsRead(ctx: ServiceContext, input: unknown): Promise<{ updatedCount: number }> {
@@ -206,6 +221,7 @@ export class NotificationsService {
     const notifications: NotificationDto[] = [];
     const deliveries: DeliveryDto[] = [];
     const now = this.clock.now();
+    const jurisdictionId = await this.jurisdictionFor(parsed);
     for (const follower of followers) {
       const inserted = await this.deps.repo.insertNotification({
         userId: follower.userId,
@@ -214,6 +230,10 @@ export class NotificationsService {
         body: parsed.body,
         link: parsed.link ?? null,
         sourceRef: parsed.sourceRef,
+        topic: parsed.topic ?? null,
+        priority: parsed.priority ?? defaultPriority(parsed.type),
+        sourceUrl: parsed.sourceUrl ?? null,
+        jurisdictionId,
         createdAt: now,
       });
       notifications.push(inserted.notification);
@@ -401,6 +421,75 @@ export class NotificationsService {
     return path;
   }
 
+  /**
+   * A RECORD_UPDATE job from the civic or corrections module: looks the record up, writes the
+   * notice and fans it out to everyone following the office (or the official and their current
+   * offices). Unknown or retired records, jurisdictions and services notify nobody.
+   */
+  async recordUpdate(
+    ctx: ServiceContext,
+    input: unknown,
+  ): Promise<{ notifications: NotificationDto[]; deliveries: DeliveryDto[] }> {
+    ctx.authz.require('system.notifications:deliver');
+    const parsed = parse(recordUpdateSchema, input);
+    const empty = { notifications: [], deliveries: [] };
+    const target = this.deps.repo.recordUpdateTarget
+      ? await this.deps.repo.recordUpdateTarget(parsed.entityType, parsed.entityId)
+      : null;
+    if (!target) return empty;
+    const officeIds = new Set(target.officeIds);
+    if (parsed.officeId) officeIds.add(parsed.officeId);
+    const officialIds = new Set<string>();
+    if (target.officialId) officialIds.add(target.officialId);
+    if (parsed.officialId) officialIds.add(parsed.officialId);
+    const followers = uniqueFollowers(
+      (
+        await Promise.all([
+          ...[...officeIds].map((officeId) => this.deps.repo.followers({ officeId })),
+          ...[...officialIds].map((officialId) => this.deps.repo.followers({ officialId })),
+        ])
+      ).flat(),
+    );
+    if (followers.length === 0) return empty;
+    const corrected = parsed.origin === 'CORRECTION';
+    const notice = {
+      type: 'RECORD_UPDATE' as const,
+      title: clip(corrected ? `${target.name}: information corrected` : `${target.name} was updated`, 120),
+      body:
+        parsed.message ??
+        clip(
+          corrected
+            ? `We corrected the information for ${target.name} after a report. See the latest details.`
+            : `The information for ${target.name} changed. See the latest details.`,
+          1000,
+        ),
+      link: `${this.deps.links.webUrl.replace(/\/$/, '')}${target.path}`,
+      sourceRef: `update:${parsed.entityId}:${parsed.ref}`,
+      topic: corrected ? ('DATA_QUALITY' as const) : ('GOVERNMENT' as const),
+      priority: 'INFO' as const,
+      ...(target.sourceUrl?.startsWith('https://') ? { sourceUrl: target.sourceUrl } : {}),
+      ...(target.jurisdictionId ? { jurisdictionId: target.jurisdictionId } : {}),
+      channels: [...CHANNELS],
+    };
+    const result: { notifications: NotificationDto[]; deliveries: DeliveryDto[] } = { notifications: [], deliveries: [] };
+    for (let i = 0; i < followers.length; i += FANOUT_BATCH) {
+      const userIds = followers.slice(i, i + FANOUT_BATCH).map((row) => row.userId);
+      const batch = await this.fanout(ctx, { ...notice, userIds });
+      result.notifications.push(...batch.notifications);
+      result.deliveries.push(...batch.deliveries);
+    }
+    return result;
+  }
+
+  /** The given jurisdiction, else the target office's, else null. */
+  private async jurisdictionFor(parsed: FanoutInput): Promise<string | null> {
+    if (parsed.jurisdictionId) return parsed.jurisdictionId;
+    if (parsed.officeId && this.deps.repo.officeJurisdictionId) {
+      return this.deps.repo.officeJurisdictionId(parsed.officeId);
+    }
+    return null;
+  }
+
   private async resolveFollowers(parsed: FanoutInput) {
     if (parsed.userIds && parsed.userIds.length > 0) {
       const rows = await this.deps.repo.usersByIds(parsed.userIds);
@@ -421,6 +510,11 @@ export class NotificationsService {
     if (!this.deps.analytics) return;
     await this.deps.analytics.track(distinctId, event.name, event.properties);
   }
+}
+
+/** An admin alert is an advisory unless the alert says otherwise; everything else is information. */
+export function defaultPriority(type: NotificationType): NotificationPriority {
+  return type === 'ALERT' ? 'ADVISORY' : 'INFO';
 }
 
 export function categoryFor(type: NotificationType): NotificationCategory {

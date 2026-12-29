@@ -22,6 +22,10 @@ import { FollowsRepo } from '../modules/follows/follows.repo.js';
 import { InstitutionsRepo } from '../modules/institutions/institutions.repo.js';
 import { InstitutionsService } from '../modules/institutions/institutions.service.js';
 import { FollowsService } from '../modules/follows/follows.service.js';
+import { SavedServicesRepo } from '../modules/saved-services/saved-services.repo.js';
+import { SavedServicesService } from '../modules/saved-services/saved-services.service.js';
+import { DataExportRepo } from '../modules/data-export/data-export.repo.js';
+import { DataExportService } from '../modules/data-export/data-export.service.js';
 import { LocationsRepo, PrismaSavedLocationGeometry } from '../modules/locations/locations.repo.js';
 import { LocationsService } from '../modules/locations/locations.service.js';
 import { LookupRepo } from '../modules/lookup/lookup.repo.js';
@@ -326,7 +330,7 @@ export function buildContainer(): AppContainer {
     clock: systemClock,
     activity: adminRead,
     queue: {
-      enqueue: (name, payload) => jobs.send(name, payload, payload.entityId),
+      enqueue: (name, payload) => jobs.send(name, payload, `${payload.entityId}:${payload.ref}`),
     },
   });
   const billingProvider = StripeBillingProvider.fromApiKey(env.STRIPE_SECRET_KEY);
@@ -456,6 +460,12 @@ export function buildContainer(): AppContainer {
       residentSettings: new ResidentSettingsService({ store: new ResidentSettingsRepo(prisma) }),
       profilePhotos: new ProfilePhotoService({ store: new ProfilePhotoRepo(prisma), random: systemRandom }),
       institutions: new InstitutionsService({ store: institutionsRepo }),
+      savedServices: new SavedServicesService({ repo: new SavedServicesRepo(prisma), withTx: runTx }),
+      dataExport: new DataExportService({
+        store: new DataExportRepo(prisma),
+        clock: systemClock,
+        secret: env.LINK_SIGNING_SECRET,
+      }),
       help: new HelpService({
         store: new HelpRepo(prisma),
         lookups: { findActive: (token, now) => new LookupRepo(prisma).findActive(token, now) },

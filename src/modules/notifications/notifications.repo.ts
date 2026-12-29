@@ -2,17 +2,27 @@ import { Prisma } from '../../generated/prisma/client.js';
 import type {
   NotificationCategory,
   NotificationChannel,
+  NotificationPriority,
+  NotificationTopic,
   NotificationType,
 } from '../../generated/prisma/enums.js';
 import { dbCall, prisma, type Db } from '../../db/prisma.js';
 import { ConflictError } from '../../lib/errors.js';
-import type { DeliveryContext, DeliveryDto, FollowerRow, NotificationDto, PreferenceDto } from './notifications.dto.js';
+import type {
+  DeliveryContext,
+  DeliveryDto,
+  FollowerRow,
+  NotificationCounts,
+  NotificationDto,
+  PreferenceDto,
+} from './notifications.dto.js';
 import type {
   DeliveryPatch,
   NewDelivery,
   NewNotification,
   NotificationListQuery,
   NotificationsRepo as NotificationsStore,
+  RecordUpdateTarget,
 } from './notifications.ports.js';
 
 type NotificationRow = {
@@ -23,6 +33,10 @@ type NotificationRow = {
   body: string;
   link: string | null;
   sourceRef: string;
+  topic: NotificationTopic | null;
+  priority: NotificationPriority;
+  sourceUrl: string | null;
+  jurisdictionId: string | null;
   readAt: Date | null;
   deletedAt: Date | null;
   createdAt: Date;
@@ -37,6 +51,10 @@ function toNotification(row: NotificationRow): NotificationDto {
     body: row.body,
     link: row.link,
     sourceRef: row.sourceRef,
+    topic: row.topic,
+    priority: row.priority,
+    sourceUrl: row.sourceUrl,
+    jurisdictionId: row.jurisdictionId,
     readAt: row.readAt,
     deletedAt: row.deletedAt,
     createdAt: row.createdAt,
@@ -75,6 +93,73 @@ export class NotificationsRepo implements NotificationsStore {
     return dbCall(() =>
       this.db.notification.count({ where: { userId, deletedAt: null, readAt: null } }),
     );
+  }
+
+  async counts(userId: string): Promise<NotificationCounts> {
+    const base = { userId, deletedAt: null };
+    const [unread, sourceBased, reviewed] = await dbCall(() =>
+      Promise.all([
+        this.db.notification.count({ where: { ...base, readAt: null } }),
+        this.db.notification.count({ where: { ...base, sourceUrl: { not: null } } }),
+        this.db.notification.count({ where: { ...base, readAt: { not: null } } }),
+      ]),
+    );
+    return { unread, sourceBased, reviewed };
+  }
+
+  async recordUpdateTarget(entityType: string, entityId: string): Promise<RecordUpdateTarget | null> {
+    if (entityType === 'OFFICE') {
+      const office = await dbCall(() =>
+        this.db.office.findFirst({
+          where: { id: entityId, status: 'ACTIVE' },
+          select: { id: true, name: true, sourceRecordUrl: true, jurisdictionId: true },
+        }),
+      );
+      if (!office) return null;
+      return {
+        name: office.name,
+        path: `/offices/${office.id}`,
+        sourceUrl: office.sourceRecordUrl,
+        jurisdictionId: office.jurisdictionId,
+        officeIds: [office.id],
+        officialId: null,
+      };
+    }
+    if (entityType === 'OFFICIAL') {
+      const official = await dbCall(() =>
+        this.db.official.findFirst({
+          where: { id: entityId, status: 'ACTIVE' },
+          select: {
+            id: true,
+            fullName: true,
+            displayName: true,
+            sourceRecordUrl: true,
+            terms: {
+              where: { isCurrent: true, office: { status: 'ACTIVE' } },
+              select: { officeId: true, office: { select: { jurisdictionId: true } } },
+            },
+          },
+        }),
+      );
+      if (!official) return null;
+      return {
+        name: official.displayName ?? official.fullName,
+        path: `/officials/${official.id}`,
+        sourceUrl: official.sourceRecordUrl,
+        jurisdictionId: official.terms[0]?.office.jurisdictionId ?? null,
+        officeIds: official.terms.map((term) => term.officeId),
+        officialId: official.id,
+      };
+    }
+    // Jurisdictions and services have no office or official followers to notify.
+    return null;
+  }
+
+  async officeJurisdictionId(officeId: string): Promise<string | null> {
+    const office = await dbCall(() =>
+      this.db.office.findUnique({ where: { id: officeId }, select: { jurisdictionId: true } }),
+    );
+    return office?.jurisdictionId ?? null;
   }
 
   async markRead(userId: string, ids: string[] | 'all', now: Date): Promise<number> {
@@ -227,6 +312,10 @@ export class NotificationsRepo implements NotificationsStore {
             body: row.body,
             link: row.link,
             sourceRef: row.sourceRef,
+            topic: row.topic,
+            priority: row.priority,
+            sourceUrl: row.sourceUrl,
+            jurisdictionId: row.jurisdictionId,
             createdAt: row.createdAt,
           },
         }),

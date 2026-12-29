@@ -19,6 +19,8 @@ import type { SourcesService } from '../modules/sources/sources.service.js';
 import type { ResidentSettingsService } from '../modules/resident-settings/resident-settings.service.js';
 import type { HelpService } from '../modules/help/help.service.js';
 import type { ProfilePhotoService } from '../modules/residents/profile-photo.js';
+import type { SavedServicesService } from '../modules/saved-services/saved-services.service.js';
+import type { DataExportService } from '../modules/data-export/data-export.service.js';
 
 export interface AppServices {
   civic: CivicService;
@@ -42,4 +44,6 @@ export interface AppServices {
   help: HelpService;
   profilePhotos: ProfilePhotoService;
   institutions: InstitutionsService;
+  savedServices: SavedServicesService;
+  dataExport: DataExportService;
 }

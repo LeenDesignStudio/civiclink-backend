@@ -219,7 +219,7 @@ export class SourcesService {
     const change = await this.withTx(async (tx) => {
       if (parsed.decision === 'ACCEPTED') {
         if (existing.field === 'directory') {
-          await this.deps.store.applyDirectory(existing.sourceRunId, existing.newValue ?? '');
+          await this.deps.store.applyDirectory(existing.sourceRunId, existing.newValue);
         } else {
           if (!existing.entityId) throw new PreconditionError('This change has no record to update.');
           await this.deps.store.applyField(existing.entityType, existing.entityId, existing.field, existing.newValue);

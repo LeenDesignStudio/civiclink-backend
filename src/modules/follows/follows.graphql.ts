@@ -22,6 +22,12 @@ const FollowHolderType = builder.objectRef<FollowHolder>('FollowHolder').impleme
     id: t.exposeID('id'),
     fullName: t.exposeString('fullName'),
     displayName: t.exposeString('displayName', { nullable: true }),
+    photoUrl: t.field({
+      type: 'URL',
+      nullable: true,
+      description: "The current holder's portrait from the public source, or null.",
+      resolve: (holder) => holder.photoUrl,
+    }),
   }),
 });
 

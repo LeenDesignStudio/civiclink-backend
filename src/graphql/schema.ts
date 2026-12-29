@@ -22,6 +22,8 @@ import '../modules/integrations/integrations.graphql.js';
 import '../modules/cms/cms.graphql.js';
 import '../modules/resident-settings/resident-settings.graphql.js';
 import '../modules/help/help.graphql.js';
+import '../modules/saved-services/saved-services.graphql.js';
+import '../modules/data-export/data-export.graphql.js';
 
 const publicScope = { public: true };
 

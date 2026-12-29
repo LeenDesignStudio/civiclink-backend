@@ -1,7 +1,8 @@
 import { builder, rememberScope } from '../../graphql/builder.js';
 import type { Connection } from '../../lib/pagination.js';
 import { PageInfoType, withoutNulls } from '../follows/relay.graphql.js';
-import type { NotificationDto, PreferenceDto } from './notifications.dto.js';
+import type { NotificationCounts, NotificationDto, PreferenceDto } from './notifications.dto.js';
+import { NOTIFICATION_PRIORITIES, NOTIFICATION_TOPICS } from './notifications.inputs.js';
 import { NotificationsService } from './notifications.service.js';
 
 const residentScope = { residentActive: true };
@@ -18,6 +19,17 @@ export const NotificationChannelEnum = builder.enumType('NotificationChannel', {
   values: ['IN_APP', 'EMAIL', 'PUSH'] as const,
 });
 
+export const NotificationTopicEnum = builder.enumType('NotificationTopic', {
+  description:
+    'Display label for a notice (Notices page). Not the same as NotificationCategory, which sets notification preferences.',
+  values: NOTIFICATION_TOPICS,
+});
+
+export const NotificationPriorityEnum = builder.enumType('NotificationPriority', {
+  description: 'INFO: for your information. ADVISORY: worth knowing soon. ACTION: asks you to do something.',
+  values: NOTIFICATION_PRIORITIES,
+});
+
 const NotificationFilterEnum = builder.enumType('NotificationFilter', {
   values: ['ALL', 'UNREAD', 'ALERTS', 'UPDATES'] as const,
 });
@@ -29,8 +41,34 @@ const NotificationType = builder.objectRef<NotificationDto>('Notification').impl
     title: t.exposeString('title'),
     body: t.exposeString('body'),
     link: t.exposeString('link', { nullable: true }),
+    topic: t.field({
+      type: NotificationTopicEnum,
+      nullable: true,
+      description: 'Display label. Null when the notice has none (for example a test notice).',
+      resolve: (row) => row.topic,
+    }),
+    priority: t.field({ type: NotificationPriorityEnum, resolve: (row) => row.priority }),
+    sourceUrl: t.field({
+      type: 'URL',
+      nullable: true,
+      description: 'The official source behind the notice (https). Null for CivicLink notices with no outside source.',
+      resolve: (row) => row.sourceUrl,
+    }),
+    jurisdictionId: t.exposeID('jurisdictionId', {
+      nullable: true,
+      description: 'The jurisdiction the notice is about: given by the sender, else the target office\'s.',
+    }),
     readAt: t.field({ type: 'DateTime', nullable: true, resolve: (row) => row.readAt }),
     createdAt: t.field({ type: 'DateTime', resolve: (row) => row.createdAt }),
+  }),
+});
+
+const NotificationCountsType = builder.objectRef<NotificationCounts>('NotificationCounts').implement({
+  description: 'Summary tiles on the Notices page. Deleted notices are not counted.',
+  fields: (t) => ({
+    unread: t.exposeInt('unread', { description: 'Not read yet.' }),
+    sourceBased: t.exposeInt('sourceBased', { description: 'Notices with an official source link (sourceUrl).' }),
+    reviewed: t.exposeInt('reviewed', { description: 'Notices the resident has read.' }),
   }),
 });
 
@@ -155,6 +193,15 @@ builder.queryField('unreadNotificationCount', (t) =>
   }),
 );
 rememberScope('Query', 'unreadNotificationCount', residentScope);
+
+builder.queryField('notificationCounts', (t) =>
+  t.field({
+    type: NotificationCountsType,
+    authScopes: residentScope,
+    resolve: (_root, _args, ctx) => service(ctx).notificationCounts(ctx),
+  }),
+);
+rememberScope('Query', 'notificationCounts', residentScope);
 
 builder.queryField('notificationPreferences', (t) =>
   t.field({

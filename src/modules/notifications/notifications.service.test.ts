@@ -1,17 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { Authz, systemPrincipal } from '../../authz/authz.js';
+import { anonymousPrincipal, Authz, systemPrincipal } from '../../authz/authz.js';
 import type { ServiceContext } from '../../graphql/context.js';
-import { InAppLockedError } from '../../lib/errors.js';
+import { InAppLockedError, UnauthenticatedError, ValidationError } from '../../lib/errors.js';
 import { FakeClock } from '../../lib/clock.js';
 import type { NotificationCategory, NotificationChannel } from '../../generated/prisma/enums.js';
 import { signCategoryLink, LINK_TTL_MS } from './links.js';
-import type { DeliveryContext, DeliveryDto, FollowerRow, NotificationDto, PreferenceDto } from './notifications.dto.js';
+import type {
+  DeliveryContext,
+  DeliveryDto,
+  FollowerRow,
+  NotificationCounts,
+  NotificationDto,
+  PreferenceDto,
+} from './notifications.dto.js';
 import type {
   DeliveryPatch,
   NewDelivery,
   NewNotification,
   NotificationListQuery,
   NotificationsRepo,
+  RecordUpdateTarget,
 } from './notifications.ports.js';
 import { NotificationsService } from './notifications.service.js';
 import { FakeEmail } from '../../../test/fakes/email.js';
@@ -28,6 +36,9 @@ class MemoryNotifications implements NotificationsRepo {
   prefs: (PreferenceDto & { userId: string })[] = [];
   people: FollowerRow[] = [];
   pushes: { userId: string; token: string; revokedAt: Date | null }[] = [];
+  officeJurisdictions = new Map<string, string>();
+  targets = new Map<string, RecordUpdateTarget>();
+  followerQueries: { officeId?: string; officialId?: string }[] = [];
   private n = 0;
 
   list(userId: string, query: NotificationListQuery): Promise<NotificationDto[]> {
@@ -46,6 +57,19 @@ class MemoryNotifications implements NotificationsRepo {
     return Promise.resolve(
       this.notifications.filter((row) => row.userId === userId && !row.deletedAt && !row.readAt).length,
     );
+  }
+
+  counts(userId: string): Promise<NotificationCounts> {
+    const mine = this.notifications.filter((row) => row.userId === userId && !row.deletedAt);
+    return Promise.resolve({
+      unread: mine.filter((row) => !row.readAt).length,
+      sourceBased: mine.filter((row) => row.sourceUrl !== null).length,
+      reviewed: mine.filter((row) => row.readAt !== null).length,
+    });
+  }
+
+  officeJurisdictionId(officeId: string): Promise<string | null> {
+    return Promise.resolve(this.officeJurisdictions.get(officeId) ?? null);
   }
 
   markRead(userId: string, ids: string[] | 'all', now: Date): Promise<number> {
@@ -106,8 +130,13 @@ class MemoryNotifications implements NotificationsRepo {
     return Promise.resolve();
   }
 
-  followers(): Promise<FollowerRow[]> {
+  followers(target: { officeId?: string; officialId?: string } = {}): Promise<FollowerRow[]> {
+    this.followerQueries.push(target);
     return Promise.resolve(this.people);
+  }
+
+  recordUpdateTarget(entityType: string, entityId: string): Promise<RecordUpdateTarget | null> {
+    return Promise.resolve(this.targets.get(`${entityType}:${entityId}`) ?? null);
   }
 
   usersByIds(userIds: string[]): Promise<FollowerRow[]> {
@@ -140,6 +169,10 @@ class MemoryNotifications implements NotificationsRepo {
       body: row.body,
       link: row.link,
       sourceRef: row.sourceRef,
+      topic: row.topic,
+      priority: row.priority,
+      sourceUrl: row.sourceUrl,
+      jurisdictionId: row.jurisdictionId,
       readAt: null,
       deletedAt: null,
       createdAt: row.createdAt,
@@ -353,5 +386,231 @@ describe('NotificationsService', () => {
     await service.deliverPush(system(), { deliveryId: delivery?.id });
     expect(repo.pushes[0]?.revokedAt).toBeInstanceOf(Date);
     expect(delivery && repo.deliveries.find((row) => row.id === delivery.id)?.status).toBe('FAILED');
+  });
+
+  it('labels notices: alert defaults to ADVISORY with the office jurisdiction, given labels win', async () => {
+    const repo = new MemoryNotifications();
+    repo.people = [{ userId: USER_A, email: 'a@example.com' }];
+    repo.officeJurisdictions.set(OFFICE, 'dddddddd-dddd-4ddd-8ddd-dddddddddddd');
+    const service = new NotificationsService({
+      repo,
+      email: new FakeEmail(),
+      push: new FakePush(),
+      clock: new FakeClock(new Date('2026-01-01T00:00:00Z')),
+      links: { secret: SECRET, webUrl: 'http://localhost:3000' },
+    });
+    const plain = await service.fanout(system(), {
+      type: 'ALERT',
+      title: 'Council vote',
+      body: 'The council meets tonight.',
+      sourceRef: 'alert:plain',
+      officeId: OFFICE,
+      channels: ['IN_APP'],
+    });
+    expect(plain.notifications[0]).toMatchObject({
+      topic: null,
+      priority: 'ADVISORY',
+      sourceUrl: null,
+      jurisdictionId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+    });
+    const labelled = await service.fanout(system(), {
+      type: 'RECORD_UPDATE',
+      title: 'Road closure',
+      body: 'Main St is closed.',
+      sourceRef: 'update:labelled',
+      officeId: OFFICE,
+      topic: 'TRANSPORTATION',
+      priority: 'ACTION',
+      sourceUrl: 'https://county.example.gov/closures',
+      jurisdictionId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+      channels: ['IN_APP'],
+    });
+    expect(labelled.notifications[0]).toMatchObject({
+      topic: 'TRANSPORTATION',
+      priority: 'ACTION',
+      sourceUrl: 'https://county.example.gov/closures',
+      jurisdictionId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+    });
+    const update = await service.fanout(system(), {
+      type: 'RECORD_UPDATE',
+      title: 'Phone updated',
+      body: 'A followed office changed.',
+      sourceRef: 'update:default',
+      userIds: [USER_A],
+      channels: ['IN_APP'],
+    });
+    expect(update.notifications[0]).toMatchObject({ priority: 'INFO', jurisdictionId: null });
+    await expect(
+      service.fanout(system(), {
+        type: 'ALERT',
+        title: 'Bad link',
+        body: 'Not https.',
+        sourceRef: 'alert:bad',
+        userIds: [USER_A],
+        sourceUrl: 'http://insecure.example.gov',
+        channels: ['IN_APP'],
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it('counts unread, source-based and reviewed notices, skipping deleted ones', async () => {
+    const repo = new MemoryNotifications();
+    repo.people = [{ userId: USER_A, email: 'a@example.com' }];
+    const service = new NotificationsService({
+      repo,
+      email: new FakeEmail(),
+      push: new FakePush(),
+      clock: new FakeClock(new Date('2026-01-01T00:00:00Z')),
+      links: { secret: SECRET, webUrl: 'http://localhost:3000' },
+    });
+    for (const [ref, sourceUrl] of [
+      ['a', 'https://a.example.gov'],
+      ['b', undefined],
+      ['c', 'https://c.example.gov'],
+      ['d', undefined],
+    ] as const) {
+      await service.fanout(system(), {
+        type: 'ALERT',
+        title: `Notice ${ref}`,
+        body: 'Body text.',
+        sourceRef: `alert:${ref}`,
+        userIds: [USER_A],
+        ...(sourceUrl ? { sourceUrl } : {}),
+        channels: ['IN_APP'],
+      });
+    }
+    const [first, second, , fourth] = repo.notifications;
+    await service.markNotificationsRead(resident(USER_A), { ids: [first?.id, second?.id] });
+    await service.deleteNotification(resident(USER_A), { id: fourth?.id });
+    expect(await service.notificationCounts(resident(USER_A))).toEqual({ unread: 1, sourceBased: 2, reviewed: 2 });
+    expect(await service.notificationCounts(resident(USER_B))).toEqual({ unread: 0, sourceBased: 0, reviewed: 0 });
+    const anonymous: ServiceContext = {
+      requestId: 'req',
+      principal: anonymousPrincipal,
+      authz: new Authz(anonymousPrincipal),
+      ipHash: 'ip',
+    };
+    await expect(service.notificationCounts(anonymous)).rejects.toBeInstanceOf(UnauthenticatedError);
+  });
+
+  it('writes a record-update notice from the record and fans it out once per change', async () => {
+    const repo = new MemoryNotifications();
+    repo.people = [
+      { userId: USER_A, email: 'a@example.com' },
+      { userId: USER_B, email: 'b@example.com' },
+    ];
+    repo.targets.set(`OFFICE:${OFFICE}`, {
+      name: 'Mayor',
+      path: `/offices/${OFFICE}`,
+      sourceUrl: 'https://city.example.gov/mayor',
+      jurisdictionId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+      officeIds: [OFFICE],
+      officialId: null,
+    });
+    const service = new NotificationsService({
+      repo,
+      email: new FakeEmail(),
+      push: new FakePush(),
+      clock: new FakeClock(new Date('2026-01-01T00:00:00Z')),
+      links: { secret: SECRET, webUrl: 'http://localhost:3000/' },
+    });
+    const job = { type: 'RECORD_UPDATE', entityType: 'OFFICE', entityId: OFFICE, officeId: OFFICE, origin: 'EDIT', ref: 'k1' };
+    const first = await service.recordUpdate(system(), job);
+    expect(first.notifications).toHaveLength(2);
+    expect(first.notifications[0]).toMatchObject({
+      type: 'RECORD_UPDATE',
+      title: 'Mayor was updated',
+      body: 'The information for Mayor changed. See the latest details.',
+      link: `http://localhost:3000/offices/${OFFICE}`,
+      sourceRef: `update:${OFFICE}:k1`,
+      topic: 'GOVERNMENT',
+      priority: 'INFO',
+      sourceUrl: 'https://city.example.gov/mayor',
+      jurisdictionId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+    });
+    // Both followers were found once each even though the office was named twice.
+    expect(repo.followerQueries).toEqual([{ officeId: OFFICE }]);
+    expect(first.deliveries.map((row) => row.channel).sort()).toEqual(['EMAIL', 'EMAIL', 'IN_APP', 'IN_APP', 'PUSH', 'PUSH']);
+    // A retried job (same ref) creates nothing new.
+    const retry = await service.recordUpdate(system(), job);
+    expect(retry.deliveries).toHaveLength(0);
+    expect(repo.notifications).toHaveLength(2);
+    // The next change (new ref) is a new notice.
+    await service.recordUpdate(system(), { ...job, ref: 'k2', message: 'Ada Lovelace is now Mayor' });
+    expect(repo.notifications).toHaveLength(4);
+    expect(repo.notifications[3]?.body).toBe('Ada Lovelace is now Mayor');
+  });
+
+  it('labels a correction as data quality and drops a non-https source link', async () => {
+    const repo = new MemoryNotifications();
+    repo.people = [{ userId: USER_A, email: 'a@example.com' }];
+    const OFFICIAL = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+    repo.targets.set(`OFFICIAL:${OFFICIAL}`, {
+      name: 'Ada Lovelace',
+      path: `/officials/${OFFICIAL}`,
+      sourceUrl: 'http://old.example.gov/ada',
+      jurisdictionId: null,
+      officeIds: [OFFICE],
+      officialId: OFFICIAL,
+    });
+    const service = new NotificationsService({
+      repo,
+      email: new FakeEmail(),
+      push: new FakePush(),
+      links: { secret: SECRET, webUrl: 'http://localhost:3000' },
+    });
+    const result = await service.recordUpdate(system(), {
+      type: 'RECORD_UPDATE',
+      entityType: 'OFFICIAL',
+      entityId: OFFICIAL,
+      origin: 'CORRECTION',
+      ref: 'abcdef0123456789abcdef0123456789',
+    });
+    expect(result.notifications[0]).toMatchObject({
+      title: 'Ada Lovelace: information corrected',
+      topic: 'DATA_QUALITY',
+      sourceUrl: null,
+      jurisdictionId: null,
+      link: `http://localhost:3000/officials/${OFFICIAL}`,
+    });
+    expect(repo.followerQueries).toEqual([{ officeId: OFFICE }, { officialId: OFFICIAL }]);
+  });
+
+  it('notifies nobody for an unknown record, a jurisdiction, or no followers, and validates the job', async () => {
+    const repo = new MemoryNotifications();
+    const service = new NotificationsService({
+      repo,
+      email: new FakeEmail(),
+      push: new FakePush(),
+      links: { secret: SECRET, webUrl: 'http://localhost:3000' },
+    });
+    const base = { type: 'RECORD_UPDATE', entityId: OFFICE, ref: 'k1' };
+    await expect(service.recordUpdate(system(), { ...base, entityType: 'OFFICE' })).resolves.toEqual({
+      notifications: [],
+      deliveries: [],
+    });
+    await expect(service.recordUpdate(system(), { ...base, entityType: 'JURISDICTION' })).resolves.toEqual({
+      notifications: [],
+      deliveries: [],
+    });
+    repo.targets.set(`OFFICE:${OFFICE}`, {
+      name: 'Mayor',
+      path: `/offices/${OFFICE}`,
+      sourceUrl: null,
+      jurisdictionId: null,
+      officeIds: [OFFICE],
+      officialId: null,
+    });
+    await expect(service.recordUpdate(system(), { ...base, entityType: 'OFFICE' })).resolves.toEqual({
+      notifications: [],
+      deliveries: [],
+    });
+    await expect(service.recordUpdate(system(), { ...base, entityType: 'OFFICE', ref: 'Bad Ref!' })).rejects.toBeInstanceOf(
+      ValidationError,
+    );
+    await expect(service.recordUpdate(system(), { ...base, entityType: 'OFFICE', kind: 'RECORD_UPDATE' })).rejects.toBeInstanceOf(
+      ValidationError,
+    );
+    await expect(service.recordUpdate(resident(USER_A), { ...base, entityType: 'OFFICE' })).rejects.toThrow();
   });
 });

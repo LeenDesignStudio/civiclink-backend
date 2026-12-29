@@ -70,6 +70,7 @@ REST routes return `{ "error": { "code", "message", "requestId" } }` with the HT
 | `LOCATION_LABEL_TAKEN` | ConflictError | 409 | "You already have a location labelled {label}." | HOME/WORK duplicate (constraint `saved_locations_home_work_once`) |
 | `SAVED_LOCATION_LIMIT` | ConflictError (LimitExceeded) | 409 | "You can save up to {n} locations. Remove one to add another." | Plan limit |
 | `FOLLOW_LIMIT` | ConflictError (LimitExceeded) | 409 | "You can follow up to {n} offices." | Plan limit |
+| `SAVED_SERVICE_LIMIT` | ConflictError (LimitExceeded) | 409 | "You can save up to {n} services. Remove one to add another." | 100 saved services per resident (not plan-dependent) |
 | `IN_APP_LOCKED` | ValidationError | 400 | "In-app notifications can't be turned off." | |
 | `DUPLICATE_CORRECTION` | ConflictError | 409 | "You've already reported this — we're reviewing it." | Constraint `corrections_one_open_per_user_field` |
 | `CORRECTION_DAILY_LIMIT` | RateLimitedError | 429 | "You've reached today's limit for reports." | 10/day |

@@ -13,6 +13,7 @@ import {
   type CardSharingFlag,
   type CardSharingFlags,
   type CardSharingSettings,
+  type PrivacySettings,
 } from './resident-settings.dto.js';
 import type { ResidentSettingsStore } from './resident-settings.repo.js';
 
@@ -41,6 +42,12 @@ const cardSharingSchema = z
     >),
     showPlace: z.boolean().optional(),
     showDistricts: z.boolean().optional(),
+  })
+  .strict();
+
+const privacySchema = z
+  .object({
+    showAddressOnCard: z.boolean().optional(),
   })
   .strict();
 
@@ -97,6 +104,24 @@ export class ResidentSettingsService {
       if (value !== undefined) patch[flag] = value;
     }
     return withDerivedSharing(await this.deps.store.saveCardSharing(userId, patch));
+  }
+
+  async privacySettings(ctx: ServiceContext): Promise<PrivacySettings> {
+    ctx.authz.require('self.profile:read');
+    const userId = ctx.authz.requireResident();
+    const settings = await this.deps.store.privacySettings(userId);
+    if (!settings) throw new NotFoundError();
+    return settings;
+  }
+
+  /** Fields left out keep their value. */
+  async updatePrivacySettings(ctx: ServiceContext, input: unknown): Promise<PrivacySettings> {
+    ctx.authz.require('self.profile:update');
+    const userId = ctx.authz.requireResident({ active: true });
+    const parsed = parse(privacySchema, input);
+    const patch: Partial<PrivacySettings> = {};
+    if (parsed.showAddressOnCard !== undefined) patch.showAddressOnCard = parsed.showAddressOnCard;
+    return this.deps.store.savePrivacySettings(userId, patch);
   }
 
 }

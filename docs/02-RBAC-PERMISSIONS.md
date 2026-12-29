@@ -47,12 +47,12 @@ QubaLink staff who want resident features use a normal resident account.
 ### Resident (self only — every one of these is limited to the caller's own records)
 | Permission | Allows |
 |---|---|
-| `self.profile:read` | Read own profile, consent state, subscription summary, unread count |
+| `self.profile:read` | Read own profile, consent state, subscription summary, unread count, privacy and sharing choices; export own data (`requestMyDataExport`) |
 | `self.profile:update` | Update display name and marketing opt-in; accept Terms/Privacy |
 | `self.session:manage` | Sign out this device; sign out everywhere |
 | `self.account:delete` | Request account deletion; restore within 30 days |
 | `self.locations:manage` | List, save, relabel, set default, delete own saved locations |
-| `self.follows:manage` | List, follow, unfollow offices/officials |
+| `self.follows:manage` | List, follow, unfollow offices/officials, institutions and districts; save, unsave and list saved services |
 | `self.notifications:manage` | Read, mark read, delete own notifications; read/update own preferences; register/remove own push subscriptions; send a test notification to self |
 | `self.corrections:create` | Submit a data-correction request |
 | `self.corrections:read` | List own corrections and their status/dismiss reason |

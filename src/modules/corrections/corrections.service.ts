@@ -293,7 +293,14 @@ export class CorrectionsService {
       { isolation: 'Serializable' },
     );
     if (parsed.notifyFollowers && this.deps.queue) {
-      await this.deps.queue.enqueue('notify.fanout', { entityType, entityId, kind: 'RECORD_UPDATE' });
+      await this.deps.queue.enqueue('notify.fanout', {
+        type: 'RECORD_UPDATE',
+        entityType,
+        entityId,
+        origin: 'CORRECTION',
+        // One notice per applied correction, however often the job retries.
+        ref: correction.id.replaceAll('-', ''),
+      });
     }
     return { correction: toAdmin(correction) };
   }

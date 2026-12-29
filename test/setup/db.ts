@@ -30,6 +30,8 @@ export async function truncateAll(owner: PrismaClient): Promise<void> {
       change_log,
       service_links,
       services,
+      service_categories,
+      saved_services,
       office_terms,
       office_addresses,
       officials,

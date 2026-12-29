@@ -39,6 +39,7 @@ export const ERROR_CODES = [
   'LOCATION_LABEL_TAKEN',
   'SAVED_LOCATION_LIMIT',
   'FOLLOW_LIMIT',
+  'SAVED_SERVICE_LIMIT',
   'IN_APP_LOCKED',
   'DUPLICATE_CORRECTION',
   'CORRECTION_DAILY_LIMIT',
@@ -336,6 +337,13 @@ export const CODE_META: Record<ErrorCode, CodeMeta> = {
   FOLLOW_LIMIT: {
     httpStatus: 409,
     defaultMessage: 'You can follow up to {n} offices.',
+    expose: true,
+    retryable: false,
+    logLevel: 'info',
+  },
+  SAVED_SERVICE_LIMIT: {
+    httpStatus: 409,
+    defaultMessage: 'You can save up to {n} services. Remove one to add another.',
     expose: true,
     retryable: false,
     logLevel: 'info',
@@ -687,6 +695,13 @@ export class FollowLimitError extends LimitExceededError {
   override readonly code = 'FOLLOW_LIMIT' as const;
   constructor(limit: number) {
     super(`You can follow up to ${limit} offices.`);
+  }
+}
+
+export class SavedServiceLimitError extends LimitExceededError {
+  override readonly code = 'SAVED_SERVICE_LIMIT' as const;
+  constructor(limit: number) {
+    super(`You can save up to ${limit} services. Remove one to add another.`);
   }
 }
 

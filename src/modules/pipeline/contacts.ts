@@ -53,7 +53,7 @@ export function firstHttps(value: string | null): string | null {
     try {
       const parsed: unknown = JSON.parse(text);
       if (Array.isArray(parsed)) {
-        for (const item of parsed) {
+        for (const item of parsed as unknown[]) {
           if (typeof item === 'string') {
             const found = firstHttps(item);
             if (found) return found;

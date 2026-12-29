@@ -34,7 +34,7 @@ const officeInclude = {
   terms: {
     where: { isCurrent: true },
     take: 1,
-    select: { official: { select: { id: true, fullName: true, displayName: true } } },
+    select: { official: { select: { id: true, fullName: true, displayName: true, photoUrl: true } } },
   },
 } as const;
 

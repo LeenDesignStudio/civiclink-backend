@@ -169,7 +169,12 @@ function harness(maxFollows = 50) {
   repo.institutions.set(COUNCIL, { id: COUNCIL, slug: 'md-montgomery-county-council', name: 'Montgomery County Council', shortName: 'County Council', level: 'COUNTY', kind: 'Legislative Body', active: true });
   repo.institutions.set(RETIRED_BODY, { id: RETIRED_BODY, slug: 'old-board', name: 'Old Board', shortName: null, level: 'COUNTY', kind: 'Board', active: false });
   repo.terms.add(`${OFFICIAL}:${OFFICE_A}`);
-  repo.holders.set(OFFICE_A, { id: OFFICIAL, fullName: 'Ada Lovelace', displayName: 'Ada' });
+  repo.holders.set(OFFICE_A, {
+    id: OFFICIAL,
+    fullName: 'Ada Lovelace',
+    displayName: 'Ada',
+    photoUrl: 'https://example.gov/ada.jpg',
+  });
   const svc = new FollowsService({
     repo,
     entitlements: { limits: () => Promise.resolve({ maxSavedLocations: 5, maxFollows }) },
@@ -187,6 +192,7 @@ describe('FollowsService', () => {
     expect(repo.rows).toHaveLength(1);
     expect(first.follow.office.level).toBe('MUNICIPAL');
     expect(first.follow.holder?.displayName).toBe('Ada');
+    expect(first.follow.holder?.photoUrl).toBe('https://example.gov/ada.jpg');
     await expect(svc.follow(resident(), { officeId: OFFICE_RETIRED })).rejects.toBeInstanceOf(NotFoundError);
     await expect(svc.follow(resident(), { officeId: OFFICE_B, officialId: STRANGER })).rejects.toMatchObject({
       code: 'NOT_FOUND',

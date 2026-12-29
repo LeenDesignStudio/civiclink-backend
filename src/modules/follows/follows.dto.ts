@@ -11,6 +11,8 @@ export interface FollowHolder {
   id: string;
   fullName: string;
   displayName: string | null;
+  /** The official's portrait from the public source, or null. */
+  photoUrl: string | null;
 }
 
 export interface FollowDto {

@@ -1,6 +1,7 @@
 import { builder, rememberScope } from '../../graphql/builder.js';
 import { clearResidentAuthCookies } from '../../auth/cookies.js';
 import type { MeDto, SubscriptionSummary } from './residents.dto.js';
+import { PrivacySettingsRef } from '../resident-settings/resident-settings.graphql.js';
 
 const SubscriptionSummaryRef = builder.objectRef<SubscriptionSummary>('SubscriptionSummary').implement({
   fields: (t) => ({
@@ -41,6 +42,11 @@ const MeRef = builder.objectRef<MeDto>('Me').implement({
       type: SubscriptionSummaryRef,
       nullable: true,
       resolve: (me) => me.subscription,
+    }),
+    privacy: t.field({
+      type: PrivacySettingsRef,
+      description: 'Privacy choices. Change them with updatePrivacySettings.',
+      resolve: (_me, _args, ctx) => ctx.services.residentSettings.privacySettings(ctx),
     }),
     unreadCount: t.exposeInt('unreadCount'),
     activeSessionCount: t.exposeInt('activeSessionCount'),

@@ -287,7 +287,7 @@ describe('civic workbook export', () => {
     expect(cardCell(2, 'office displayId')).toBe('OFF-00000001');
     expect(cardCell(2, 'official name')).toBe('Ada Example');
     expect(cardCell(2, 'office address')).toBe('Office: 101 Monroe St, Rockville, MD 20850');
-    expect(String(cardCell(2, 'why it applies'))).toContain('County Executive serves Montgomery');
+    expect(cardCell(2, 'why it applies')).toEqual(expect.stringContaining('County Executive serves Montgomery'));
     expect(cardCell(4, 'official displayId')).toBe('VACANT');
     expect(cardCell(4, 'official name')).toBe('VACANT');
     expect(cardCell(4, 'official title')).toBe('VACANT');

@@ -44,6 +44,9 @@ class MemoryAlerts implements AlertsRepo {
       title: row.title,
       body: row.body,
       link: row.link,
+      sourceUrl: row.sourceUrl,
+      topic: row.topic,
+      priority: row.priority,
       channels: row.channels,
       status: 'DRAFT',
       createdBy: row.createdBy,
@@ -135,11 +138,16 @@ function admin(role: 'ADMIN_STAFF' | 'SUPER_ADMIN'): ServiceContext {
   return { requestId: 'req', principal, authz: new Authz(principal), ipHash: 'ip' };
 }
 
-function service(repo: MemoryAlerts) {
+function service(repo: MemoryAlerts, jobs: Record<string, unknown>[] = []) {
   return new AlertsService({
     repo,
     email: new FakeEmail(),
-    enqueue: { enqueue: () => Promise.resolve() },
+    enqueue: {
+      enqueue: (_name: string, data: Record<string, unknown>) => {
+        jobs.push(data);
+        return Promise.resolve();
+      },
+    },
     audit: { record: () => Promise.resolve() },
     clock: new FakeClock(new Date('2026-01-01T00:00:00Z')),
     withTx: directTx,
@@ -224,5 +232,30 @@ describe('AlertsService', () => {
     const tiles = await alerts.adminAlertTiles(admin('ADMIN_STAFF'));
     expect(tiles.total).toBe(2);
     expect(tiles.drafts).toBe(2);
+  });
+
+  it('carries topic, priority and source link from the draft to the fan-out job and the copy', async () => {
+    const repo = new MemoryAlerts();
+    repo.followers = 3;
+    const jobs: Record<string, unknown>[] = [];
+    const alerts = service(repo, jobs);
+    const plain = await alerts.saveAlertDraft(admin('ADMIN_STAFF'), draftInput);
+    expect(plain.alert).toMatchObject({ topic: null, priority: 'ADVISORY', sourceUrl: null });
+    const { alert } = await alerts.saveAlertDraft(admin('ADMIN_STAFF'), {
+      ...draftInput,
+      topic: 'SAFETY',
+      priority: 'ACTION',
+      sourceUrl: 'https://city.example.gov/water',
+    });
+    await alerts.sendAlert(admin('ADMIN_STAFF'), { id: alert.id, confirmRecipientCount: 3 });
+    expect(jobs[0]).toMatchObject({ topic: 'SAFETY', priority: 'ACTION', sourceUrl: 'https://city.example.gov/water' });
+    const copy = await alerts.duplicateAlertAsDraft(admin('ADMIN_STAFF'), { id: alert.id });
+    expect(copy.alert).toMatchObject({ topic: 'SAFETY', priority: 'ACTION', sourceUrl: 'https://city.example.gov/water' });
+    await expect(
+      alerts.saveAlertDraft(admin('ADMIN_STAFF'), { ...draftInput, sourceUrl: 'http://city.example.gov' }),
+    ).rejects.toBeInstanceOf(ValidationError);
+    await expect(
+      alerts.saveAlertDraft(admin('ADMIN_STAFF'), { ...draftInput, priority: 'URGENT' }),
+    ).rejects.toBeInstanceOf(ValidationError);
   });
 });

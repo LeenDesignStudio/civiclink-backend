@@ -1148,8 +1148,10 @@ export class CivicService {
 
   private async notify(payload: Record<string, unknown>, singletonKey: string): Promise<void> {
     if (!this.enqueue) return;
+    // ref makes the notice's dedupe key: a retried job reuses it, the next edit gets a new one.
+    const ref = this.clock.now().getTime().toString(36);
     try {
-      await this.enqueue('notify.fanout', payload, singletonKey);
+      await this.enqueue('notify.fanout', { ...payload, origin: 'EDIT', ref }, `${singletonKey}:${ref}`);
     } catch (error) {
       if (isAppError(error)) throw error;
       throw new UpstreamError(undefined, { cause: error });
