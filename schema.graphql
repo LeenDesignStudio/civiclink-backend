@@ -1267,10 +1267,11 @@ enum Confidence {
 }
 
 """
-Give query (the street address) or candidateToken (a candidate from an earlier NEEDS_CONFIRMATION), not both.
+Give query (the street address), candidateToken (a candidate from an earlier NEEDS_CONFIRMATION), or lookupToken (a lookup this resident already confirmed), and only one of them.
 """
 input ConfirmResidentAddressInput {
   candidateToken: String
+  lookupToken: String
   query: String
 }
 

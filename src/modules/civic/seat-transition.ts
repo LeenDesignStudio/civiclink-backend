@@ -38,7 +38,6 @@ export async function seatOfficial(db: Db, input: SeatInput, now: Date): Promise
   if (current && current.officialId === officialId) {
     const laterTerm =
       future &&
-      termStart !== null &&
       (current.termStart === null || termStart.getTime() > current.termStart.getTime()) &&
       !sameDay(current.termStart, termStart);
     if (laterTerm) {
