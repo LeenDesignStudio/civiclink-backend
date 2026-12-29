@@ -34,6 +34,8 @@ REST routes return `{ "error": { "code", "message", "requestId" } }` with the HT
 | `TIMEOUT` | UpstreamError | 503 | (generic upstream text) | no | yes | error |
 | `INTERNAL` | InternalError / unknown | 500 | "Something went wrong." | no | no | error (with stack) |
 
+A variable GraphQL rejects before any resolver runs (missing, `null` for a required type, a malformed `UUID`, an input object without a required field) is `VALIDATION` with HTTP 400, not `INTERNAL`: "Some fields need attention." with one `fieldErrors` entry whose `path` is the variable path (`id`, `input.serviceId`) and `code` is `required` or `invalid`. The submitted value is never echoed or logged. The same mistake written inline in the query is `BAD_REQUEST`.
+
 ## 2. Account & access
 
 | Code | Class | HTTP | Default message | When |

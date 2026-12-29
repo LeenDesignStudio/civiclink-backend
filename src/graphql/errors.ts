@@ -36,6 +36,14 @@ export function maskError(error: unknown): GraphQLError {
     }
     return new GraphQLError(original.clientMessage(), { extensions });
   }
+  // The outer error: unwrap() would follow cause into the scalar's error and lose the variable name.
+  const variable = variableProblem(error);
+  if (variable) {
+    log.info({ requestId, operation, code: 'VALIDATION' }, 'graphql variables rejected');
+    return new GraphQLError(CODE_META.VALIDATION.defaultMessage, {
+      extensions: { code: 'VALIDATION', requestId, fieldErrors: [variable], http: { status: 400 } },
+    });
+  }
   if (original instanceof GraphQLError) {
     const code = original.extensions.code;
     if (code === 'GRAPHQL_VALIDATION_FAILED' || code === 'BAD_REQUEST' || original.message.includes('Syntax')) {
@@ -54,6 +62,33 @@ export function maskError(error: unknown): GraphQLError {
   return new GraphQLError(CODE_META.INTERNAL.defaultMessage, {
     extensions: { code: 'INTERNAL', requestId },
   });
+}
+
+/**
+ * graphql-js rejects bad variable values (missing, null for a required type, a malformed UUID, an
+ * input object missing a field) before any resolver runs, with an uncoded GraphQLError such as
+ * 'Variable "$i" got invalid value {} at "i.serviceId"; Field "serviceId" ... was not provided.'
+ * That is the caller's input, not a server fault. The raw message echoes the submitted value,
+ * which may be an address or an email, so only the path and a fixed message are returned.
+ */
+function variableProblem(error: unknown): FieldError | null {
+  // Matched by shape: Yoga can raise these from its own copy of graphql, so instanceof fails.
+  if (!(error instanceof Error) || error.name !== 'GraphQLError') return null;
+  const extensions = (error as { extensions?: { code?: unknown } }).extensions;
+  if (typeof extensions?.code === 'string') return null;
+  const name = /^Variable "\$([A-Za-z_][A-Za-z0-9_]*)"/.exec(error.message)?.[1];
+  if (!name) return null;
+  const at = / at "([A-Za-z0-9_.[\]]+)"/.exec(error.message)?.[1];
+  // An input object missing a required field names the field: point at it, not the whole object.
+  const missing =
+    /to include required field "([A-Za-z_][A-Za-z0-9_]*)"/.exec(error.message)?.[1] ??
+    /Field "([A-Za-z_][A-Za-z0-9_]*)" of required type "[^"]+" was not provided/.exec(error.message)?.[1];
+  const required = missing !== undefined || /was not provided|must not be null/.test(error.message);
+  return {
+    path: missing ? `${at ?? name}.${missing}` : (at ?? name),
+    code: required ? 'required' : 'invalid',
+    message: required ? 'This field is required.' : 'This value is not valid.',
+  };
 }
 
 function unwrap(error: unknown): unknown {

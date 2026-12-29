@@ -211,6 +211,29 @@ describe('resident portal: saved services, followed photos, privacy, notices, da
       await execute(resident(fx.userId, 'PENDING_DELETION'), SAVE, { id: fx.serviceId }),
       'ACCOUNT_PENDING_DELETION',
     );
+    // Bad variables are the caller's mistake: 400 VALIDATION naming the field, never 500 INTERNAL.
+    const BY_VARIABLE = 'mutation ($id: UUID!) { saveService(serviceId: $id) { service { id } } }';
+    for (const [variables, path, code] of [
+      [{}, 'id', 'required'],
+      [{ id: null }, 'id', 'required'],
+      [{ id: '' }, 'id', 'invalid'],
+      [{ id: 'not-a-uuid' }, 'id', 'invalid'],
+    ] as const) {
+      const result = await execute(resident(fx.userId), BY_VARIABLE, variables);
+      expect(result.status).toBe(400);
+      expectCode(result, 'VALIDATION');
+      expect(result.body.errors?.[0]?.extensions).toMatchObject({ fieldErrors: [{ path, code }] });
+    }
+    const byInput = await execute(
+      resident(fx.userId),
+      'mutation ($input: SavedServiceInput) { saveService(input: $input) { service { id } } }',
+      { input: {} },
+    );
+    expect(byInput.status).toBe(400);
+    expect(byInput.body.errors?.[0]?.extensions).toMatchObject({
+      code: 'VALIDATION',
+      fieldErrors: [{ path: 'input.serviceId', code: 'required' }],
+    });
     expectCode(await execute(resident(fx.userId), SAVE, { id: fx.retiredServiceId }), 'NOT_FOUND');
     expectCode(
       await execute(resident(fx.userId), 'mutation { saveService { service { id } } }'),

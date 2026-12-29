@@ -76,4 +76,48 @@ describe('maskError', () => {
     expect(body).toContain('"code":"BAD_REQUEST"');
     expect(body).not.toContain('stack');
   });
+
+  it('turns a rejected variable into VALIDATION with the field path and without the submitted value', () => {
+    const { lines, log } = capture();
+    const mask = (message: string, cause?: Error) =>
+      requestAls.run({ requestId: 'req-vars', operation: 'saveService', log }, () =>
+        maskError(new GraphQLError(message, cause ? { originalError: cause } : {})),
+      );
+    const cases: [string, Error | undefined, { path: string; code: string }][] = [
+      ['Variable "$id" of required type "UUID!" was not provided.', undefined, { path: 'id', code: 'required' }],
+      ['Variable "$id" of non-null type "UUID!" must not be null.', undefined, { path: 'id', code: 'required' }],
+      [
+        'Variable "$id" got invalid value "12 Main St"; Expected value of type "UUID", but encountered error "Invalid UUID"; found: "12 Main St".',
+        new Error('Invalid UUID'),
+        { path: 'id', code: 'invalid' },
+      ],
+      [
+        'Variable "$input" got invalid value {}; Expected value of type "SavedServiceInput" to include required field "serviceId", found: {}.',
+        undefined,
+        { path: 'input.serviceId', code: 'required' },
+      ],
+      [
+        'Variable "$input" got invalid value {} at "input.address"; Field "zip" of required type "String!" was not provided.',
+        undefined,
+        { path: 'input.address.zip', code: 'required' },
+      ],
+    ];
+    for (const [message, cause, expected] of cases) {
+      const masked = mask(message, cause);
+      expect(masked.message).toBe('Some fields need attention.');
+      expect(masked.extensions).toMatchObject({ code: 'VALIDATION', requestId: 'req-vars', http: { status: 400 } });
+      expect(masked.extensions.fieldErrors).toEqual([expect.objectContaining(expected)]);
+      expect(JSON.stringify(masked)).not.toContain('Main St');
+    }
+    const logged = lines.join('');
+    expect(logged).toContain('"code":"VALIDATION"');
+    expect(logged).not.toContain('Main St');
+  });
+
+  it('still hides an uncoded GraphQL error that is not about a variable', () => {
+    const masked = requestAls.run({ requestId: 'req-other' }, () => maskError(new GraphQLError('resolver blew up')));
+    expect(masked.extensions.code).toBe('INTERNAL');
+    expect(masked.message).not.toContain('blew up');
+  });
 });
+
