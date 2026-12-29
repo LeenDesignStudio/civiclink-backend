@@ -44,6 +44,7 @@ import type {
   UpsertServiceInput,
 } from './civic.inputs.js';
 import { addressKey } from '../office-geocoding/address-key.js';
+import type { MunicipalityRow } from './municipality-names.js';
 
 export type AdminSort = 'NEWEST' | 'NAME';
 
@@ -145,6 +146,8 @@ export interface CivicStore {
   /** The boundary in force on asOf (default: the current one). Null when there is none. */
   districtBoundary(placeId: string, asOf: Date | null, detail?: BoundaryDetail): Promise<DistrictBoundaryRecord | null>;
   stateDelegationOffices(state: string): Promise<OfficeRecord[]>;
+  /** Active MUNICIPALITY jurisdictions of one state, whether or not they have offices. */
+  municipalities(state: string): Promise<MunicipalityRow[]>;
   servicesForLinks(jurisdictionIds: string[], officeIds: string[], limit: number): Promise<ServiceRecord[]>;
   findJurisdiction(id: string): Promise<JurisdictionRecord | null>;
   listAdminJurisdictions(query: JurisdictionAdminQuery): Promise<{ rows: AdminJurisdictionNode[]; totalCount: number }>;
@@ -603,6 +606,9 @@ function mapTerm(term: {
   };
 }
 
+/** Largest municipality outline districtBoundary returns, in bytes of GeoJSON. */
+export const MUNICIPAL_GEOJSON_MAX = 50_000;
+
 const BOUNDARY_SHAPE: Record<BoundaryDetail, { divisor: number; decimals: number }> = {
   LOW: { divisor: 400, decimals: 4 },
   MEDIUM: { divisor: 2000, decimals: 5 },
@@ -876,77 +882,125 @@ export class CivicRepo implements CivicStore {
     });
   }
 
+  municipalities(state: string): Promise<MunicipalityRow[]> {
+    return this.run(async () => {
+      const rows = await this.db.$queryRaw<Array<{ id: string; name: string; has_boundary: boolean }>>`
+        SELECT id::text AS id, name, (boundary IS NOT NULL) AS has_boundary
+        FROM jurisdictions
+        WHERE type = 'MUNICIPALITY' AND status = 'ACTIVE' AND state = ${state}
+      `;
+      return rows.map((row) => ({ id: row.id, name: row.name, hasBoundary: row.has_boundary }));
+    });
+  }
+
   districtBoundary(placeId: string, asOf: Date | null, detail: BoundaryDetail = 'MEDIUM'): Promise<DistrictBoundaryRecord | null> {
     // Simplification tolerance as a share of the place's width, and coordinate decimals.
     const shape = BOUNDARY_SHAPE[detail];
     return this.run(async () => {
-      // The current boundary lives on the jurisdiction; earlier ones in the history table. A date
-      // before the current boundary took effect reads the latest earlier boundary instead.
-      const rows = await this.db.$queryRaw<
-        Array<{
-          type: JurisdictionType;
-          geojson: unknown;
-          xmin: number;
-          ymin: number;
-          xmax: number;
-          ymax: number;
-          source_name: string;
-          source_url: string;
-          vintage: string | null;
-          effective_date: Date | null;
-          state: string | null;
-          own_source: boolean;
-        }>
-      >`
-        WITH candidates AS (
-          SELECT j.type, j.state, j.boundary AS geom, COALESCE(j.boundary_source_id, j.source_id) AS source_id,
-                 j.boundary_source_url AS layer_url, (j.boundary_source_id IS NULL) AS own_source,
-                 j.boundary_vintage AS vintage,
-                 COALESCE(j.boundary_effective_start, boundary_effective_date(j.boundary_vintage)) AS effective_date, 0 AS rank
-          FROM jurisdictions j
-          WHERE j.id = ${placeId}::uuid AND j.status = 'ACTIVE' AND j.boundary IS NOT NULL
-            AND (${asOf}::date IS NULL OR boundary_effective_date(j.boundary_vintage) IS NULL
-                 OR boundary_effective_date(j.boundary_vintage) <= ${asOf}::date)
-          UNION ALL
-          SELECT j.type, j.state, h.geom, h.source_id, NULL::text AS layer_url, false AS own_source,
-                 h.vintage, h.effective_date, 1 AS rank
-          FROM jurisdiction_boundary_history h
-          JOIN jurisdictions j ON j.id = h.jurisdiction_id AND j.status = 'ACTIVE'
-          WHERE h.jurisdiction_id = ${placeId}::uuid AND ${asOf}::date IS NOT NULL
-            AND h.effective_date <= ${asOf}::date
-        ), picked AS (
-          SELECT * FROM candidates ORDER BY rank, effective_date DESC NULLS LAST LIMIT 1
-        )
-        SELECT p.type::text AS type,
-               ST_AsGeoJSON(
-                 ST_SimplifyPreserveTopology(
-                   p.geom,
-                   GREATEST(ST_XMax(p.geom) - ST_XMin(p.geom), ST_YMax(p.geom) - ST_YMin(p.geom)) / ${shape.divisor}::float8
-                 ),
-                 ${shape.decimals}::int
-               )::json AS geojson,
-               ST_XMin(p.geom)::float8 AS xmin, ST_YMin(p.geom)::float8 AS ymin,
-               ST_XMax(p.geom)::float8 AS xmax, ST_YMax(p.geom)::float8 AS ymax,
-               s.name AS source_name, COALESCE(p.layer_url, s.url) AS source_url, p.vintage, p.effective_date,
-               p.state, p.own_source
-        FROM picked p JOIN sources s ON s.id = p.source_id
-      `;
-      const row = rows[0];
-      if (!row) return null;
-      return {
-        placeId,
-        type: row.type,
-        geojson: row.geojson,
-        bbox: [row.xmin, row.ymin, row.xmax, row.ymax],
-        // A TIGER boundary links to its exact Census file rather than the TIGER home page.
-        source: {
-          name: row.source_name,
-          url: (row.own_source ? tigerFileUrl(row.type, row.state, row.vintage) : null) ?? row.source_url,
-        },
-        vintage: row.vintage,
-        effectiveDate: row.effective_date,
-      };
+      let record = await this.readBoundary(placeId, asOf, shape.divisor, shape.decimals);
+      // A city outline is drawn in a picker and on small maps: keep it under MUNICIPAL_GEOJSON_MAX
+      // bytes. A ragged coastline (Charleston, SC) is simplified more coarsely until it fits.
+      // Topology-preserving simplification never drops a ring, so a city of many islands (Charleston:
+      // 77 parts, 596 rings) only fits once small islets may vanish: the last steps allow that.
+      const steps = [
+        { divisor: shape.divisor / 4, keepRings: true },
+        { divisor: shape.divisor / 16, keepRings: true },
+        { divisor: shape.divisor / 16, keepRings: false },
+        { divisor: 50, keepRings: false },
+      ];
+      for (const step of steps) {
+        if (!record || record.type !== 'MUNICIPALITY') break;
+        if (JSON.stringify(record.geojson).length <= MUNICIPAL_GEOJSON_MAX) break;
+        if (step.divisor < 50 || step.divisor > shape.divisor) continue;
+        const next = await this.readBoundary(placeId, asOf, step.divisor, Math.min(shape.decimals, 5), step.keepRings);
+        // Plain simplification can collapse a shape entirely; keep the last outline then.
+        if (!next?.geojson) break;
+        record = next;
+      }
+      return record;
     });
+  }
+
+  private async readBoundary(
+    placeId: string,
+    asOf: Date | null,
+    divisor: number,
+    decimals: number,
+    keepRings = true,
+  ): Promise<DistrictBoundaryRecord | null> {
+    // The current boundary lives on the jurisdiction; earlier ones in the history table. A date
+    // before the current boundary took effect reads the latest earlier boundary instead.
+    const rows = await this.db.$queryRaw<
+      Array<{
+        type: JurisdictionType;
+        geojson: unknown;
+        xmin: number;
+        ymin: number;
+        xmax: number;
+        ymax: number;
+        source_name: string;
+        source_url: string;
+        vintage: string | null;
+        effective_date: Date | null;
+        state: string | null;
+        own_source: boolean;
+      }>
+    >`
+      WITH candidates AS (
+        SELECT j.type, j.state, j.boundary AS geom, COALESCE(j.boundary_source_id, j.source_id) AS source_id,
+               j.boundary_source_url AS layer_url, (j.boundary_source_id IS NULL) AS own_source,
+               j.boundary_vintage AS vintage,
+               COALESCE(j.boundary_effective_start, boundary_effective_date(j.boundary_vintage)) AS effective_date, 0 AS rank
+        FROM jurisdictions j
+        WHERE j.id = ${placeId}::uuid AND j.status = 'ACTIVE' AND j.boundary IS NOT NULL
+          AND (${asOf}::date IS NULL OR boundary_effective_date(j.boundary_vintage) IS NULL
+               OR boundary_effective_date(j.boundary_vintage) <= ${asOf}::date)
+        UNION ALL
+        SELECT j.type, j.state, h.geom, h.source_id, NULL::text AS layer_url, false AS own_source,
+               h.vintage, h.effective_date, 1 AS rank
+        FROM jurisdiction_boundary_history h
+        JOIN jurisdictions j ON j.id = h.jurisdiction_id AND j.status = 'ACTIVE'
+        WHERE h.jurisdiction_id = ${placeId}::uuid AND ${asOf}::date IS NOT NULL
+          AND h.effective_date <= ${asOf}::date
+      ), picked AS (
+        SELECT * FROM candidates ORDER BY rank, effective_date DESC NULLS LAST LIMIT 1
+      )
+      SELECT p.type::text AS type,
+             ST_AsGeoJSON(
+               CASE WHEN ${keepRings}::boolean
+                 THEN ST_SimplifyPreserveTopology(
+                   p.geom,
+                   GREATEST(ST_XMax(p.geom) - ST_XMin(p.geom), ST_YMax(p.geom) - ST_YMin(p.geom)) / ${divisor}::float8
+                 )
+                 -- Drops rings smaller than the tolerance; the outline is for display only.
+                 ELSE ST_Simplify(
+                   p.geom,
+                   GREATEST(ST_XMax(p.geom) - ST_XMin(p.geom), ST_YMax(p.geom) - ST_YMin(p.geom)) / ${divisor}::float8
+                 )
+               END,
+               ${decimals}::int
+             )::json AS geojson,
+             ST_XMin(p.geom)::float8 AS xmin, ST_YMin(p.geom)::float8 AS ymin,
+             ST_XMax(p.geom)::float8 AS xmax, ST_YMax(p.geom)::float8 AS ymax,
+             s.name AS source_name, COALESCE(p.layer_url, s.url) AS source_url, p.vintage, p.effective_date,
+             p.state, p.own_source
+      FROM picked p JOIN sources s ON s.id = p.source_id
+    `;
+    const row = rows[0];
+    if (!row) return null;
+    return {
+      placeId,
+      type: row.type,
+      geojson: row.geojson,
+      bbox: [row.xmin, row.ymin, row.xmax, row.ymax],
+      // A TIGER boundary links to its exact Census file rather than the TIGER home page.
+      source: {
+        name: row.source_name,
+        url: (row.own_source ? tigerFileUrl(row.type, row.state, row.vintage) : null) ?? row.source_url,
+      },
+      vintage: row.vintage,
+      effectiveDate: row.effective_date,
+    };
   }
 
   officesForJurisdictions(ids: string[]): Promise<OfficeRecord[]> {

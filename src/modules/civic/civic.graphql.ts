@@ -1,4 +1,5 @@
 import type { FieldRef } from '@pothos/core';
+import type { MunicipalityOption } from './municipality-names.js';
 import { builder, rememberScope } from '../../graphql/builder.js';
 import type { Connection } from '../../lib/pagination.js';
 import { GovLevelEnum, PageInfoType, withoutNulls } from '../follows/relay.graphql.js';
@@ -411,6 +412,34 @@ builder.queryField('stateDelegation', (t) =>
   }),
 );
 rememberScope('Query', 'stateDelegation', publicScope);
+
+const MunicipalityOptionRef = builder.objectRef<MunicipalityOption>('MunicipalityOption').implement({
+  description: 'An incorporated city or town, for a city picker.',
+  fields: (t) => ({
+    placeId: t.exposeID('placeId', { description: 'The jurisdiction id; districtBoundary(placeId) draws its outline.' }),
+    name: t.exposeString('name', {
+      description: 'Name as residents know it, without the Census legal type ("Somerset", not "Somerset town").',
+    }),
+    boundaryAvailable: t.exposeBoolean('boundaryAvailable', {
+      description: 'True when districtBoundary returns an outline for this place; false when none is loaded yet.',
+    }),
+  }),
+});
+
+builder.queryField('municipalities', (t) =>
+  t.field({
+    type: [MunicipalityOptionRef],
+    nullable: { list: false, items: false },
+    authScopes: publicScope,
+    description:
+      'Every incorporated city and town in a state, with or without offices, sorted by name, for the District Map city picker. Returns an empty list for an unknown state.',
+    args: {
+      state: t.arg.string({ required: true, description: 'Two-letter state code, e.g. "MD" (a state name also works).' }),
+    },
+    resolve: (_root, args, ctx) => civic(ctx).municipalities(ctx, { state: args.state }),
+  }),
+);
+rememberScope('Query', 'municipalities', publicScope);
 
 const CongressChamberEnum = builder.enumType('CongressChamber', { values: ['HOUSE', 'SENATE'] as const });
 

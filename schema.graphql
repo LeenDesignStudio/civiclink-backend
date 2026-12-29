@@ -2075,6 +2075,22 @@ type MePayload {
   me: Me
 }
 
+"""An incorporated city or town, for a city picker."""
+type MunicipalityOption {
+  """
+  True when districtBoundary returns an outline for this place; false when none is loaded yet.
+  """
+  boundaryAvailable: Boolean
+
+  """
+  Name as residents know it, without the Census legal type ("Somerset", not "Somerset town").
+  """
+  name: String
+
+  """The jurisdiction id; districtBoundary(placeId) draws its outline."""
+  placeId: ID
+}
+
 type Mutation {
   acceptTerms(input: AcceptTermsInput!): MePayload
   addCorrectionNote(input: AddCorrectionNoteInput!): AdminCorrectionPayload
@@ -2772,6 +2788,14 @@ type Query {
   landingPage: Json
   legalVersions: [LegalVersion!]
   me: Me
+
+  """
+  Every incorporated city and town in a state, with or without offices, sorted by name, for the District Map city picker. Returns an empty list for an unknown state.
+  """
+  municipalities(
+    """Two-letter state code, e.g. "MD" (a state name also works)."""
+    state: String!
+  ): [MunicipalityOption!]!
   myAdminProfile: AdminMe
   myCorrections(after: String, first: Int): MyCorrectionConnection
 

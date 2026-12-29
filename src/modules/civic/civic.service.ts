@@ -49,6 +49,7 @@ import type {
 } from './civic.dto.js';
 import { MAP_LAYER_BY_TYPE } from './civic.dto.js';
 import { isSuccessor } from './seat-transition.js';
+import { municipalityOptions, type MunicipalityOption } from './municipality-names.js';
 import type { AdminCursor, AdminSort, CivicStore, ListServicesArgs } from './civic.repo.js';
 import {
   adminJurisdictionListSchema,
@@ -426,6 +427,18 @@ export class CivicService {
     const now = this.clock.now();
     const offices = await this.repo.stateDelegationOffices(state);
     return offices.map((office) => toPublicOffice(office, now, null));
+  }
+
+  /**
+   * Every incorporated city and town of a state (active MUNICIPALITY jurisdictions, with or without
+   * offices), sorted by name, for the District Map's city picker. placeId is what districtBoundary
+   * takes. Returns an empty list for an unknown state, like stateDelegation.
+   */
+  async municipalities(ctx: ServiceContext, input: { state: string }): Promise<MunicipalityOption[]> {
+    ctx.authz.require('public.civic:read');
+    const state = stateCode(input.state);
+    if (!state) return [];
+    return municipalityOptions(await this.repo.municipalities(state));
   }
 
   /** One Governor office per state, for the national map. States without a record are left out. */
